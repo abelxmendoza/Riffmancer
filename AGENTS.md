@@ -5,7 +5,7 @@
 Riffmancer's workspaces:
 
 - **Create** (`#/create`, the main screen) is where people make songs by talking to Fret. Fret writes a whole song (sections, drums, chords, bass, melody) and edits it on request; every manual control sits in the closed "Under the hood" drawer. Keep this screen uncluttered: new abilities go through Fret first.
-- The **Beat Maker** (shown as "Jam" in the nav) helps people without production knowledge make beats and instrumentals with a MIDI keyboard. Keep it guided and genre-driven: it should not grow into a full DAW timeline. The main genres are post punk, metal, punk, drum & bass, and reggaeton.
+- The **Beat Maker** (shown as "Jam" in the nav) helps people without production knowledge make beats and instrumentals with a MIDI keyboard. Keep it guided and genre-driven: it should not grow into a full DAW timeline. The main genres are post punk, metal, punk, drum & bass, reggaeton, darkwave, EBM, and darksynth.
 - The **Studio** is where the multitrack timeline lives: record vocals over an imported instrumental, apply genre vocal chains, mix and export. It runs in the browser (Tone.js, Web Audio) with no backend.
 - The **Stem Lab** turns generated songs into editable, verifiable rehearsal material for human musicians.
 

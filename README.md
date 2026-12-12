@@ -34,7 +34,7 @@ Riffmancer is a local-first music workstation:
 
 ## Beat Maker
 
-- Genre presets for **post punk, metal, punk, drum & bass, and reggaeton**, plus boom bap and house. Each preset includes drums, a bass line, a chord rhythm, a chord progression, a key, and its own sounds.
+- Genre presets for **post punk, metal, punk, drum & bass, reggaeton, darkwave, EBM, and darksynth**, plus boom bap and house. Each preset includes drums, a bass line, a chord rhythm, a chord progression, a key, and its own sounds.
 - **Band mode.** Keys below the split play chords, and the drums and bass follow you. Keys above the split play the synthesizer.
 - **No wrong notes.** Synth notes snap to the song's key, and each chord key always gives a chord that fits.
 - **Drum pads.** Use the on-screen pads, or switch the keyboard to drum mode. MIDI channel 10 always plays drums, and GM drum notes are supported.

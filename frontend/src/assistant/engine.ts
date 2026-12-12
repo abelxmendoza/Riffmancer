@@ -31,11 +31,14 @@ export interface EngineContext {
 }
 
 const GENRE_ALIASES: [RegExp, string][] = [
-  [/\bpost[\s-]?punk\b|\bgoth\b|\bcold ?wave\b|\bdark ?wave\b|\bjoy division\b/, 'post-punk'],
+  [/\bdark ?wave\b|\bgoth(?:ic)?\b|\bbatcave\b|\bmareux\b/, 'darkwave'],
+  [/\bebm\b|\bindustrial\b|\bfront 242\b|\bnitzer ebb\b/, 'ebm'],
+  [/\bdark ?synth\b|\bsynth ?wave\b|\boutrun\b|\bkarl casey\b/, 'darksynth'],
+  [/\bpost[\s-]?punk\b|\bcold ?wave\b|\bjoy division\b/, 'post-punk'],
   [/\bdrum (?:and|&|n) bass\b|\bdnb\b|\bd&b\b|\bjungle\b|\bliquid\b|\bneurofunk\b/, 'drum-and-bass'],
   [/\breggaet[oó]n\b|\bdembow\b|\bperreo\b|\blatin\b/, 'reggaeton'],
   [/\bboom ?bap\b|\bhip ?hop\b|\brap\b/, 'boom-bap'],
-  [/\bhouse\b|\bedm\b|\bdance\b|\btechno\b/, 'house'],
+  [/\bhouse\b|\bdance\b|\btechno\b/, 'house'],
   [/\bmetal\b|\bthrash\b|\bdjent\b|\bmetalcore\b|\bheavy\b|\bdoom\b|\bbreakdown\b/, 'metal'],
   [/\bpunk\b|\bskate\b|\bhardcore\b|\bpop[\s-]?punk\b/, 'punk'],
 ]

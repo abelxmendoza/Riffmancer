@@ -14,6 +14,19 @@ describe('assistant brain', () => {
     expect(findGenre('dnb vibes')).toBe('drum-and-bass')
     expect(findGenre('dembow')).toBe('reggaeton')
     expect(findGenre('thrash it')).toBe('metal')
+    expect(findGenre('make a darkwave beat')).toBe('darkwave')
+    expect(findGenre('goth club bangers')).toBe('darkwave')
+    expect(findGenre('ebm stomp')).toBe('ebm')
+    expect(findGenre('industrial please')).toBe('ebm')
+    expect(findGenre('darksynth chase scene')).toBe('darksynth')
+    expect(findGenre('synthwave')).toBe('darksynth')
+    expect(findGenre('cold wave')).toBe('post-punk')
+  })
+
+  it('loads darkwave and plays when asked', () => {
+    const result = respond('make a darkwave beat', ctx)
+    expect(result.actions).toEqual([{ type: 'genre', id: 'darkwave' }, { type: 'play' }])
+    expect(result.unknown).toBe(false)
   })
 
   it('reads keys without mistaking ordinary words', () => {

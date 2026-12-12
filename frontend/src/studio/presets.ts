@@ -193,6 +193,45 @@ export const VOCAL_PRESETS: VocalPreset[] = [
     tip: 'Record single words ("dale", "yeah") on this track right at the end of phrases.',
     chain: chain({ lowCut: 250, highCut: 10000, high: 2, compThreshold: -24, compRatio: 5, delayTime: '4n.', delayFeedback: 0.5, delayMix: 0.45, pingPong: true, reverbDecay: 2.5, reverbMix: 0.25, output: -3 }),
   },
+  // Darkwave
+  {
+    id: 'darkwave-lead', name: 'Batcave Lead', genre: 'darkwave', role: 'lead',
+    description: 'Cold, chorused lead floating over the pulse, long dark reverb.',
+    tip: 'Sing detached and a little behind the beat. Let the echo finish your lines.',
+    chain: chain({ lowCut: 100, low: 1, mid: -2, midFreq: 700, high: 2.5, compThreshold: -20, compRatio: 4, deess: 0.4, drive: 0.1, driveMix: 0.2, chorus: 0.45, doubler: 0.2, delayTime: '8n.', delayFeedback: 0.35, delayMix: 0.22, reverbDecay: 4.2, reverbPreDelay: 0.05, reverbMix: 0.38 }),
+  },
+  {
+    id: 'darkwave-whisper', name: 'Graveyard Whisper', genre: 'darkwave', role: 'double',
+    description: 'Breathy, washed-out whisper double for verses and bridges.',
+    tip: 'Get close to the mic and barely voice it. Keep it under the lead.',
+    chain: chain({ lowCut: 250, highCut: 8000, high: 3, compThreshold: -28, compRatio: 6, deess: 0.3, chorus: 0.6, doubler: 0.5, delayTime: '4n.', delayFeedback: 0.4, delayMix: 0.3, pingPong: true, reverbDecay: 5, reverbMix: 0.5, output: -5 }),
+  },
+  // EBM
+  {
+    id: 'ebm-shout', name: 'Factory Shout', genre: 'ebm', role: 'lead',
+    description: 'Distorted, gated bark that marches with the sequencer.',
+    tip: 'Short phrases, on the grid, like orders. The gate keeps it machine-tight.',
+    chain: chain({ gate: true, gateThreshold: -40, lowCut: 180, highCut: 9000, mid: 5, midFreq: 1600, compThreshold: -26, compRatio: 8, compAttack: 0.002, compRelease: 0.07, drive: 0.6, driveMix: 0.55, delayTime: '16n', delayFeedback: 0.25, delayMix: 0.12, reverbDecay: 1.1, reverbMix: 0.12 }),
+  },
+  {
+    id: 'ebm-robot', name: 'Machine Double', genre: 'ebm', role: 'double',
+    description: 'Octave-down double that turns the lead into a machine chorus.',
+    tip: 'Stack it under the shout at the same rhythm for the classic body-music stack.',
+    chain: chain({ gate: true, gateThreshold: -42, lowCut: 120, highCut: 7000, low: 2, mid: 2, midFreq: 1000, compThreshold: -28, compRatio: 8, drive: 0.5, driveMix: 0.5, octaveDown: 0.65, doubler: 0.3, reverbDecay: 0.9, reverbMix: 0.1, output: -3 }),
+  },
+  // Darksynth
+  {
+    id: 'darksynth-lead', name: 'Neon Dread Lead', genre: 'darksynth', role: 'lead',
+    description: 'Big cinematic lead: wide double, dotted echoes, huge hall.',
+    tip: 'Hold long notes over the toms. This chain is built for slow, wide lines.',
+    chain: chain({ lowCut: 90, low: 1.5, mid: -1.5, midFreq: 500, high: 3.5, compThreshold: -22, compRatio: 5, deess: 0.45, drive: 0.12, driveMix: 0.25, chorus: 0.3, doubler: 0.35, delayTime: '4n.', delayFeedback: 0.45, delayMix: 0.28, pingPong: true, reverbDecay: 4.8, reverbPreDelay: 0.06, reverbMix: 0.4 }),
+  },
+  {
+    id: 'darksynth-choir', name: 'Synth Choir Double', genre: 'darksynth', role: 'harmony',
+    description: 'Pad-like harmony stack that blends into the detuned saws.',
+    tip: 'Sing the root and fifth of each chord; keep it quieter than the lead.',
+    chain: chain({ lowCut: 200, highCut: 10000, high: 2, compThreshold: -24, compRatio: 4, deess: 0.55, chorus: 0.65, doubler: 0.55, delayTime: '2n', delayFeedback: 0.35, delayMix: 0.25, reverbDecay: 5.5, reverbMix: 0.5, output: -6 }),
+  },
   // Secondary genres
   {
     id: 'boom-bap-rap', name: 'Boom Bap Rap', genre: 'boom-bap', role: 'lead',
@@ -240,6 +279,9 @@ export const MASTER_PRESETS: MasterPreset[] = [
   { id: 'master-punk', name: 'Punk Loud', genre: 'punk', description: 'Mid-forward and pushed hard.', chain: { glueThreshold: -18, glueRatio: 3, low: 0, high: 1, ceiling: -0.8, drive: 5 } },
   { id: 'master-dnb', name: 'DnB Club', genre: 'drum-and-bass', description: 'Big sub, crisp top, loud for the club.', chain: { glueThreshold: -18, glueRatio: 3, low: 2.5, high: 2, ceiling: -0.8, drive: 6 } },
   { id: 'master-reggaeton', name: 'Reggaeton Gloss', genre: 'reggaeton', description: 'Round low end and a polished top.', chain: { glueThreshold: -16, glueRatio: 2.5, low: 2, high: 2, ceiling: -1, drive: 4 } },
+  { id: 'master-darkwave', name: 'Darkwave Club', genre: 'darkwave', description: 'Deep pulse, softened top, club-loud glue.', chain: { glueThreshold: -17, glueRatio: 3, low: 2, high: 0.5, ceiling: -0.8, drive: 4 } },
+  { id: 'master-ebm', name: 'EBM Stomp', genre: 'ebm', description: 'Hard, mid-forward and pushed for the floor.', chain: { glueThreshold: -19, glueRatio: 4, low: 1.5, high: 1, ceiling: -0.8, drive: 6 } },
+  { id: 'master-darksynth', name: 'Darksynth Wide', genre: 'darksynth', description: 'Huge low end and a bright cinematic top.', chain: { glueThreshold: -18, glueRatio: 3.5, low: 2.5, high: 2, ceiling: -0.8, drive: 5 } },
 ]
 
 export function getVocalPreset(id: string): VocalPreset {

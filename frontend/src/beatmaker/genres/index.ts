@@ -1,4 +1,7 @@
+import { darksynth } from './darksynth'
+import { darkwave } from './darkwave'
 import { drumAndBass } from './drumAndBass'
+import { ebm } from './ebm'
 import { boomBap, house } from './extras'
 import { metal } from './metal'
 import { postPunk } from './postPunk'
@@ -14,7 +17,7 @@ export { DEFAULT_KIT, DEFAULT_PATCH } from './patches'
  * The genre registry. To add a genre, create a file like `postPunk.ts` and add it here.
  * The Beat Maker, synth presets, and tests pick it up automatically.
  */
-export const GENRES: GenreDefinition[] = [postPunk, metal, punk, drumAndBass, reggaeton, boomBap, house]
+export const GENRES: GenreDefinition[] = [postPunk, metal, punk, drumAndBass, reggaeton, darkwave, ebm, darksynth, boomBap, house]
 
 export function getGenre(id: string): GenreDefinition {
   return GENRES.find((genre) => genre.id === id) ?? GENRES[0]
