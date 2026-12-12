@@ -38,13 +38,15 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 /** The selected vocal track's effects chain. */
-export function FxPanel({ track, onPreset, onChange, matching = false, onMatching, onMatchSave }: {
+export function FxPanel({ track, onPreset, onChange, matching = false, onMatching, onMatchSave, matchAudio }: {
   track: Track
   onPreset: (id: string) => void
   onChange: (changes: Partial<VocalChain>) => void
   matching?: boolean
   onMatching?: (open: boolean) => void
   onMatchSave?: (name: string, match: VocalMatch) => void
+  /** Audio from Add audio to copy the vocal sound from. */
+  matchAudio?: { audio: Blob; label: string }
 }) {
   const chain = track.chain
   if (!chain) {
@@ -68,7 +70,7 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
           )}
           {!preset && <p className="text-xs text-foreground/45">You've tweaked this chain. Pick a preset to start over.</p>}
           {onMatching && onMatchSave && (matching
-            ? <MatchPanel onClose={() => onMatching(false)} onSave={(name, match) => { onMatchSave(name, match); onMatching(false) }} />
+            ? <MatchPanel initialAudio={matchAudio} onClose={() => onMatching(false)} onSave={(name, match) => { onMatchSave(name, match); onMatching(false) }} />
             : <button type="button" onClick={() => onMatching(true)} className="w-full rounded-2xl border border-dashed border-secondary/50 px-3 py-2 text-left text-xs font-bold text-secondary hover:border-secondary hover:bg-secondary/10">🎯 Copy the vocal sound from a song you like</button>)}
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

@@ -8,6 +8,8 @@ import { setTheme, useThemeState } from '../../theme/store'
 import { VISUAL_MODES } from '../../player/visualizers'
 import { formatTime } from '../../lib/format'
 import { MusicIcon, PauseIcon, PlayIcon, UploadIcon } from '../Icons'
+import { StemSplitter } from './StemSplitter'
+import { EYEBROW, PlayButton } from '../ui/PlayButton'
 import { Visualizer } from './Visualizer'
 
 const SETTINGS_KEY = 'riffmancer.player.settings'
@@ -267,7 +269,7 @@ export function Player() {
     <div className="space-y-5" onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false) }} onDrop={onDrop}>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.3em] text-secondary">Player</p>
+          <p className={EYEBROW}>Player</p>
           <h1 className="mt-1 font-display text-3xl font-black uppercase text-foreground sm:text-4xl">Watch your songs <span className="text-primary">come alive</span></h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/55">Drop in your tracks and the visuals react to every kick, riff and hi-hat. Your files stay on your computer; nothing is uploaded.</p>
         </div>
@@ -331,9 +333,7 @@ export function Player() {
                 <button type="button" className={iconButton} onClick={() => skip(-1)} disabled={!hasTracks} aria-label="Previous track" title="Previous (P)">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
                 </button>
-                <button type="button" onClick={() => void togglePlay()} disabled={!hasTracks} aria-label={playing ? 'Pause' : 'Play'} className="grid h-14 w-14 place-items-center rounded-full bg-primary text-background shadow-[0_0_30px_rgba(163,230,53,0.35)] transition hover:bg-secondary disabled:opacity-40">
-                  {playing ? <PauseIcon /> : <PlayIcon />}
-                </button>
+                <PlayButton playing={playing} onClick={() => void togglePlay()} disabled={!hasTracks} label="Play" size="lg" />
                 <button type="button" className={iconButton} onClick={() => skip(1)} disabled={!hasTracks} aria-label="Next track" title="Next (N)">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
                 </button>
@@ -405,6 +405,7 @@ export function Player() {
           </p>
         </aside>
       </div>
+      <StemSplitter />
     </div>
   )
 }

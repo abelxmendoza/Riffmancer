@@ -4,7 +4,7 @@ import { NOTE_NAMES, SCALE_LABELS } from '../../beatmaker/theory'
 import { DRUM_SETS } from '../../song/instruments'
 import type { SongHistory } from '../../song/history'
 import { formatDuration, sectionName, type SectionKind, type SongSpec } from '../../song/spec'
-import { PauseIcon, PlayIcon } from '../Icons'
+import { PlayButton } from '../ui/PlayButton'
 import type { Position } from './useSongPlayer'
 
 export const KIND_COLORS: Record<SectionKind, string> = {
@@ -74,14 +74,7 @@ export function SongCard(props: SongCardProps) {
   return (
     <section aria-label="Your song" className="rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5">
       <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={props.onPlay}
-          aria-label={playing ? 'Stop' : 'Play the song'}
-          className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-primary text-background shadow-[0_0_30px_rgba(163,230,53,0.25)] hover:bg-secondary"
-        >
-          {playing ? <PauseIcon className="h-6 w-6" /> : <PlayIcon className="h-6 w-6" />}
-        </button>
+        <PlayButton playing={playing} onClick={props.onPlay} label="Play the song" size="lg" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-2xl font-black text-foreground sm:text-3xl">{song.title}</h1>
           <p className="mt-0.5 truncate text-xs font-bold text-foreground/50">{song.style ?? genre.name} · {song.bpm} BPM · {key} · {formatDuration(song)}</p>

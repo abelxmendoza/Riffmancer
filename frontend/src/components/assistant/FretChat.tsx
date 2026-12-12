@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { applyThemeRequest } from '../../theme/store'
+import { dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
+import { chipsFor, respond, type Mood } from '../../assistant/engine'
+import { addBot, addUser, clearMessages, historyForLive, resolveMessage, useFretMessages, type FretMessage } from '../../assistant/fretChat'
+import { dispatchPlayer } from '../../player/bus'
+import { askLive, probeLive, type LiveState } from '../../assistant/live'
+import { ASSISTANT_NAME, GREETING } from '../../assistant/persona'
+import { getGenre } from '../../beatmaker/genres'
+import { NOTE_NAMES } from '../../beatmaker/theory'
+import { hrefFor, type Route } from '../../lib/route'
+import { RIFF_LAB } from '../../riff/riffBrain'
+import { openAddAudio } from '../audio/addAudioBus'
+import { FretBot } from './FretBot'
+
+/** What a page that hosts Fret inline (Create, Riff Lab) hands it. */
+export interface FretPage {
+  /** Handles a request (the user's message is already in the chat). Adds its own replies. */
+  handle: (text: string) => void | Promise<void>
+  chips?: { label: string; onClick?: () => void; accent?: boolean }[]
+  placeholder?: string
+  emptyHint?: string
+  subtitle?: string
+  mood?: Mood
+  busy?: boolean
+  /** Lets the page put text in the box ("In the chorus, …") and focus it. */
+  draftRef?: React.MutableRefObject<((text: string) => void) | undefined>
+  /** Extra content above the chips (e.g. a panel the chat opened). */
+  children?: ReactNode
+}
+
+function wantsSong(text: string) {
+  const lower = text.toLowerCase()
+  return /\b(make|write|create|give|generate|build|compose|cook)\b/.test(lower) && /\b(song|track|beat|instrumental|banger)\b/.test(lower)
+}
+
+const ADD_AUDIO = /\b(add|drop in|upload|record|import)\b.{0,12}\b(audio|a recording|a sound|a file|something)\b/
+
+/**
+ * Requests that belong on another page go there (with the request); returns true if it moved.
+ * Whole songs live on Create, playing and tabs in the Riff Lab.
+ */
+export function routeElsewhere(text: string, route: Route): boolean {
+  const lower = text.toLowerCase()
+  if (route !== 'riff' && RIFF_LAB.test(lower)) {
+    dispatchRiffPrompt(text)
+    addBot('🎸 Opening the Riff Lab, where I can hear your playing, tab it and give you ideas.')
+    window.location.hash = hrefFor('riff')
+    return true
+  }
+  if (route !== 'create' && route !== 'riff' && wantsSong(text)) {
+    dispatchSongPrompt(text)
+    addBot('🎛️ On it. Opening Create, where I write the whole song.')
+    window.location.hash = hrefFor('create')
+    return true
+  }
+  return false
+}
+
+function Messages({ messages, emptyHint, listRef }: { messages: FretMessage[]; emptyHint: string; listRef: React.RefObject<HTMLDivElement | null> }) {
+  return (
+    <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
+      {messages.length === 0 && (
+        <div className="flex gap-3">
+          <FretBot mood="ready" size={28} still />
+          <p className="max-w-[85%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 text-foreground/85">{emptyHint}</p>
+        </div>
+      )}
+      {messages.map((message) => message.from === 'user' ? (
+        <div key={message.id} className="flex justify-end">
+          <p className="max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-primary px-3 py-2 text-sm font-semibold leading-6 text-background">{message.text}</p>
+        </div>
+      ) : (
+        <div key={message.id} className="flex gap-3">
+          <FretBot mood={message.pending ? 'thinking' : 'idle'} size={28} still />
+          <div className={`max-w-[85%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 ${message.pending ? 'text-foreground/45' : 'text-foreground/85'}`}>
+            {message.live && <span className="mb-1 inline-block rounded-full border border-secondary/40 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-secondary">Live AI</span>}
+            <p className="whitespace-pre-wrap">{message.text}</p>
+            {message.list && message.list.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs leading-5 text-foreground/70">{message.list.map((item) => <li key={item}>{item}</li>)}</ul>}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Fret, the same conversation on every page. Create and the Riff Lab show it inline (docked),
+ * every other page as the bar at the bottom. Requests that belong to another page go there.
+ */
+export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
+  const docked = Boolean(page)
+  const messages = useFretMessages()
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [flash, setFlash] = useState<{ mood: Mood; until: number }>()
+  const [live, setLive] = useState<LiveState>('checking')
+  const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (!page?.draftRef) return
+    page.draftRef.current = (text: string) => { setDraft(text); requestAnimationFrame(() => inputRef.current?.focus()) }
+  }, [page?.draftRef])
+  useEffect(() => {
+    const onOpen = () => { setOpen(true); requestAnimationFrame(() => inputRef.current?.focus()) }
+    window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen)
+  }, [])
+  useEffect(() => { if (!docked) void probeLive().then((ok) => setLive(ok ? 'live' : 'offline')) }, [docked])
+  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }) }, [messages, open])
+  useEffect(() => {
+    if (!flash) return
+    const timer = window.setTimeout(() => setFlash(undefined), Math.max(0, flash.until - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [flash])
+
+  const working = busy || Boolean(page?.busy)
+  const mood: Mood = page?.mood ?? (working ? 'thinking' : flash ? flash.mood : draft.trim() ? 'listening' : 'idle')
+
+  const send = useCallback(async (raw: string) => {
+    const text = raw.trim()
+    if (!text || working) return
+    setOpen(true)
+    setDraft('')
+    if (inputRef.current) inputRef.current.style.height = 'auto'
+    addUser(text)
+    if (routeElsewhere(text, route)) return
+    if (ADD_AUDIO.test(text.toLowerCase()) && !page) { addBot('🎧 Drop in or record the audio, then tell me what to do with it.'); openAddAudio(); return }
+    if (page) { await page.handle(text); return }
+
+    const status = getBeatStatus()
+    const reply = respond(text, { route, beat: status, studio: getStudioStatus() })
+    // The old beat maker's actions now mean the song on Create.
+    if (reply.actions.length || reply.navigate === 'beats') {
+      dispatchSongPrompt(text)
+      addBot('🎛️ Taking that to Create, where your song lives.')
+      window.location.hash = hrefFor('create')
+      return
+    }
+    if (reply.unknown && live === 'live') {
+      const pendingId = addBot('Thinking…', { pending: true })
+      setBusy(true)
+      try {
+        const genre = getGenre(status.genreId)
+        const answer = await askLive(historyForLive(), { page: route, genre: genre.name, bpm: status.bpm, key: `${NOTE_NAMES[status.root]} ${status.scale}`, playing: status.playing })
+        resolveMessage(pendingId, answer, { live: true })
+        setFlash({ mood: 'ready', until: Date.now() + 2400 })
+      } catch {
+        resolveMessage(pendingId, reply.text)
+        setFlash({ mood: 'confused', until: Date.now() + 3000 })
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+    if (reply.navigate && reply.navigate !== route) window.location.hash = hrefFor(reply.navigate === 'stems' ? 'player' : reply.navigate)
+    for (const action of reply.studioActions ?? []) dispatchStudio(action)
+    for (const action of reply.playerActions ?? []) dispatchPlayer(action)
+    if (reply.theme) applyThemeRequest(reply.theme)
+    addBot(reply.text)
+    setFlash({ mood: reply.mood, until: Date.now() + (reply.mood === 'confused' ? 3000 : 2400) })
+  }, [live, page, route, working])
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    event.stopPropagation()
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(draft) }
+    if (event.key === 'Escape' && !docked) { setOpen(false); inputRef.current?.blur() }
+  }
+
+  const chips = page?.chips ?? chipsFor(route, getBeatStatus()).map((label) => ({ label, onClick: undefined, accent: false }))
+  const chipRow = (
+    <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-foreground/10 px-4 py-3">
+      {chips.map((chip) => (
+        <button key={chip.label} type="button" disabled={working} onClick={() => (chip.onClick ? chip.onClick() : void send(chip.label))}
+          className={chip.accent
+            ? 'shrink-0 rounded-full border border-secondary/60 px-3 py-1.5 text-xs font-bold text-secondary hover:bg-secondary hover:text-background disabled:opacity-40'
+            : 'shrink-0 rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:border-primary hover:bg-primary hover:text-background disabled:opacity-40'}>
+          {chip.label}
+        </button>
+      ))}
+    </div>
+  )
+  const composer = (withHead: boolean) => (
+    <div className={`flex items-end gap-2 border bg-background px-3 py-2 focus-within:border-primary ${withHead ? 'rounded-[28px] border-foreground/20 bg-surface shadow-[0_18px_48px_rgba(0,0,0,0.55)]' : 'm-3 mt-0 rounded-[24px] border-foreground/20'}`}>
+      {withHead && (
+        <button type="button" onClick={() => setOpen((value) => !value)} aria-label={open ? `Hide ${ASSISTANT_NAME}` : `Talk to ${ASSISTANT_NAME}`} aria-expanded={open} className="-mt-4 shrink-0 drop-shadow-[0_6px_10px_rgba(0,0,0,0.5)]">
+          <FretBot mood={mood} size={42} />
+        </button>
+      )}
+      <label className="sr-only" htmlFor={docked ? 'fret-docked-input' : 'fret-input'}>Message {ASSISTANT_NAME}</label>
+      <textarea
+        id={docked ? 'fret-docked-input' : 'fret-input'}
+        ref={inputRef}
+        rows={1}
+        value={draft}
+        placeholder={page?.placeholder ?? `Ask ${ASSISTANT_NAME} anything: "make a punk song", "record my guitar"…`}
+        onChange={(event) => { setDraft(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${Math.min(160, event.target.scrollHeight)}px` }}
+        onKeyDown={onKeyDown}
+        onKeyUp={(event) => event.stopPropagation()}
+        onFocus={() => { if (!docked && messages.length === 0) setOpen(true) }}
+        className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-foreground/35 focus:outline-none sm:text-sm"
+      />
+      <button type="button" onClick={() => void send(draft)} disabled={!draft.trim() || working} aria-label="Send" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-background transition hover:bg-secondary disabled:opacity-40">↑</button>
+    </div>
+  )
+  const header = (
+    <header className="flex items-center gap-3 border-b border-foreground/10 px-4 py-3">
+      <FretBot mood={mood} size={docked ? 36 : 38} />
+      <div className="min-w-0 flex-1">
+        <p className="font-display text-sm font-black uppercase tracking-wider text-foreground">{ASSISTANT_NAME}</p>
+        <p className="truncate text-[11px] text-foreground/50">{page?.subtitle ?? (live === 'live' ? 'Live AI on · understands anything you ask' : 'Built-in brain · same chat on every page')}</p>
+      </div>
+      {messages.length > 0 && <button type="button" onClick={clearMessages} className="rounded-full px-3 py-1.5 text-[11px] font-bold text-foreground/55 hover:bg-foreground/5 hover:text-foreground">New chat</button>}
+      {!docked && <button type="button" aria-label="Collapse chat" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-foreground/60 hover:bg-foreground/5 hover:text-foreground">▾</button>}
+    </header>
+  )
+  const emptyHint = page?.emptyHint ?? GREETING
+
+  if (docked) {
+    return (
+      <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="flex max-h-[70dvh] flex-col rounded-3xl border border-foreground/10 bg-surface">
+        {header}
+        <div className="flex max-h-[44dvh] min-h-24 flex-col"><Messages messages={messages} emptyHint={emptyHint} listRef={listRef} /></div>
+        {page?.children}
+        {chips.length > 0 && chipRow}
+        {composer(false)}
+      </section>
+    )
+  }
+
+  return (
+    <div className="chat-bar fixed bottom-4 left-1/2 z-50 w-[min(760px,calc(100vw-24px))] -translate-x-1/2">
+      {open && (
+        <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="mb-3 flex max-h-[min(56dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
+          {header}
+          <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} />
+          {chipRow}
+        </section>
+      )}
+      {composer(true)}
+    </div>
+  )
+}

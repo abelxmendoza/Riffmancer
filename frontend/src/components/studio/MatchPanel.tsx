@@ -28,7 +28,7 @@ async function analyse(blob: Blob): Promise<VocalMatch> {
  * "Copy the vocal sound from a song": upload a song or record one playing nearby, get an
  * estimate of its vocal effects, and save it as a preset for your own voice.
  */
-export function MatchPanel({ onSave, onClose }: { onSave: (name: string, match: VocalMatch) => void; onClose: () => void }) {
+export function MatchPanel({ onSave, onClose, initialAudio }: { onSave: (name: string, match: VocalMatch) => void; onClose: () => void; initialAudio?: { audio: Blob; label: string } }) {
   const [stage, setStage] = useState<Stage>({ kind: 'pick' })
   const [name, setName] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
@@ -49,6 +49,14 @@ export function MatchPanel({ onSave, onClose }: { onSave: (name: string, match: 
       setStage({ kind: 'error', message: reason instanceof Error && reason.message ? reason.message : "Couldn't read that audio. Try an MP3, WAV or M4A." })
     }
   }
+
+  // Audio brought in with Add audio starts straight away.
+  const started = useRef<Blob | undefined>(undefined)
+  useEffect(() => {
+    if (!initialAudio || started.current === initialAudio.audio) return
+    started.current = initialAudio.audio
+    void run(initialAudio.audio, initialAudio.label)
+  }, [initialAudio]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const startRecording = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {

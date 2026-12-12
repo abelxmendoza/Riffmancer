@@ -43,9 +43,10 @@ describe('assistant brain', () => {
     expect(respond('make it more evil', ctx).actions).toEqual([{ type: 'key', scale: 'phrygian' }])
   })
 
-  it('opens the Beat Maker when a command comes from another page', () => {
+  it('sends commands from another page to the song, and old pages to their new homes', () => {
     expect(respond('make it reggaeton', { ...ctx, route: 'home' }).navigate).toBe('beats')
     expect(respond('open the stem lab', ctx).navigate).toBe('stems')
+    expect(respond('open the beat maker', ctx).navigate).toBe('create')
   })
 
   it('answers how-to questions without changing anything', () => {
@@ -61,7 +62,7 @@ describe('assistant brain', () => {
   })
 
   it('offers chips that fit the page', () => {
-    expect(chipsFor('beats', { ...beat, playing: true })).toContain('Add a fill')
+    expect(chipsFor('studio', beat)).toContain('Record a take')
     expect(chipsFor('home', beat).length).toBeGreaterThan(2)
   })
 
@@ -95,7 +96,7 @@ describe('assistant brain', () => {
   it('explains the computer keys instead of starting the band', () => {
     const result = respond('Which keys play what?', ctx)
     expect(result.actions).toEqual([])
-    expect(result.text).toMatch(/Z X C V B N M/)
+    expect(result.text).toMatch(/Play along/)
   })
 
   it('explains chord progressions', () => {
@@ -103,8 +104,9 @@ describe('assistant brain', () => {
   })
 
   it('answers every starter chip that is a question', () => {
-    for (const route of ['home', 'beats', 'stems', 'player'] as const) {
-      for (const chip of chipsFor(route, beat)) expect(respond(chip, { route, beat }).unknown, chip).toBe(false)
+    for (const route of ['home', 'player'] as const) {
+      // Song and riff requests go to Create and the Riff Lab before this brain sees them.
+      for (const chip of chipsFor(route, beat).filter((chip) => !/song|riff/i.test(chip))) expect(respond(chip, { route, beat }).unknown, chip).toBe(false)
     }
   })
 })

@@ -3,15 +3,13 @@ import { openAssistant } from '../assistant/bus'
 import { hrefFor, type Route } from '../lib/route'
 import { FretBot } from './assistant/FretBot'
 import { BrandMark } from './BrandMark'
+import { openAddAudio } from './audio/addAudioBus'
 import { ThemeChoices, ThemePicker } from './ThemePicker'
 
 const LINKS: { route: Route; label: string }[] = [
-  { route: 'home', label: 'Home' },
   { route: 'create', label: 'Create' },
   { route: 'riff', label: 'Riff Lab' },
-  { route: 'beats', label: 'Jam' },
   { route: 'studio', label: 'Studio' },
-  { route: 'stems', label: 'Stem Lab' },
   { route: 'player', label: 'Player' },
 ]
 
@@ -52,9 +50,9 @@ export function NavBar({ route }: { route: Route }) {
             <FretBot size={26} />
             Ask Fret
           </button>
-          <a href={hrefFor('create')} className="hidden rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary lg:inline-block">
-            Make a song
-          </a>
+          <button type="button" onClick={() => openAddAudio()} className="rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary">
+            + Add audio
+          </button>
         </div>
         <button
           type="button"
@@ -72,6 +70,9 @@ export function NavBar({ route }: { route: Route }) {
       {open && (
         <div id="mobile-menu" className="space-y-1 border-t border-foreground/10 px-4 py-3 md:hidden">
           {LINKS.map((item) => link(item, true))}
+          <button type="button" onClick={() => { setOpen(false); openAddAudio() }} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-black uppercase tracking-wider text-foreground hover:bg-foreground/5">
+            + Add audio
+          </button>
           <button type="button" onClick={() => { setOpen(false); openAssistant() }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-black uppercase tracking-wider text-primary hover:bg-primary/10">
             <FretBot size={30} mood="ready" />
             Ask Fret

@@ -8,8 +8,11 @@ import { respondRiff, type RiffCommand } from '../../riff/riffBrain'
 import { fingerRiff, getTuning, noteNames, renderTab, suggestTuning, TUNINGS } from '../../riff/tab'
 import { instrumentsFor } from '../../song/instruments'
 import { newSeed, seededRandom } from '../../song/random'
-import { FretBot } from '../assistant/FretBot'
+import { FretChat } from '../assistant/FretChat'
+import { addBot, addUser } from '../../assistant/fretChat'
+import { registerAudioHandler } from '../audio/addAudioBus'
 import { PianoRoll } from './PianoRoll'
+import { EYEBROW, PlayButton } from '../ui/PlayButton'
 import type { RiffPreview } from '../../riff/riffPlayer'
 
 const MAX_RECORD = 60
@@ -23,7 +26,6 @@ type Stage =
   | { kind: 'error'; message: string }
 
 interface Source { raw: RawNote[]; label: string; url?: string }
-interface Chat { id: number; from: 'you' | 'fret'; text: string; list?: string[] }
 type Idea = { id: string; name: string; description: string; riff: Riff; kind: 'variation' | 'next' }
 
 const PREVIEW_INSTRUMENTS = [...instrumentsFor('lead', true), ...instrumentsFor('bass', true)].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index)
@@ -67,13 +69,10 @@ export function RiffLab() {
   const [playing, setPlaying] = useState<string>()
   const [playhead, setPlayhead] = useState<number>()
   const [click, setClick] = useState(false)
-  const [chat, setChat] = useState<Chat[]>([])
-  const [draft, setDraft] = useState('')
   const [copied, setCopied] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const recorder = useRef<{ media: MediaRecorder; stream: MediaStream; timer: number } | undefined>(undefined)
   const preview = useRef<RiffPreview | undefined>(undefined)
-  const nextId = useRef(1)
   const audio = useRef<HTMLAudioElement | null>(null)
 
   useEffect(() => {
@@ -86,7 +85,7 @@ export function RiffLab() {
     if (current) { window.clearInterval(current.timer); current.stream.getTracks().forEach((track) => track.stop()) }
   }, [])
 
-  const say = useCallback((text: string, list?: string[]) => setChat((current) => [...current.slice(-30), { id: nextId.current++, from: 'fret', text, list }]), [])
+  const say = useCallback((text: string, list?: string[]) => { addBot(text, list ? { list } : {}) }, [])
 
   const player = useCallback(async () => {
     if (!preview.current) {
@@ -301,10 +300,11 @@ export function RiffLab() {
     }
   }, [buildSong, commit, genre, line, play, riff, say, showNext, showVariations, source, startRecording, stop, undo])
 
-  const ask = useCallback((text: string) => {
+  /** echo adds the request to the chat first; typed messages are already there. */
+  const ask = useCallback((text: string, echo = true) => {
     const trimmed = text.trim()
     if (!trimmed) return
-    setChat((current) => [...current.slice(-30), { id: nextId.current++, from: 'you', text: trimmed }])
+    if (echo) addUser(trimmed)
     const reply = respondRiff(trimmed, Boolean(riff))
     const quiet = reply.commands.some((command) => command.type === 'better' || command.type === 'clean')
     if (!quiet) say(reply.text)
@@ -313,7 +313,10 @@ export function RiffLab() {
 
   const askRef = useRef(ask)
   askRef.current = ask
-  useEffect(() => registerRiffPromptHandler((text) => askRef.current(text)), [])
+  useEffect(() => registerRiffPromptHandler((text) => askRef.current(text, false)), [])
+  const transcribeRef = useRef(transcribe)
+  transcribeRef.current = transcribe
+  useEffect(() => registerAudioHandler('tabs', (handOff) => void transcribeRef.current(handOff.audio, handOff.label)), [])
 
   const tuning = getTuning(tuningId)
   const tab = useMemo(() => (riff ? fingerRiff(riff, tuning) : undefined), [riff, tuning])
@@ -328,7 +331,7 @@ export function RiffLab() {
     <div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
       <main className="min-w-0 space-y-5">
         <section className="rounded-3xl border border-foreground/10 bg-surface p-5">
-          <p className="text-[11px] font-black uppercase tracking-[0.2em] text-primary">Riff Lab</p>
+          <p className={EYEBROW}>Riff Lab</p>
           <h1 className="mt-1 font-display text-2xl font-black text-foreground sm:text-3xl">Play it. Fret writes it down.</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/65">
             Record your guitar, bass, keys or voice, or upload any recording or song. You get the notes and tabs back, cleaned up, plus ideas for what to play next. It all runs in this browser.
@@ -363,14 +366,14 @@ export function RiffLab() {
         {riff && (
           <section aria-label="Your riff" className="space-y-4 rounded-3xl border border-foreground/10 bg-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="flex items-center gap-3">
+                <PlayButton playing={playing === 'main'} onClick={() => (playing === 'main' ? stop() : void play(riff, 'main'))} label="Play the riff" />
+                <div>
                 <h2 className="text-lg font-black text-foreground">Your riff</h2>
                 <p className="text-xs text-foreground/60">{keyName(riff.root, riff.scale)} · {riff.bpm} BPM · {riff.bars} {riff.bars === 1 ? 'bar' : 'bars'} · {riff.notes.length} notes</p>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {playing === 'main'
-                  ? <button type="button" onClick={stop} className="rounded-full bg-secondary px-4 py-2 text-xs font-black text-background">■ Stop</button>
-                  : <button type="button" onClick={() => void play(riff, 'main')} className="rounded-full bg-primary px-4 py-2 text-xs font-black text-background hover:brightness-110">▶ Play</button>}
                 {source?.url && <button type="button" onClick={() => { stop(); const element = audio.current; if (element) { element.currentTime = 0; void element.play() } }} className="rounded-full border border-foreground/15 px-3 py-2 text-xs font-bold text-foreground/75 hover:bg-foreground/5">Hear the original</button>}
                 <label className="flex items-center gap-1.5 text-xs text-foreground/70"><input type="checkbox" checked={click} onChange={(event) => setClick(event.target.checked)} className="accent-[var(--color-primary)]" /> Click</label>
                 <button type="button" disabled={!undo.length} onClick={() => run({ type: 'undo' })} className="rounded-full border border-foreground/15 px-3 py-2 text-xs font-bold text-foreground/75 hover:bg-foreground/5 disabled:opacity-35">↩ Undo</button>
@@ -483,31 +486,19 @@ export function RiffLab() {
         )}
       </main>
 
-      <aside aria-label="Fret" className="flex max-h-[80vh] flex-col rounded-3xl border border-foreground/10 bg-surface p-4 lg:sticky lg:top-24">
-        <div className="flex items-center gap-2">
-          <FretBot size={36} mood={stage.kind === 'working' ? 'thinking' : 'ready'} />
-          <div>
-            <p className="text-sm font-black text-foreground">Fret</p>
-            <p className="text-[11px] text-foreground/50">Tell me what to do with it</p>
-          </div>
-        </div>
-        <div className="mt-3 min-h-24 flex-1 space-y-2 overflow-y-auto pr-1 text-sm" aria-live="polite">
-          {!chat.length && <p className="text-xs leading-5 text-foreground/55">Try "clean it up", "make it heavier", "give me a chorus", "tab it in drop D", "play it on piano" or "build a song around it".</p>}
-          {chat.map((message) => (
-            <div key={message.id} className={message.from === 'you' ? 'ml-6 rounded-2xl bg-primary/15 px-3 py-2 text-foreground' : 'mr-4 rounded-2xl bg-foreground/[0.06] px-3 py-2 text-foreground/85'}>
-              <p className="text-[13px] leading-5">{message.text}</p>
-              {message.list && message.list.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs leading-5 text-foreground/70">{message.list.map((item) => <li key={item}>{item}</li>)}</ul>}
-            </div>
-          ))}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {quickAsks.map((text) => <button key={text} type="button" disabled={busy} onClick={() => ask(text)} className="rounded-full border border-foreground/15 px-2.5 py-1 text-[11px] font-bold text-foreground/70 hover:bg-foreground/5 disabled:opacity-40">{text}</button>)}
-        </div>
-        <form className="mt-3 flex gap-2" onSubmit={(event) => { event.preventDefault(); ask(draft); setDraft('') }}>
-          <label htmlFor="riff-ask" className="sr-only">Ask Fret</label>
-          <input id="riff-ask" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Ask Fret…" className="min-w-0 flex-1 rounded-full border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-foreground/40" />
-          <button type="submit" className="rounded-full bg-primary px-4 py-2 text-xs font-black text-background">Send</button>
-        </form>
+      <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+        <FretChat
+          route="riff"
+          page={{
+            handle: (text) => ask(text, false),
+            chips: quickAsks.map((label) => ({ label })),
+            placeholder: 'Tell Fret what to do with it…',
+            emptyHint: 'Play me something. Then try "clean it up", "make it heavier", "give me a chorus", "tab it in drop D", "play it on piano" or "build a song around it".',
+            subtitle: 'Tell me what to do with your riff',
+            mood: stage.kind === 'working' ? 'thinking' : stage.kind === 'recording' ? 'listening' : playing ? 'rocking' : 'ready',
+            busy,
+          }}
+        />
       </aside>
     </div>
   )

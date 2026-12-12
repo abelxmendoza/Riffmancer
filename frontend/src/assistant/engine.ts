@@ -104,24 +104,22 @@ const PART_WORDS: [RegExp, 'drums' | 'bass' | 'chords'][] = [[/\bdrums?\b|\bbeat
 
 /** Questions with fixed answers. Checked before commands only when the message is clearly a question. */
 const ANSWERS: [RegExp, string][] = [
-  [/\b(which|what) keys\b|\bcomputer (keys|keyboard)\b|\bkey ?map\b|\bkeyboard shortcuts\b|\bwithout a (midi )?keyboard\b/, 'No MIDI keyboard? Use your computer keys. 1–8 are drums (1 kick, 2 snare, 3 hi-hat, 4 open hat, 5 clap, 6 high tom, 7 floor tom, 8 crash). Z X C V B N M are chords 1–7 of the key, and the band follows them. The home row, A through the apostrophe, plays the synth up the scale.'],
+  [/\b(which|what) keys\b|\bcomputer (keys|keyboard)\b|\bkey ?map\b|\bkeyboard shortcuts\b|\bwithout a (midi )?keyboard\b/, 'No MIDI keyboard? Use your computer keys. On Create, open "Under the hood" → "🎹 Play along": the home row, A through the apostrophe, plays up the song\'s scale. In the Player, Space plays and N skips.'],
   [/\b(chord )?progression\b|\bdegrees?\b|\bwhat do the numbers mean\b/, 'The numbers 1–7 are the chords built on each note of the key, and a progression is the order you play them in. Post Punk loves 1-6-3-7, Punk lives on 1-4-5. In Band mode the low keys pick the chord and the bass and drums follow you.'],
-  [/\b(midi|plug (it )?in|connect).*\b(keyboard|controller)?|\bkeyboard (not|isn't|won't) work/, 'Plug your MIDI keyboard in with USB (or pair it over Bluetooth), open Riffmancer in Chrome or Edge, and click Allow when the browser asks about MIDI. The dot next to "Play your keyboard" turns green when I can hear it. Safari can\'t do MIDI, but your computer keys work everywhere: 1–8 drums, Z–M chords, A to \' synth, Space to play.'],
-  [/\b(play|do|make|use) chords?\b|\bhow.*chords?\b/, 'Easy mode: in Band mode, every white key left of the split (C4 by default) is a whole chord that fits the song. Hit one and the bass and drums follow it. You can\'t pick a wrong one. On a computer keyboard, Z X C V B N M are chords 1 to 7.'],
+  [/\b(midi|plug (it )?in|connect).*\b(keyboard|controller)?|\bkeyboard (not|isn't|won't) work/, 'Plug your MIDI keyboard in with USB (or pair it over Bluetooth) and open Riffmancer in Chrome or Edge. Make a song on Create, open "Under the hood" and pick "🎹 Play along", then click Allow when the browser asks about MIDI. You play the song\'s own sounds, locked to its key. Safari can\'t do MIDI, but the computer keys A to \' work everywhere.'],
+  [/\b(play|do|make|use) chords?\b|\bhow.*chords?\b/, 'The band plays the chords for you: on Create just ask "darker chords", "piano chords" or "change the chords". To play along yourself, open "Under the hood" → "🎹 Play along". Every key is locked to the song\'s key (the lit white keys are the notes that fit), so you can\'t hit a wrong one.'],
   [/\bwrong notes?\b|\bscale lock\b|\bout of key\b/, '"No wrong notes" snaps every synth key to the nearest note in the song\'s key, so even random mashing sounds musical. Turn it off in the keyboard panel if you want every note exactly as pressed.'],
-  [/\bcapture\b|\brecord (my|the) (drums|beat|hits)\b/, 'Turn on Capture, press play, and finger-drum on the pads. Every hit lands in the drum grid at the nearest step, and chords you play get written into the progression. Turn it off when you like the loop.'],
-  [/\b(download|export|save).*(song|beat|track|audio|take)\b|\brecord(ing)? audio\b/, 'Hit "● Record audio", jam, then hit stop. A "Download take" button appears with your audio file. Your beat settings also save automatically in the browser.'],
-  [/\bdrum pads?\b|\bfinger drum/, 'The pads on the right (or keys 1–8) play drums any time. Switch the keyboard to "Drum pads" to turn every key into a drum. Pad controllers on MIDI channel 10 always play drums.'],
+  [/\b(download|export|save).*(song|beat|track|audio|take)\b|\brecord(ing)? audio\b/, 'On Create, "Sing over it" records your song into the Studio. The Studio exports a WAV mix or a zip of stems. Riffs from the Riff Lab download as MIDI. Everything also saves in this browser by itself.'],
   [/\bwhat('s| is) (a )?(bpm|tempo)\b/, 'BPM is beats per minute, the speed of the song. Reggaeton sits around 95, punk around 180, drum & bass at 174. Say "faster", "slower" or "tempo 160".'],
   [/\bwhat('s| is) swing\b/, 'Swing delays every other 16th note a little so the groove bounces instead of marching. Hip hop loves it; metal and punk usually keep it at zero.'],
   [/\bwhat('s| is) (a )?chord\b/, 'A chord is a few notes played together. Here one key gives you the whole chord, already in key, so you just pick which one feels right.'],
   [/\bwhat('s| is) (a )?(key|scale)\b|\bwhat('s| is) (a )?mood\b/, 'The key is the home note of the song, and the scale (the "Mood" menu) is the set of notes that sound right with it. Minor feels dark, major feels bright, phrygian feels evil. Try "key of A minor" or "make it darker".'],
   [/\bsynth(esizer)?\b.*\b(how|what|work|use)\b|\b(how|what)\b.*\bsynth(esizer)?\b/, 'The Synthesizer panel shapes three sounds: your melody, the chords and the bass. Pick a preset, then play with Brightness (dark to bright), Pluck (the "wah" at the start), Drive (distortion), Chorus, Echo and Space. Or just tell me "make the synth heavier".'],
   [/\b(music )?player\b|\bvisuals?\b|\bvisuali[sz](er|ation)s?\b|\bmilk ?drop\b/, 'The Player plays your own songs with visuals that react to the music: Skull Pulse (the emblem headbangs to your kick), Spectrum, Hyperspace, Inferno, Oscilloscope and MilkDrop with 100 trippy presets. Drop your files on the page, and they stay on your computer. Say "open the player" to go there.'],
-  [/\bstem ?lab\b|\bstems?\b|\bsplit (a )?song\b/, 'The Stem Lab splits a finished song into vocals, drums, bass and everything else so a band can rehearse it. It needs the local Riffmancer server running. Say "open the stem lab" to go there.'],
+  [/\bstem ?lab\b|\bstems?\b|\bsplit (a )?song\b/, 'Splitting a finished song into vocals, drums, bass and the rest now lives in the Player, under "Split into stems". It needs the Riffmancer server running on your computer, and shows up when it is. Or hit "+ Add audio" and pick "Split into stems".'],
   [/\bwhat genres\b|\bwhich genres\b|\blist (the )?genres\b|\bgenres\?/, `I can play ${GENRES.filter((genre) => genre.primary).map((genre) => genre.name).join(', ')}, plus ${GENRES.filter((genre) => !genre.primary).map((genre) => genre.name).join(' and ')}. Just say one, like "make it reggaeton".`],
   [/\bwho are you\b|\bwhat are you\b|\byour name\b/, `I'm ${ASSISTANT_NAME}, Riffmancer's roadie. Bone head, headstock hair, piano-key teeth. I set up the band, explain the buttons, and keep you out of music-theory homework.`],
-  [/\bwhat (is|does) riffmancer\b|\bwhat can (you|i) do\b|\bhelp\b|\bhow (does this|do i start|does it work)\b/, `Pick a genre, press play, and the band starts. Left side of your keyboard picks chords (the band follows), right side plays the synth, and every note fits. Ask me things like "make a punk beat at 190", "add a fill", "switch to beat B", "make the synth darker", "no bass" or "start recording".`],
+  [/\bwhat (is|does) riffmancer\b|\bwhat can (you|i) do\b|\bhelp\b|\bhow (does this|do i start|does it work)\b/, `Four places, one me. Create writes whole songs ("make a punk song at 190", then "heavier chorus"). The Riff Lab turns your playing into notes and tabs and gives you ideas. The Studio records your vocals with genre presets. The Player plays your songs with visuals. Got audio? Hit "+ Add audio" and I'll ask what to do with it.`],
 ]
 
 const isQuestion = (text: string) => /\?$|^(how|what|why|where|when|can|does|do|is|which|who)\b/.test(text)
@@ -291,7 +289,7 @@ export function respond(input: string, context: EngineContext): Reply {
     const tip = actions.find((action) => action.type === 'genre') ? ` ${getGenre((actions.find((action) => action.type === 'genre') as { id: string }).id).tips[0]}` : ''
     return reply(`${lead}${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.${tip}`, { actions, navigate: needsBeatMaker ? 'beats' : undefined, mood: actions.some((action) => action.type === 'play') ? 'rocking' : 'ready' })
   }
-  if (wantsBeatMaker) return reply('Opening the Beat Maker. Pick a genre and hit play.', { navigate: 'beats' })
+  if (wantsBeatMaker) return reply('The beat maker is part of Create now. Ask me for a song there, and open "Under the hood" → "🎹 Play along" to jam on your keyboard.', { navigate: 'create' })
   if (genreAsked) return reply(genreDescription(genreAsked))
 
   for (const [pattern, answer] of ANSWERS) if (pattern.test(text)) return reply(answer)
@@ -300,21 +298,8 @@ export function respond(input: string, context: EngineContext): Reply {
 }
 
 /** Suggestion chips that fit the page the player is on. */
-export function chipsFor(route: Route, beat: BeatStatus): string[] {
-  if (route === 'beats') {
-    return [
-      beat.playing ? 'Add a fill' : 'Play',
-      beat.playing ? 'Faster' : 'Make a metal beat',
-      'Switch to beat B',
-      'Make the synth heavier',
-      'How do I play chords?',
-      'Which keys play what?',
-      'Give me a tip for this genre',
-      beat.playing ? 'Stop' : 'Surprise me',
-    ]
-  }
+export function chipsFor(route: Route, _beat?: BeatStatus): string[] {
   if (route === 'studio') return ['Record a take', 'Play', 'Use the scream preset', 'Add a double track', 'Make the vocals reggaeton', 'Turn the click off', 'Export the mix', 'How do I fix latency?']
   if (route === 'player') return ['Play a demo', 'Next visual', 'Switch to MilkDrop', 'Make it blood red', 'Next song', 'Full screen', 'What visuals are there?']
-  if (route === 'stems') return ['What is the Stem Lab?', 'Take me to the Beat Maker', 'Make a punk beat']
-  return ['Make a post punk beat', 'Open the studio', 'Tell me about metal', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
+  return ['Make a post punk song', 'Tab my guitar riff', 'Open the studio', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
 }

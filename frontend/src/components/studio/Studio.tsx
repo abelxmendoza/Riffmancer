@@ -9,12 +9,14 @@ import {
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
-import { PauseIcon, PlayIcon, UploadIcon } from '../Icons'
+import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { FxPanel, MasterPanel } from './FxPanel'
 import { Timeline } from './Timeline'
 import { LevelMeter } from './Waveform'
 import { followGenre } from '../../theme/store'
+import { EYEBROW, PlayButton } from '../ui/PlayButton'
+import { registerAudioHandler, type AudioHandOff } from '../audio/addAudioBus'
 
 type EngineModule = typeof import('../../studio/engine/StudioEngine')
 type MixModule = typeof import('../../studio/engine/mixdown')
@@ -40,6 +42,7 @@ export function Studio() {
   projectRef.current = project
   const [loaded, setLoaded] = useState(false)
   const [matching, setMatching] = useState(false)
+  const [matchAudio, setMatchAudio] = useState<AudioHandOff>()
   const buffers = useRef(new Map<string, AudioBuffer>())
   const [bufferVersion, setBufferVersion] = useState(0)
   const engineModule = useRef<Promise<EngineModule> | undefined>(undefined)
@@ -395,6 +398,10 @@ export function Studio() {
 
   // Fret's actions wait until the saved session has loaded, so they aren't overwritten by it.
   useEffect(() => (loaded ? registerStudioHandler(handleAction) : undefined), [handleAction, loaded])
+  // A song brought in with Add audio to copy its vocal sound: open the copier on a vocal track with it.
+  const handleRef = useRef(handleAction)
+  handleRef.current = handleAction
+  useEffect(() => (loaded ? registerAudioHandler('vocal', (handOff) => { setMatchAudio(handOff); handleRef.current({ type: 'matchReference' }) }) : undefined), [loaded])
   useEffect(() => {
     publishStudioStatus({ ready: audioReady, playing, recording, genre: project.genre, bpm: project.bpm, tracks: project.tracks.length, armedTrack: armedTrack(project)?.name })
   }, [audioReady, playing, recording, project])
@@ -432,7 +439,7 @@ export function Studio() {
     <div className="space-y-5">
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase tracking-[0.25em] text-secondary">Studio · vocal booth</p>
+          <p className={EYEBROW}>Studio · vocal booth</p>
           <input value={project.name} onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} aria-label="Session name" className="mt-1 w-full max-w-xl bg-transparent font-display text-3xl font-black uppercase tracking-wide text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 sm:text-4xl" />
           <p className="mt-1 text-sm text-foreground/50">Import your instrumental, arm a track, put on headphones, and record. Takes stack, effects stay editable, everything saves in this browser.</p>
         </div>
@@ -451,7 +458,7 @@ export function Studio() {
 
       {/* Transport */}
       <section className="z-30 flex sm:sticky sm:top-[68px] flex-wrap items-center gap-3 rounded-3xl border border-foreground/10 bg-surface/95 p-3 backdrop-blur sm:p-4">
-        <button type="button" onClick={togglePlay} aria-label={playing ? 'Stop' : 'Play'} className="grid h-12 w-12 place-items-center rounded-full bg-primary text-background hover:bg-secondary">{playing ? <PauseIcon /> : <PlayIcon />}</button>
+        <PlayButton playing={playing} onClick={togglePlay} label="Play" />
         <button type="button" onClick={toggleRecord} aria-label={recording ? 'Stop recording' : 'Record'} aria-pressed={recording} disabled={!armed && !recording} title={armed ? `Record onto ${armed.name} (R)` : 'Arm a vocal track first'} className={`grid h-12 w-12 place-items-center rounded-full border-2 transition disabled:opacity-40 ${recording ? 'animate-pulse border-red-400 bg-red-500 text-white' : 'border-red-500 text-red-400 hover:bg-red-500/15'}`}>
           <span className={`block ${recording ? 'h-4 w-4 rounded-sm bg-white' : 'h-5 w-5 rounded-full bg-red-500'}`} />
         </button>
@@ -562,7 +569,8 @@ export function Studio() {
           onPreset={(id) => update((current) => applyPreset(current, selectedTrack.id, id))}
           onChange={(changes) => update((current) => updateChain(current, selectedTrack.id, changes))}
           matching={matching}
-          onMatching={setMatching}
+          matchAudio={matchAudio}
+          onMatching={(open) => { setMatching(open); if (!open) setMatchAudio(undefined) }}
           onMatchSave={(name, match) => {
             const preset = saveUserPreset(name, match.chain, `Copied from a song (an estimate): ${match.description}.`)
             update((current) => applyPreset(current, selectedTrack.id, preset.id))
