@@ -3,7 +3,7 @@ import { publishStudioStatus, registerStudioHandler, type StudioAction } from '.
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, addInstrumentalTrack, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
+  activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
   projectDuration, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, updateChain, updateTrack, type StudioProject, type Take, type Track, type VocalRole,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
@@ -17,6 +17,10 @@ import { LevelMeter } from './Waveform'
 import { followGenre } from '../../theme/store'
 import { EYEBROW, PlayButton } from '../ui/PlayButton'
 import { registerAudioHandler, type AudioHandOff } from '../audio/addAudioBus'
+import { analyzeLyrics } from '../../lyrics/analyze'
+import { registerLyricsHandler } from '../../lyrics/bus'
+import { loadDict, type Dict } from '../../lyrics/words'
+import { KaraokeStrip, LyricsPanel, lineTimes } from './LyricsPanel'
 
 type EngineModule = typeof import('../../studio/engine/StudioEngine')
 type MixModule = typeof import('../../studio/engine/mixdown')
@@ -402,6 +406,27 @@ export function Studio() {
   const handleRef = useRef(handleAction)
   handleRef.current = handleAction
   useEffect(() => (loaded ? registerAudioHandler('vocal', (handOff) => { setMatchAudio(handOff); handleRef.current({ type: 'matchReference' }) }) : undefined), [loaded])
+
+  // ---- Lyrics and karaoke ----
+  const lyrics = project.lyrics ?? emptyLyrics()
+  const [lyricsRequest, setLyricsRequest] = useState<{ text: string; id: number }>()
+  const [lyricsDict, setLyricsDict] = useState<Dict>()
+  useEffect(() => { void loadDict().then(setLyricsDict).catch(() => undefined) }, [])
+  useEffect(() => (loaded ? registerLyricsHandler((text) => {
+    setLyricsRequest((last) => ({ text, id: (last?.id ?? 0) + 1 }))
+    requestAnimationFrame(() => document.getElementById('lyrics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }) : undefined), [loaded])
+  const getPosition = useCallback(() => {
+    const engine = engineRef.current
+    return engine && (engine.playing || engine.isRecording) ? engine.position : playheadRef.current
+  }, [])
+  const karaoke = useMemo(() => {
+    if (!lyrics.karaoke || !lyrics.text.trim()) return undefined
+    const report = analyzeLyrics(lyrics.text, { bpm: project.bpm, beatsPerBar: project.beatsPerBar, genreId: project.genre, dict: lyricsDict })
+    if (!report.lines.length) return undefined
+    return { lines: report.lines.map((line) => line.text), times: lineTimes(lyrics, report, project.bpm, project.beatsPerBar) }
+  }, [lyrics, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+  const playFrom = useCallback((seconds: number) => { seek(seconds); void play() }, [seek, play])
   useEffect(() => {
     publishStudioStatus({ ready: audioReady, playing, recording, genre: project.genre, bpm: project.bpm, tracks: project.tracks.length, armedTrack: armedTrack(project)?.name })
   }, [audioReady, playing, recording, project])
@@ -499,6 +524,7 @@ export function Studio() {
             <p className="text-xs leading-5 text-foreground/45 sm:col-span-3">Wear wired headphones: speakers bleed into the mic and Bluetooth adds a lot of delay. Monitoring (🎧) lets you hear your voice with effects; turn it off if the delay bothers you. Space plays and stops, R records.</p>
           </div>
         )}
+        {karaoke && <KaraokeStrip lines={karaoke.lines} times={karaoke.times} getPosition={getPosition} />}
       </section>
 
       {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
@@ -540,6 +566,20 @@ export function Studio() {
           <button type="button" onClick={() => void exportAudio('mix')} disabled={Boolean(busy)} className="rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary disabled:opacity-40">Export mix (WAV)</button>
           <button type="button" onClick={() => void exportAudio('stems')} disabled={Boolean(busy)} className="rounded-full border border-secondary px-4 py-2 text-xs font-black uppercase tracking-wider text-secondary hover:bg-secondary hover:text-background disabled:opacity-40">Export stems (zip)</button>
         </span>
+      </div>
+
+      <div id="lyrics" className="scroll-mt-40">
+        <LyricsPanel
+          lyrics={lyrics}
+          bpm={project.bpm}
+          beatsPerBar={project.beatsPerBar}
+          genreId={project.genre}
+          onChange={(next) => update((current) => ({ ...current, lyrics: next }))}
+          getPosition={getPosition}
+          playing={playing}
+          onPlayFrom={playFrom}
+          request={lyricsRequest}
+        />
       </div>
 
       {clipInfo && (

@@ -105,8 +105,8 @@ describe('assistant brain', () => {
 
   it('answers every starter chip that is a question', () => {
     for (const route of ['home', 'player'] as const) {
-      // Song and riff requests go to Create and the Riff Lab before this brain sees them.
-      for (const chip of chipsFor(route, beat).filter((chip) => !/song|riff/i.test(chip))) expect(respond(chip, { route, beat }).unknown, chip).toBe(false)
+      // Song, riff and lyrics requests go to Create, the Riff Lab and the Studio's lyrics panel before this brain sees them.
+      for (const chip of chipsFor(route, beat).filter((chip) => !/song|riff|lyric/i.test(chip))) expect(respond(chip, { route, beat }).unknown, chip).toBe(false)
     }
   })
 })

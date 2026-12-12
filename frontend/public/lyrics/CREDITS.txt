@@ -1,0 +1,1 @@
+words.txt: the 30000 most common words from SUBTLEX-US word frequencies (npm subtlex-word-frequencies, ISC) with pronunciations from the CMU Pronouncing Dictionary (npm cmu-pronouncing-dictionary, ISC; CMUdict is BSD-licensed by Carnegie Mellon University).

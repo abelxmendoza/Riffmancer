@@ -53,6 +53,19 @@ export interface LoopRegion {
   end: number
 }
 
+/** The song's words, for the lyrics helper and karaoke. */
+export interface StudioLyrics {
+  text: string
+  /** Tapped start time (seconds) per sung line; null where not tapped. */
+  times: (number | null)[]
+  /** Auto timing starts on this bar (1-based). */
+  startBar: number
+  /** Show the karaoke strip by the transport. */
+  karaoke: boolean
+}
+
+export const emptyLyrics = (): StudioLyrics => ({ text: '', times: [], startBar: 1, karaoke: false })
+
 export interface StudioProject {
   id: string
   name: string
@@ -68,6 +81,7 @@ export interface StudioProject {
   metronome: boolean
   /** Recording latency compensation in milliseconds. */
   latencyMs: number
+  lyrics?: StudioLyrics
   updatedAt: number
 }
 

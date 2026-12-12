@@ -11,6 +11,7 @@ import { NOTE_NAMES } from '../../beatmaker/theory'
 import { hrefFor, type Route } from '../../lib/route'
 import { RIFF_LAB } from '../../riff/riffBrain'
 import { openAddAudio } from '../audio/addAudioBus'
+import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { FretBot } from './FretBot'
 
 /** What a page that hosts Fret inline (Create, Riff Lab) hands it. */
@@ -42,6 +43,14 @@ const ADD_AUDIO = /\b(add|drop in|upload|record|import)\b.{0,12}\b(audio|a recor
  */
 export function routeElsewhere(text: string, route: Route): boolean {
   const lower = text.toLowerCase()
+  if (LYRICS_REQUEST.test(lower)) {
+    dispatchLyrics(text)
+    if (route !== 'studio') {
+      addBot('✍️ Opening the Studio\'s Lyrics panel, where you can write, brainstorm and sing karaoke over your beat.')
+      window.location.hash = hrefFor('studio')
+    }
+    return true
+  }
   if (route !== 'riff' && RIFF_LAB.test(lower)) {
     dispatchRiffPrompt(text)
     addBot('🎸 Opening the Riff Lab, where I can hear your playing, tab it and give you ideas.')

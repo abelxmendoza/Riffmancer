@@ -33,8 +33,10 @@
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "autoprefixer": "latest",
+    "cmu-pronouncing-dictionary": "^3.0.0",
     "jsdom": "latest",
     "postcss": "latest",
+    "subtlex-word-frequencies": "^2.0.0",
     "tailwindcss": "latest",
     "typescript": "latest",
     "vitest": "latest"

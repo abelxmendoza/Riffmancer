@@ -299,7 +299,7 @@ export function respond(input: string, context: EngineContext): Reply {
 
 /** Suggestion chips that fit the page the player is on. */
 export function chipsFor(route: Route, _beat?: BeatStatus): string[] {
-  if (route === 'studio') return ['Record a take', 'Play', 'Use the scream preset', 'Add a double track', 'Make the vocals reggaeton', 'Turn the click off', 'Export the mix', 'How do I fix latency?']
+  if (route === 'studio') return ['Record a take', 'Help with my lyrics', 'Karaoke on', 'Rhymes for fire', 'Play', 'Use the scream preset', 'Add a double track', 'Make the vocals reggaeton', 'Turn the click off', 'Export the mix', 'How do I fix latency?']
   if (route === 'player') return ['Play a demo', 'Next visual', 'Switch to MilkDrop', 'Make it blood red', 'Next song', 'Full screen', 'What visuals are there?']
-  return ['Make a post punk song', 'Tab my guitar riff', 'Open the studio', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
+  return ['Make a post punk song', 'Tab my guitar riff', 'Open the studio', 'Help me write lyrics', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
 }
