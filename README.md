@@ -1,5 +1,29 @@
 # Riffmancer
 
+**The music workstation for people who have taste but not theory.**
+
+Professional DAWs assume you already know music. AI song generators
+solve that by taking the music away from you — type a prompt, get a
+finished song you didn't write, can't edit, and can't perform.
+Riffmancer is the middle path: pick a genre, press play, and a backing
+band starts. Play anything on your MIDI keyboard — there are no wrong
+notes, because every key snaps to the song. You're jamming with a band
+that follows you, not programming a spreadsheet.
+
+Fret, the in-app producer, runs the band from plain language ("make a
+metal beat at 165 bpm", "make the synth darker") or generates a whole
+song from a description. Studio records your vocals over the
+instrumental with genre vocal chains. Stem Lab pulls any song —
+including AI-generated ones — apart into vocals, drums, bass, and
+other, so real musicians can rehearse with it: it turns AI output back
+into human music.
+
+Local-first by design: everything runs in your browser and on your
+machine, no uploads, no accounts. Genre-native: built for actual
+scenes — post punk, metal, punk, drum & bass, reggaeton, boom bap,
+house — not generic pop presets. Every drum is synthesized, so there
+are no sample packs and no sample licenses.
+
 Riffmancer is a local-first music workstation:
 
 - **Beat Maker** lets you make beats and instrumentals with a MIDI keyboard, even if you don't know music theory. Pick a genre and press play, and a backing band starts. Then play chords and melodies on top. Every key you press fits the song.

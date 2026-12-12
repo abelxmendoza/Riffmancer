@@ -34,7 +34,7 @@ export function Landing() {
             </h1>
             <p className="mt-5 font-display text-lg font-black uppercase tracking-wide text-foreground/80 sm:text-xl">Make heavy beats. Skip the theory.</p>
             <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">
-              Riffmancer turns your MIDI keyboard into a full band. Pick a genre, press play, and jam: drums, bass and chords follow every key you hit, and nothing you play is ever out of key.
+              The music workstation for people who have taste but not theory. Riffmancer turns your MIDI keyboard into a full band: pick a genre, press play, and jam — drums, bass and chords follow every key you hit, and there are no wrong notes. Local-first, in your browser, no uploads.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <a href={hrefFor('create')} className="rounded-full bg-primary px-6 py-3 text-sm font-black uppercase tracking-wider text-background shadow-[0_0_30px_rgba(163,230,53,0.3)] hover:bg-secondary">Make a song with Fret</a>
