@@ -21,6 +21,12 @@ import { analyzeLyrics } from '../../lyrics/analyze'
 import { registerLyricsHandler } from '../../lyrics/bus'
 import { loadDict, type Dict } from '../../lyrics/words'
 import { KaraokeStrip, LyricsPanel, lineTimes } from './LyricsPanel'
+import { guideSong } from '../../lyrics/guide'
+import { useGuideNotes } from './useGuideNotes'
+import type { LyricsGuideSettings } from '../../studio/project'
+
+/** Before the beat has been heard: E minor for the heavy genres, A minor otherwise, a low voice. */
+const defaultGuide = (genre: string): LyricsGuideSettings => ({ root: ['post-punk', 'metal', 'punk'].includes(genre) ? 4 : 9, scale: 'minor', voice: 'low', notes: false })
 
 type EngineModule = typeof import('../../studio/engine/StudioEngine')
 type MixModule = typeof import('../../studio/engine/mixdown')
@@ -408,7 +414,7 @@ export function Studio() {
   useEffect(() => (loaded ? registerAudioHandler('vocal', (handOff) => { setMatchAudio(handOff); handleRef.current({ type: 'matchReference' }) }) : undefined), [loaded])
 
   // ---- Lyrics and karaoke ----
-  const lyrics = project.lyrics ?? emptyLyrics()
+  const lyrics = useMemo(() => project.lyrics ?? emptyLyrics(), [project.lyrics])
   const [lyricsRequest, setLyricsRequest] = useState<{ text: string; id: number }>()
   const [lyricsDict, setLyricsDict] = useState<Dict>()
   useEffect(() => { void loadDict().then(setLyricsDict).catch(() => undefined) }, [])
@@ -420,12 +426,27 @@ export function Studio() {
     const engine = engineRef.current
     return engine && (engine.playing || engine.isRecording) ? engine.position : playheadRef.current
   }, [])
-  const karaoke = useMemo(() => {
-    if (!lyrics.karaoke || !lyrics.text.trim()) return undefined
+  const guide = useMemo(() => project.lyrics?.guide ?? defaultGuide(project.genre), [project.lyrics?.guide, project.genre])
+  const lyricsView = useMemo(() => {
     const report = analyzeLyrics(lyrics.text, { bpm: project.bpm, beatsPerBar: project.beatsPerBar, genreId: project.genre, dict: lyricsDict })
-    if (!report.lines.length) return undefined
-    return { lines: report.lines.map((line) => line.text), times: lineTimes(lyrics, report, project.bpm, project.beatsPerBar) }
-  }, [lyrics, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+    const times = lineTimes(lyrics, report, project.bpm, project.beatsPerBar)
+    const guides = guideSong(report, times, { genreId: project.genre, root: guide.root, scale: guide.scale, voice: guide.voice, beatsPerBar: project.beatsPerBar, dict: lyricsDict, map: guide.map ? { ...guide.map, bpm: project.bpm } : undefined })
+    return { report, times, guides, lines: report.lines.map((line) => line.text) }
+  }, [lyrics, guide, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+  const karaoke = lyrics.karaoke && lyricsView.lines.length ? lyricsView : undefined
+  useGuideNotes(guide.notes, lyricsView.guides, lyricsView.times, project.bpm, getPosition, playing)
+  // The first instrumental clip's audio, and where its first sample sits in the song.
+  const getInstrumental = useCallback(() => {
+    for (const track of projectRef.current.tracks) {
+      if (track.kind !== 'instrumental') continue
+      for (const clip of track.clips) {
+        const take = activeTake(clip)
+        const buffer = take && buffers.current.get(take.audioId)
+        if (buffer) return { sampleRate: buffer.sampleRate, channels: Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index)), start: clip.start - clip.offset }
+      }
+    }
+    return undefined
+  }, [])
   const playFrom = useCallback((seconds: number) => { seek(seconds); void play() }, [seek, play])
   useEffect(() => {
     publishStudioStatus({ ready: audioReady, playing, recording, genre: project.genre, bpm: project.bpm, tracks: project.tracks.length, armedTrack: armedTrack(project)?.name })
@@ -524,7 +545,7 @@ export function Studio() {
             <p className="text-xs leading-5 text-foreground/45 sm:col-span-3">Wear wired headphones: speakers bleed into the mic and Bluetooth adds a lot of delay. Monitoring (🎧) lets you hear your voice with effects; turn it off if the delay bothers you. Space plays and stops, R records.</p>
           </div>
         )}
-        {karaoke && <KaraokeStrip lines={karaoke.lines} times={karaoke.times} getPosition={getPosition} />}
+        {karaoke && <KaraokeStrip lines={karaoke.lines} times={karaoke.times} getPosition={getPosition} guides={karaoke.guides} />}
       </section>
 
       {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
@@ -571,6 +592,13 @@ export function Studio() {
       <div id="lyrics" className="scroll-mt-40">
         <LyricsPanel
           lyrics={lyrics}
+          dict={lyricsDict}
+          report={lyricsView.report}
+          times={lyricsView.times}
+          guides={lyricsView.guides}
+          guide={guide}
+          getInstrumental={getInstrumental}
+          onTempo={(bpm) => update((current) => ({ ...current, bpm }))}
           bpm={project.bpm}
           beatsPerBar={project.beatsPerBar}
           genreId={project.genre}

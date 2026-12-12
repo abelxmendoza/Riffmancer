@@ -27,6 +27,7 @@ export function registerLyricsHandler(next: Handler): () => void {
 export type LyricsAsk =
   | { kind: 'rhymes'; word: string }
   | { kind: 'karaoke' }
+  | { kind: 'beat' }
   | { kind: 'metaphor'; feeling: string }
   | { kind: 'coach'; question: string }
 
@@ -34,6 +35,7 @@ export function parseLyricsAsk(text: string): LyricsAsk {
   const lower = text.toLowerCase().trim()
   const rhyme = lower.match(/(?:rhymes? (?:for|with)|what rhymes with|rhyme)\s+["“']?([a-z']+)/)
   if (rhyme) return { kind: 'rhymes', word: rhyme[1] }
+  if (/\b(for|to|over|on|fit|match(es)?)\s+(this|the|my)\s+(beat|instrumental|track|riddim)\b|based (off|on) the (beat|instrumental)/.test(lower)) return { kind: 'beat' }
   if (/\bkaraoke\b|sing along|lyrics on screen|follow the lyrics/.test(lower)) return { kind: 'karaoke' }
   const metaphor = lower.match(/(?:metaphors?|similes?|images?|imagery)\s+(?:for|about)\s+(?:my\s+|being\s+)?([a-z' ]+)/)
   if (metaphor) return { kind: 'metaphor', feeling: metaphor[1].trim() }

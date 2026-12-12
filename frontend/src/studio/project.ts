@@ -5,6 +5,8 @@ import { defaultPresetFor, getMasterPreset, getVocalPreset, MASTER_PRESETS, type
  * driven by Fret. Audio lives elsewhere, referenced by `audioId`.
  */
 
+import type { BeatMap, KeyScale, Voice } from '../lyrics/guide'
+
 export interface Take {
   id: string
   /** Key of the audio in local storage. Original audio is never changed after it's stored. */
@@ -62,6 +64,17 @@ export interface StudioLyrics {
   startBar: number
   /** Show the karaoke strip by the transport. */
   karaoke: boolean
+  /** Singing guide: key, the singer's range, guide notes on/off, and what was heard in the beat. */
+  guide?: LyricsGuideSettings
+}
+
+export interface LyricsGuideSettings {
+  root: number
+  scale: KeyScale
+  voice: Voice
+  /** Play the suggested melody softly while the song plays. */
+  notes: boolean
+  map?: BeatMap
 }
 
 export const emptyLyrics = (): StudioLyrics => ({ text: '', times: [], startBar: 1, karaoke: false })

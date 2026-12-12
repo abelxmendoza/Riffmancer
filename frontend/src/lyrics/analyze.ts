@@ -179,15 +179,28 @@ export function analyzeLyrics(text: string, options: { bpm: number; beatsPerBar?
 /**
  * When each line starts, for karaoke without tapping: lines follow each other from `startBar`,
  * each taking the whole bars it needs (at least one), with sections starting on a fresh bar.
+ * When a [Section] matches a section heard in the beat (`beatSections`, by name), its lines start
+ * where that section starts and share its bars evenly.
  */
-export function autoTimes(report: LyricsReport, options: { bpm: number; beatsPerBar?: number; startBar?: number }): number[] {
+export function autoTimes(report: LyricsReport, options: { bpm: number; beatsPerBar?: number; startBar?: number; beatSections?: { name: string; startBar: number; bars: number }[] }): number[] {
   const barSeconds = (60 / Math.max(30, options.bpm)) * (options.beatsPerBar ?? 4)
   let bar = Math.max(1, options.startBar ?? 1) - 1
-  let section = report.lines[0]?.section
+  let section: string | undefined
+  let share = 0
   return report.lines.map((line) => {
-    if (line.section !== section) { section = line.section; bar = Math.ceil(bar) }
+    if (line.section !== section) {
+      section = line.section
+      bar = Math.ceil(bar)
+      share = 0
+      const heard = options.beatSections?.find((part) => part.name.toLowerCase() === line.section.toLowerCase())
+      if (heard) {
+        const count = report.lines.filter((other) => other.section === line.section).length
+        bar = Math.max(bar, heard.startBar - 1)
+        share = Math.floor(heard.bars / Math.max(1, count))
+      }
+    }
     const start = bar * barSeconds
-    bar += Math.max(1, Math.ceil(line.bars - 0.15))
+    bar += Math.max(1, share, Math.ceil(line.bars - 0.15))
     return start
   })
 }

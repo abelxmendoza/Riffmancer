@@ -1,19 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addBot } from '../../assistant/fretChat'
 import { getGenre } from '../../beatmaker/genres'
-import { analyzeLyrics, autoTimes, lineAt, type LyricsReport } from '../../lyrics/analyze'
+import { autoTimes, lineAt, type LyricsReport } from '../../lyrics/analyze'
 import { FEELINGS, findFeeling, hookIdeas, metaphors, shapeFor, TECHNIQUES, type FeelingBank } from '../../lyrics/brainstorm'
 import { parseLyricsAsk } from '../../lyrics/bus'
 import { askCoach, probeCoach } from '../../lyrics/coach'
-import { findRhymes, loadDict, type Dict, type RhymeResults } from '../../lyrics/words'
-import type { StudioLyrics } from '../../studio/project'
+import { findRhymes, type Dict, type RhymeResults } from '../../lyrics/words'
+import { firstSungBar, homeNote, keyLabel, mapBeat, noteLabel, planLyrics, planText, type BeatMap, type LineGuide, type PlanSection, type Voice } from '../../lyrics/guide'
+import { NOTE_NAMES, noteName } from '../../beatmaker/theory'
+import type { SongInput } from '../../song/listen'
+import type { LyricsGuideSettings, StudioLyrics } from '../../studio/project'
 import { clock } from '../../studio/timing'
 
 type Tab = 'write' | 'ideas' | 'karaoke'
 
 /** Start time per line: tapped where tapped, else from the bars each line needs. */
 export function lineTimes(lyrics: StudioLyrics, report: LyricsReport, bpm: number, beatsPerBar: number): number[] {
-  const auto = autoTimes(report, { bpm, beatsPerBar, startBar: lyrics.startBar })
+  const auto = autoTimes(report, { bpm, beatsPerBar, startBar: lyrics.startBar, beatSections: lyrics.guide?.map?.bpm === bpm ? lyrics.guide.map.sections : undefined })
   return auto.map((time, index) => lyrics.times[index] ?? time)
 }
 
@@ -44,14 +47,24 @@ export function useCurrentLine(times: number[], getPosition: () => number, progr
 }
 
 /** Two lines of lyrics that follow the song, shown by the transport while you record. */
-export function KaraokeStrip({ lines, times, getPosition }: { lines: string[]; times: number[]; getPosition: () => number }) {
+/** One-line cue for a sung line: shape, range, the held word, and the first effect. */
+export function guideCue(guide: LineGuide | undefined): string {
+  if (!guide) return ''
+  return [guide.unpitched ? guide.delivery : `${guide.contour} ${guide.range}`, guide.hold ? `hold “${guide.hold.word}” ${guide.hold.beats} beats` : '', guide.effects[0] ?? ''].filter(Boolean).join(' · ')
+}
+
+export function KaraokeStrip({ lines, times, getPosition, guides }: { lines: string[]; times: number[]; getPosition: () => number; guides?: LineGuide[] }) {
   const progress = useRef<HTMLDivElement>(null)
   const current = useCurrentLine(times, getPosition, progress)
   const now = current < 0 ? '♪ …' : lines[current]
   const next = lines[current + 1]
+  const cue = guideCue(guides?.[current < 0 ? 0 : current])
   return (
     <div className="w-full basis-full rounded-2xl border border-primary/30 bg-background/70 px-4 py-2" aria-live="off">
-      <p className="truncate font-display text-xl font-black text-primary sm:text-2xl">{now}</p>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="min-w-0 truncate font-display text-xl font-black text-primary sm:text-2xl">{now}</p>
+        {cue && <p className="hidden shrink-0 font-mono text-[11px] text-secondary sm:block">{cue}</p>}
+      </div>
       <div className="mt-1 h-0.5 overflow-hidden rounded bg-foreground/10"><div ref={progress} className="h-full origin-left bg-primary" style={{ transform: 'scaleX(0)' }} /></div>
       <p className="mt-1 truncate text-sm text-foreground/50">{next ?? ' '}</p>
     </div>
@@ -60,6 +73,15 @@ export function KaraokeStrip({ lines, times, getPosition }: { lines: string[]; t
 
 interface LyricsPanelProps {
   lyrics: StudioLyrics
+  dict?: Dict
+  report: LyricsReport
+  times: number[]
+  guides: LineGuide[]
+  guide: LyricsGuideSettings
+  /** The instrumental's audio and where it sits in the song (seconds), for listening to the beat. */
+  getInstrumental?: () => (SongInput & { start: number }) | undefined
+  /** Changes the session tempo. */
+  onTempo?: (bpm: number) => void
   bpm: number
   beatsPerBar: number
   genreId: string
@@ -75,9 +97,8 @@ interface LyricsPanelProps {
 const STRESS = (stress: number[]) => stress.map((value) => (value ? '●' : '·')).join('')
 
 /** Write lyrics against the beat, brainstorm with Fret, and sing along karaoke-style while recording. */
-export function LyricsPanel({ lyrics, bpm, beatsPerBar, genreId, onChange, getPosition, playing, onPlayFrom, request }: LyricsPanelProps) {
+export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getInstrumental, onTempo, bpm, beatsPerBar, genreId, onChange, getPosition, playing, onPlayFrom, request }: LyricsPanelProps) {
   const [tab, setTab] = useState<Tab>(lyrics.text ? 'write' : 'ideas')
-  const [dict, setDict] = useState<Dict>()
   const [feeling, setFeeling] = useState<FeelingBank>(FEELINGS[0])
   const [about, setAbout] = useState('')
   const [seed, setSeed] = useState(1)
@@ -89,16 +110,55 @@ export function LyricsPanel({ lyrics, bpm, beatsPerBar, genreId, onChange, getPo
   const [live, setLive] = useState(false)
   const [tapping, setTapping] = useState(false)
 
-  useEffect(() => { void loadDict().then(setDict).catch(() => undefined) }, [])
   useEffect(() => { void probeCoach().then(setLive) }, [])
 
-  const report = useMemo(() => analyzeLyrics(lyrics.text, { bpm, beatsPerBar, genreId, dict }), [lyrics.text, bpm, beatsPerBar, genreId, dict])
-  const times = useMemo(() => lineTimes(lyrics, report, bpm, beatsPerBar), [lyrics, report, bpm, beatsPerBar])
+  const [listening, setListening] = useState<{ state: 'idle' | 'busy' | 'error'; text?: string }>({ state: 'idle' })
+  const [plan, setPlan] = useState<PlanSection[]>()
+  const setGuide = (changes: Partial<LyricsGuideSettings>) => onChange({ ...lyrics, guide: { ...guide, ...changes } })
   const lines = report.lines.map((line) => line.text)
   const genre = getGenre(genreId)
   const shape = shapeFor(genreId)
   const random = useMemo(() => { let state = seed * 9301 + 49297; return () => { state = (state * 9301 + 49297) % 233280; return state / 233280 } }, [seed])
   const ideas = useMemo(() => metaphors(feeling, random, 5), [feeling, random])
+
+  // ---- Writing to the beat ----
+  const listenToBeat = async (atBpm = bpm): Promise<BeatMap | undefined> => {
+    const audio = getInstrumental?.()
+    if (!audio) { setListening({ state: 'error', text: 'Import an instrumental first (the Import button at the top, or "Sing over it" from Create).' }); return undefined }
+    setListening({ state: 'busy' })
+    // Let the "listening" state paint before the number crunching.
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    try {
+      const map = mapBeat(audio, { bpm: atBpm, beatsPerBar, start: audio.start, genreId })
+      onChange({ ...lyrics, guide: { ...guide, map, root: map.root, scale: map.scale } })
+      setListening({ state: 'idle' })
+      return map
+    } catch (reason) {
+      setListening({ state: 'error', text: reason instanceof Error ? reason.message : 'I could not hear that instrumental.' })
+      return undefined
+    }
+  }
+
+  const draftForBeat = (seedValue = seed, map = guide.map) => {
+    if (!map) return undefined
+    let state = seedValue * 7919 + 13
+    const rnd = () => { state = (state * 9301 + 49297) % 233280; return state / 233280 }
+    const next = planLyrics({ ...map, bpm }, { genreId, feeling, random: rnd })
+    setPlan(next)
+    return next
+  }
+
+  const applyDraft = (mode: 'replace' | 'add') => {
+    if (!plan) return
+    const text = planText(plan)
+    onChange({ ...lyrics, text: mode === 'add' && lyrics.text.trim() ? `${lyrics.text.trim()}\n\n${text}` : text, times: [], startBar: mode === 'add' && lyrics.text.trim() ? lyrics.startBar : firstSungBar(plan) })
+  }
+
+  const askCoachForBeat = () => {
+    if (!guide.map) return
+    const shape = guide.map.sections.map((section) => `${section.name} (bars ${section.startBar}-${section.startBar + section.bars - 1}, ${section.level} energy)`).join(', ')
+    void askTheCoach(`Write original lyrics about "${about || feeling.label}" that fit this instrumental: ${guide.map.bpm} BPM, ${keyLabel(guide.root, guide.scale)}, sections: ${shape}. Use [Section] headers, the right number of lines per section, a repeated hook in the chorus, and short notes on delivery and effects.`)
+  }
 
   const lookUpRhymes = (word: string) => {
     setRhymeWord(word)
@@ -130,6 +190,15 @@ export function LyricsPanel({ lyrics, bpm, beatsPerBar, genreId, onChange, getPo
     if (!request || request.id === handled.current) return
     handled.current = request.id
     const ask = parseLyricsAsk(request.text)
+    if (ask.kind === 'beat') {
+      setTab('karaoke')
+      void (guide.map ? Promise.resolve(guide.map) : listenToBeat()).then((map) => {
+        if (!map) { addBot('🎧 I need an instrumental in the Studio first. Import one, or use "Sing over it" on a song from Create.'); return }
+        addBot('🎧 I listened to the beat and drafted lyrics for each section in the Karaoke tab, with how many lines and syllables each part wants, where to repeat, and delivery and effect tips. Rewrite the draft lines in your own words.')
+        draftForBeat(seed, map)
+      })
+      return
+    }
     if (ask.kind === 'karaoke') {
       onChange({ ...lyrics, karaoke: true })
       setTab('karaoke')
@@ -315,14 +384,112 @@ export function LyricsPanel({ lyrics, bpm, beatsPerBar, genreId, onChange, getPo
 
       {tab === 'karaoke' && (
         <div className="space-y-4">
+          <div className="rounded-2xl border border-secondary/40 bg-secondary/5 p-3 text-xs leading-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-black text-secondary">🎧 Write to this beat</p>
+              {guide.map && <button type="button" onClick={() => void listenToBeat()} disabled={listening.state === 'busy'} className="rounded-full border border-foreground/15 px-3 py-1 font-bold text-foreground/70 hover:border-secondary">{listening.state === 'busy' ? 'Listening…' : 'Listen again'}</button>}
+            </div>
+            {!guide.map ? (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <button type="button" onClick={() => void listenToBeat()} disabled={listening.state === 'busy'} className="rounded-full bg-secondary px-4 py-2 font-black text-background disabled:opacity-50">{listening.state === 'busy' ? 'Listening…' : 'Listen to the instrumental'}</button>
+                <span className="text-foreground/60">I'll find its tempo, key and sections, then plan lines, repeats, notes and effects for each part.</span>
+              </div>
+            ) : (
+              <>
+                <p className="mt-1 text-foreground/70">
+                  Heard about <strong className="text-foreground">{guide.map.heardBpm} BPM</strong> ({guide.map.bpmConfidence} confidence; your session is {bpm}) · key <strong className="text-foreground">{keyLabel(guide.map.root, guide.map.scale)}</strong> ({guide.map.keyConfidence}) · {guide.map.sections.length} sections
+                  {onTempo && Math.abs(guide.map.heardBpm - bpm) >= 2 && guide.map.heardBpm >= 50 && guide.map.heardBpm <= 240 && <button type="button" onClick={() => { const value = Math.round(guide.map!.heardBpm); onTempo(value); setPlan(undefined); void listenToBeat(value) }} className="ml-2 rounded-full border border-secondary/60 px-2 py-0.5 font-bold text-secondary hover:bg-secondary hover:text-background">Use {Math.round(guide.map.heardBpm)} BPM</button>}
+                </p>
+                <div className="mt-2 flex h-9 w-full overflow-hidden rounded-lg border border-foreground/10" aria-label="Sections of the instrumental">
+                  {guide.map.sections.map((section) => (
+                    <div key={`${section.name}-${section.startBar}`} title={`${section.name}: bars ${section.startBar}–${section.startBar + section.bars - 1}, ${section.level} energy`} style={{ flexGrow: section.bars }} className={`min-w-0 basis-0 border-r border-background/60 px-1 py-0.5 ${section.level === 'high' ? 'bg-primary/70 text-background' : section.level === 'mid' ? 'bg-secondary/40 text-foreground' : 'bg-foreground/10 text-foreground/70'}`}>
+                      <p className="truncate text-[10px] font-black leading-4">{section.name}</p>
+                      <p className="truncate font-mono text-[9px] leading-3 opacity-80">bar {section.startBar}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1.5 font-bold text-foreground/60">About
+                    <select value={feeling.id} onChange={(event) => setFeeling(FEELINGS.find((bank) => bank.id === event.target.value) ?? FEELINGS[0])} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">
+                      {FEELINGS.map((bank) => <option key={bank.id} value={bank.id}>{bank.label}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" onClick={() => draftForBeat()} className="rounded-full bg-secondary px-4 py-1.5 font-black text-background">✍️ {plan ? 'Plan again' : 'Plan lyrics for this beat'}</button>
+                  {plan && <button type="button" onClick={() => { setSeed((value) => value + 1); draftForBeat(seed + 1) }} className="rounded-full border border-foreground/15 px-3 py-1.5 font-bold text-foreground/70 hover:border-secondary">🎲 Other draft lines</button>}
+                  {live && <button type="button" onClick={askCoachForBeat} className="rounded-full border border-secondary/60 px-3 py-1.5 font-bold text-secondary hover:bg-secondary hover:text-background">Ask the coach to write it</button>}
+                </div>
+                {coach.text && tab === 'karaoke' && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-background/60 p-2 text-foreground/80">{coach.state === 'busy' ? '…' : coach.text}</p>}
+                {plan && (
+                  <div className="mt-3 space-y-2">
+                    <ol className="grid gap-2 md:grid-cols-2">
+                      {plan.map((part) => (
+                        <li key={`${part.section.name}-${part.section.startBar}`} className="rounded-xl border border-foreground/10 bg-background/50 p-2">
+                          <p className="font-black text-foreground">{part.section.name} <span className="font-mono text-[10px] font-normal text-foreground/45">bars {part.section.startBar}–{part.section.startBar + part.section.bars - 1}</span></p>
+                          <p className="text-foreground/70">{part.lines ? `${part.lines} line${part.lines === 1 ? '' : 's'} × about ${part.syllables} syllables (${part.barsPerLine} bar${part.barsPerLine === 1 ? '' : 's'} each)` : 'No vocals: let the beat play.'}</p>
+                          <p className="text-foreground/60"><strong className="text-foreground/75">Repeat:</strong> {part.repeat}</p>
+                          <p className="text-foreground/60"><strong className="text-foreground/75">Delivery:</strong> {part.delivery}</p>
+                          <p className="mt-1 flex flex-wrap gap-1">{part.effects.map((effect) => <span key={effect} className="rounded-full bg-secondary/15 px-2 py-0.5 text-[10px] font-bold text-secondary">FX: {effect}</span>)}</p>
+                          {part.draft.length > 0 && <ul className="mt-1 border-l-2 border-primary/40 pl-2 italic text-foreground/75">{part.draft.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
+                        </li>
+                      ))}
+                    </ol>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" onClick={() => applyDraft('replace')} className="rounded-full bg-primary px-4 py-1.5 font-black text-background">{lyrics.text.trim() ? 'Replace my lyrics with this' : 'Use this draft'}</button>
+                      {lyrics.text.trim() && <button type="button" onClick={() => applyDraft('add')} className="rounded-full border border-primary/60 px-3 py-1.5 font-bold text-primary">Add it below mine</button>}
+                      <span className="text-foreground/50">The draft lines are placeholders from your feeling: rewrite them in your own words in the Write tab.</span>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+            {listening.state === 'error' && <p role="alert" className="mt-2 text-amber-300">{listening.text}</p>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="font-black uppercase tracking-wider text-foreground/55">Singing guide</span>
+            <label className="flex items-center gap-1.5 font-bold text-foreground/60">Key
+              <select value={guide.root} onChange={(event) => setGuide({ root: Number(event.target.value) })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">{NOTE_NAMES.map((name, index) => <option key={name} value={index}>{name}</option>)}</select>
+              <select value={guide.scale} onChange={(event) => setGuide({ scale: event.target.value as 'major' | 'minor' })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground"><option value="minor">minor</option><option value="major">major</option></select>
+            </label>
+            <label className="flex items-center gap-1.5 font-bold text-foreground/60">Your range
+              <select value={guide.voice} onChange={(event) => setGuide({ voice: event.target.value as Voice })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">
+                <option value="low">Low (home note {noteName(homeNote(guide.root, 'low'))})</option>
+                <option value="mid">Middle (home {noteName(homeNote(guide.root, 'mid'))})</option>
+                <option value="high">High (home {noteName(homeNote(guide.root, 'high'))})</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 rounded-full border border-secondary/40 px-3 py-1 font-bold text-foreground/80">
+              <input type="checkbox" checked={guide.notes} onChange={(event) => setGuide({ notes: event.target.checked })} className="accent-[var(--color-secondary)]" />
+              Play guide notes
+            </label>
+          </div>
+
           {!lines.length ? (
-            <p className="rounded-2xl border border-dashed border-foreground/15 p-6 text-center text-sm text-foreground/60">Write or paste your lyrics in the Write tab first.</p>
+            <p className="rounded-2xl border border-dashed border-foreground/15 p-6 text-center text-sm text-foreground/60">Write or paste your lyrics in the Write tab, or plan them for the beat above.</p>
           ) : (
             <>
               <div className="rounded-3xl border border-primary/30 bg-background/70 px-5 py-6 text-center">
                 <p className="truncate text-sm text-foreground/35">{lines[current - 1] ?? ' '}</p>
                 <p className="mt-2 font-display text-2xl font-black text-primary sm:text-4xl">{current < 0 ? '♪ Get ready…' : lines[current]}</p>
                 <div className="mx-auto mt-2 h-1 max-w-md overflow-hidden rounded bg-foreground/10"><div ref={karaokeProgress} className="h-full origin-left bg-primary" style={{ transform: 'scaleX(0)' }} /></div>
+                {(() => {
+                  const shown = guides[current < 0 ? 0 : current]
+                  if (!shown) return null
+                  return (
+                    <div className="mx-auto mt-3 max-w-3xl">
+                      <div className="flex flex-wrap justify-center gap-1" aria-label="Suggested notes">
+                        {shown.notes.map((note, index) => (
+                          <span key={`${index}-${note.word}`} style={{ minWidth: `${Math.max(2.2, note.beats * 3.2)}rem` }} className={`rounded-lg border px-1.5 py-1 text-center ${note.beats >= 1.5 ? 'border-primary/60 bg-primary/10' : 'border-foreground/10'}`}>
+                            <span className="block truncate text-[11px] text-foreground/80">{note.syllable === 0 ? note.word : '–'}</span>
+                            <span className="block font-mono text-[10px] text-secondary">{noteLabel(note)}</span>
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs text-foreground/70">{shown.unpitched ? '' : `${shown.contour} ${shown.range} · `}{shown.delivery}{shown.hold ? ` · hold “${shown.hold.word}” ${shown.hold.beats} beats` : ''}</p>
+                      <p className="mt-1 flex flex-wrap justify-center gap-1">{shown.effects.map((effect) => <span key={effect} className="rounded-full bg-secondary/15 px-2 py-0.5 text-[10px] font-bold text-secondary">FX: {effect}</span>)}{shown.repeat && <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">🔁 {shown.repeat}</span>}</p>
+                    </div>
+                  )
+                })()}
                 <p className="mt-3 truncate text-lg text-foreground/60">{lines[current + 1] ?? ' '}</p>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -342,9 +509,14 @@ export function LyricsPanel({ lyrics, bpm, beatsPerBar, genreId, onChange, getPo
                 )}
                 <span className="text-foreground/45">{playing ? 'Playing' : 'Press play or record'}: the lyrics follow the song.</span>
               </div>
-              <p className="text-xs leading-5 text-foreground/50">Auto timing gives each line the bars it needs at {bpm} BPM. For exact timing, hit “Tap the timing”, the song plays from the start, and you press Space as each line should begin. Then arm a track and record: the lyrics scroll while you sing.</p>
+              <p className="text-xs leading-5 text-foreground/50">Notes are suggestions in {keyLabel(guide.root, guide.scale)} for your range; the number after a note is how many beats to hold it. Auto timing gives each line the bars it needs at {bpm} BPM; for exact timing hit “Tap the timing” and press Space as each line should begin.</p>
               <ol className="grid gap-1 text-xs sm:grid-cols-2">
-                {lines.map((line, index) => <li key={`${index}-${line}`} className={`flex gap-2 rounded-lg px-2 py-1 ${index === current ? 'bg-primary/15 text-foreground' : 'text-foreground/60'}`}><span className="w-12 shrink-0 font-mono text-foreground/45">{clock(times[index] ?? 0)}</span><span className="truncate">{line}</span>{lyrics.times[index] !== null && lyrics.times[index] !== undefined && <span title="Tapped" className="text-secondary">•</span>}</li>)}
+                {lines.map((line, index) => (
+                  <li key={`${index}-${line}`} className={`rounded-lg px-2 py-1 ${index === current ? 'bg-primary/15 text-foreground' : 'text-foreground/60'}`}>
+                    <div className="flex gap-2"><span className="w-12 shrink-0 font-mono text-foreground/45">{clock(times[index] ?? 0)}</span><span className="truncate">{line}</span>{lyrics.times[index] !== null && lyrics.times[index] !== undefined && <span title="Tapped" className="text-secondary">•</span>}</div>
+                    {guides[index] && <p className="truncate pl-14 font-mono text-[10px] text-secondary/80">{guideCue(guides[index])}</p>}
+                  </li>
+                ))}
               </ol>
             </>
           )}
