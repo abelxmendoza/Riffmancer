@@ -18,6 +18,9 @@ import { FretBot } from '../assistant/FretBot'
 import { SongCard } from './SongCard'
 import { UnderTheHood } from './UnderTheHood'
 import { useSongPlayer } from './useSongPlayer'
+import { ListenPanel } from './ListenPanel'
+import { getGenre } from '../../beatmaker/genres'
+import { newSeed, seededRandom } from '../../song/random'
 
 interface ChatMessage {
   id: number
@@ -59,6 +62,8 @@ export function CreateScreen() {
   const [live, setLive] = useState<LiveState>('checking')
   const [flash, setFlash] = useState<Mood>()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  /** Open while the player picks a song for Fret to listen to; genre is the one they asked for, if any. */
+  const [listen, setListen] = useState<{ genre?: string }>()
   const [selected, setSelected] = useState<number>()
   const nextId = useRef(Date.now())
   const listRef = useRef<HTMLDivElement>(null)
@@ -165,6 +170,52 @@ export function CreateScreen() {
     if (edits.length && result.song && !player.playing) runPlay({ type: 'play' }, result.song)
   }, [player.playing, runEdits, runPlay])
 
+  /** Listens to an uploaded or recorded song and writes a new one in its spirit. */
+  const makeLike = useCallback(async (audio: Blob, label: string) => {
+    const genre = listen?.genre
+    setListen(undefined)
+    const pendingId = nextId.current++
+    setMessages((current) => [...current, { id: pendingId, from: 'bot', text: `🎧 Listening to ${label}…`, pending: true }])
+    setBusy(true)
+    setFlash('thinking')
+    let body: string
+    try {
+      const [{ analyzeSong }, { songLike }, bytes] = await Promise.all([import('../../song/listen'), import('../../song/like'), audio.arrayBuffer()])
+      const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      const context = new AudioContextClass()
+      let features
+      try {
+        const buffer = await context.decodeAudioData(bytes)
+        // Let "Listening…" paint before the number crunching.
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        features = analyzeSong({ sampleRate: buffer.sampleRate, channels: Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index)) })
+      } finally {
+        void context.close()
+      }
+      const like = songLike(features, seededRandom(newSeed()), genre)
+      const base = currentVersion(historyRef.current)?.song
+      const result = runEdits([like.edit], base)
+      const name = getGenre(like.genreId).name
+      if (result.song && result.song !== base) {
+        player.setLoopSection(undefined)
+        setSelected(undefined)
+        const band = (['bass', 'chords', 'lead'] as const).map((part) => result.song!.sounds[part].name.toLowerCase()).join(', ')
+        body = `🎧 I heard ${like.heard.join(', ')}. ${genre ? `You asked for ${name}` : `That's closest to ${name}`}, so here's a brand-new ${name} song in that spirit: "${result.song.title}" with ${band}. Every part is freshly written, nothing is copied. These are estimates, so if it's off, say "faster", "make it punk", "cleaner guitars" or hit Next.`
+        runPlay({ type: 'play' }, result.song)
+        setFlash('rocking')
+      } else {
+        body = result.text || "I couldn't turn that into a song. Try another part of it."
+        setFlash('confused')
+      }
+    } catch (reason) {
+      body = reason instanceof Error && /short/.test(reason.message) ? reason.message : "I couldn't read that audio. Try an MP3, WAV or M4A, or record it playing for 20 seconds."
+      setFlash('confused')
+    } finally {
+      setBusy(false)
+    }
+    setMessages((current) => current.map((message) => (message.id === pendingId ? { id: pendingId, from: 'bot', text: body } : message)))
+  }, [listen, player, runEdits, runPlay])
+
   const send = useCallback(async (raw: string) => {
     const text = raw.trim()
     if (!text || busy) return
@@ -203,6 +254,13 @@ export function CreateScreen() {
         reply.studio?.filter((action) => action.type === 'customPreset' || action.type === 'matchReference').forEach(dispatchStudio)
         if (reply.studio?.some((action) => action.type === 'matchReference')) window.location.hash = '#/studio'
       }
+      return
+    }
+
+    if (reply.listen) {
+      setListen(reply.listen)
+      addBot(reply.text)
+      setFlash(reply.mood)
       return
     }
 
@@ -302,6 +360,7 @@ export function CreateScreen() {
             ))}
             <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 hover:border-secondary hover:text-foreground">Surprise me</button>
           </div>
+          <button type="button" onClick={() => setListen({})} className="mt-4 rounded-full border border-secondary/60 px-4 py-2 text-sm font-black text-secondary hover:bg-secondary hover:text-background">🎧 Make one like a song you love</button>
           <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">Or describe it in your own words</p>
           <div className="mt-2 flex max-w-xl flex-wrap justify-center gap-2">
             {DESCRIBE_IDEAS.map((idea) => (
@@ -310,6 +369,8 @@ export function CreateScreen() {
           </div>
         </section>
       )}
+
+      {listen && <ListenPanel genreName={listen.genre ? getGenre(listen.genre).name : undefined} busy={busy} onAudio={(audio, label) => void makeLike(audio, label)} onClose={() => setListen(undefined)} />}
 
       <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="flex flex-col rounded-3xl border border-foreground/10 bg-surface">
         <header className="flex items-center gap-3 border-b border-foreground/10 px-4 py-3">
@@ -345,6 +406,7 @@ export function CreateScreen() {
         </div>
         {song && (
           <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-foreground/10 px-4 py-3">
+            <button type="button" onClick={() => setListen({})} disabled={busy} className="shrink-0 rounded-full border border-secondary/60 px-3 py-1.5 text-xs font-bold text-secondary hover:bg-secondary hover:text-background disabled:opacity-40">🎧 Like a song I love</button>
             {QUICK_ASKS.map((chip) => (
               <button key={chip} type="button" onClick={() => void send(chip)} disabled={busy} className="shrink-0 rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:border-primary hover:bg-primary hover:text-background disabled:opacity-40">{chip}</button>
             ))}

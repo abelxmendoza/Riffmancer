@@ -41,7 +41,12 @@ export interface SongReply {
   theme?: { themeId?: string; follow?: boolean }
   /** Search Freesound for real drum hits and put the best one on each drum (next: the next result). */
   samples?: { voices: DrumVoice[]; description: string; next?: boolean }
+  /** Open the listener: upload or record a song and make a new one like it (genre: the player's pick). */
+  listen?: { genre?: string }
 }
+
+/** "Make something like a song I like", "record the radio", "listen to this song". */
+export const LISTEN = /\b(record|upload|listen to|hear|analy[sz]e|drop in|import)\b.{0,30}\b(a |the |this |that |my |some )?(song|track|tune|radio|record|beat|instrumental|mp3|file)\b|\b(something|one|a song|a track|a beat|an instrumental|a tune|music)( that sounds| that's)? (just )?like (a |the |this |that |my |some )?(song|track|tune|record|beat|one|radio)\b|\bsounds? like (this|that) (song|track)\b/
 
 const VOCAL_TALK = /\b(vocals?|voice|singing|sing|vocal preset|mic)\b/
 const TO_STUDIO = /\b(send|take|bring|move|open|put|export)\b.*\b(studio|vocal booth)\b|\b(record|sing|add|lay down|cut|put)\b (my |some |the |a )?(vocals?|singing|voice)\b|\bsing over\b|\brecord (over|on top of) (it|this|the song)\b/
@@ -189,6 +194,11 @@ export function respondSong(input: string, song: SongSpec | undefined): SongRepl
   // Vocals: presets for this song, described vocal sounds, and sending the song to the Studio.
   if (COPY_VOCAL.test(text)) {
     return reply(`🎯 Opening the Studio: upload the song you like or play it near your mic, and I'll estimate its vocal effects and save them as a preset for your voice. It's an estimate, so trust your ears.`, { studio: [{ type: 'matchReference' }] })
+  }
+  if (LISTEN.test(text) && !VOCAL_TALK.test(text) && !/\b(studio|record (vocals?|my voice))\b/.test(text)) {
+    const genre = findGenre(text)
+    const as = genre ? ` and make it ${getGenre(genre).name}` : ''
+    return reply(`🎧 Upload the song, or hit record and play it near your mic (20 to 30 seconds is plenty). I'll listen for its tempo, key, energy and sound${as}, then write a brand-new song in that spirit. Nothing is uploaded anywhere and no part of it gets copied.`, { listen: { genre }, mood: 'thinking' })
   }
   if (song && VOCAL_TALK.test(text) && !/\b(no|mute|remove|without)\b.*\bvocals?\b/.test(text)) {
     const toStudio = TO_STUDIO.test(text)
