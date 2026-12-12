@@ -92,6 +92,10 @@ export type StudioAction =
   | { type: 'matchReference' }
   /** Saves the selected track's current effects as a preset. */
   | { type: 'savePreset'; name: string }
+  /** Mutes a song's vocals (Demucs on the local server, or a quick in-browser removal) for karaoke. */
+  | { type: 'muteVocals' }
+  /** Fret picks presets for every vocal track from the genre, the song and your voice. */
+  | { type: 'pickPresets' }
 
 export interface StudioStatus {
   ready: boolean

@@ -95,6 +95,8 @@ export interface StudioProject {
   /** Recording latency compensation in milliseconds. */
   latencyMs: number
   lyrics?: StudioLyrics
+  /** Preset copied from the original singer when a song's vocals were split off. */
+  referencePresetId?: string
   updatedAt: number
 }
 

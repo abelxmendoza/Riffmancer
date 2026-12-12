@@ -16,6 +16,7 @@ type Stage =
 const PURPOSES: { id: AudioPurpose; title: string; text: string; reply: (label: string) => string }[] = [
   { id: 'like', title: '🎧 Make a song like it', text: "I'll hear its tempo, key and sound and write a brand-new song in that spirit.", reply: (label) => `🎧 Got ${label}. Writing a new song in that spirit on Create.` },
   { id: 'tabs', title: '🎸 Notes and tabs', text: 'Turn playing or humming into notes and tabs you can clean up, improve and build on.', reply: (label) => `🎸 Got ${label}. Working out the notes and tabs in the Riff Lab.` },
+  { id: 'karaoke', title: '🎙️ Sing over it (karaoke)', text: 'Mute the vocals, show your lyrics karaoke-style, and record yourself over it in the Studio.', reply: (label) => `🎙️ Got ${label}. Muting its vocals in the Studio so you can sing over it.` },
   { id: 'vocal', title: '🎤 Copy the vocal sound', text: 'Estimate the reverb, echo, tone and grit on the voice and make it a preset for yours.', reply: (label) => `🎤 Got ${label}. Copying its vocal sound in the Studio.` },
   { id: 'stems', title: '🎚️ Split into stems', text: 'Pull out vocals, drums, bass and the rest. Needs the Riffmancer server on your computer.', reply: (label) => `🎚️ Got ${label}. Splitting it into stems in the Player.` },
 ]
@@ -25,6 +26,7 @@ const PROMPT: Record<AudioPurpose, string> = {
   tabs: 'Upload a recording, or play your riff into the mic: guitar, bass, keys, humming, anything.',
   vocal: 'Upload a song whose vocal sound you like, or play it near your mic.',
   stems: 'Upload a finished song to split into vocals, drums, bass and the rest.',
+  karaoke: 'Upload the song you want to sing over. I will mute its vocals.',
 }
 
 /**

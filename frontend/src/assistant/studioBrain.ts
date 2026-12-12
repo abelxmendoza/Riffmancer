@@ -62,6 +62,12 @@ export function describedVocalAction(text: string, genre: string): { action: Ext
 /** "copy the vocal effects from a song I like", "match the singer's voice on this track". */
 export const COPY_VOCAL = /\b(copy|match|steal|clone|grab|same|recreate|reuse|use)\b.*\b(vocals?|voice|singer|singing)\b.*\b(song|track|record|tune|radio|singer|artist|effects?|sound)\b|\b(vocals?|voice|singer)\b.*\b(like|from) (a|this|that|the|my|some) (song|track|record|tune)\b/
 
+/** "mute the vocals", "remove the singer", "karaoke version of this song". */
+export const MUTE_VOCALS = /\b(mute|remove|kill|take out|strip|cut out|get rid of|lose|drop)\b.*\b(vocals?|singer|singing|voice)\b.*?(song|track|it|this|original|$)|\b(karaoke|instrumental) version\b|\bsing over (a|this|the|my) song\b/
+
+/** "pick my presets", "what preset should I use", "choose the best effects for me". */
+export const PICK_PRESETS = /\b(pick|choose|find|select|set( up)?|give me|recommend|suggest)\b.*\b(best|perfect|right|good|my)?\s*(presets?|effects|fx|vocal chain|chains?)\b|\bwhat (presets?|effects) should i\b|\bwhich (presets?|effects) (should|would|fits?)\b/
+
 const SAVE_PRESET = /\bsave (this|it|that|the (current )?(sound|chain|effects?)) as (a |my )?(new )?preset(?: called| named)?\s*["“]?([^"”]*)["”]?$/
 
 const isQuestion = (text: string) => /\?$|^(how|what|why|where|when|can|does|do|is|which|who)\b/.test(text)

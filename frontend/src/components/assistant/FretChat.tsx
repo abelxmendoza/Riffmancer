@@ -12,6 +12,7 @@ import { hrefFor, type Route } from '../../lib/route'
 import { RIFF_LAB } from '../../riff/riffBrain'
 import { openAddAudio } from '../audio/addAudioBus'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
+import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
 import { FretBot } from './FretBot'
 
 /** What a page that hosts Fret inline (Create, Riff Lab) hands it. */
@@ -41,8 +42,19 @@ const ADD_AUDIO = /\b(add|drop in|upload|record|import)\b.{0,12}\b(audio|a recor
  * Requests that belong on another page go there (with the request); returns true if it moved.
  * Whole songs live on Create, playing and tabs in the Riff Lab.
  */
+/** A specific preset was named, so Fret's built-in brain applies that one instead of picking. */
+const NAMED_PRESET = /\b(scream|fry|guttural|growl|telephone|phone|lo-?fi|megaphone|gang|throws?|liquid|diva|mc|baritone|harmony|natural|clean)\b/
+
 export function routeElsewhere(text: string, route: Route): boolean {
   const lower = text.toLowerCase()
+  const studioAsk = MUTE_VOCALS.test(lower) ? 'muteVocals' : PICK_PRESETS.test(lower) && !NAMED_PRESET.test(lower) ? 'pickPresets' : undefined
+  if (studioAsk) {
+    dispatchStudio({ type: studioAsk })
+    if (studioAsk === 'muteVocals') addBot(route === 'studio' ? '🎙️ Muting the song\'s vocals…' : '🎙️ Opening the Studio to mute the song\'s vocals. If no song is in there yet, hit "+ Add audio" and pick "Sing over it".')
+    else if (route !== 'studio') addBot('✨ Opening the Studio to pick presets for your tracks.')
+    if (route !== 'studio') window.location.hash = hrefFor('studio')
+    return true
+  }
   if (LYRICS_REQUEST.test(lower)) {
     dispatchLyrics(text)
     if (route !== 'studio') {
