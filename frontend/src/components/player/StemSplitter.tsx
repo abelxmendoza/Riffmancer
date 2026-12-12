@@ -18,6 +18,8 @@ export function StemSplitter() {
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string>()
   const [open, setOpen] = useState(false)
+  /** The song that came in through Add audio, which starts splitting by itself. */
+  const [autoId, setAutoId] = useState<string>()
   const section = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export function StemSplitter() {
       .catch(() => setServer('down'))
   }, [])
 
-  const upload = async (file: File) => {
+  const upload = async (file: File, auto = false) => {
     setOpen(true)
     setUploading(true)
     setProgress(0)
@@ -35,6 +37,7 @@ export function StemSplitter() {
       const project = await uploadProject(file, setProgress)
       setProjects((current) => [project, ...current])
       setSelected(project)
+      if (auto) setAutoId(project.id)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Upload failed.')
     } finally {
@@ -49,7 +52,7 @@ export function StemSplitter() {
     return registerAudioHandler('stems', (handOff) => {
       const type = handOff.audio.type || 'audio/wav'
       const name = handOff.fileName ?? `recording.${type.includes('webm') ? 'webm' : type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'wav'}`
-      void uploadRef.current(handOff.audio instanceof File ? handOff.audio : new File([handOff.audio], name, { type }))
+      void uploadRef.current(handOff.audio instanceof File ? handOff.audio : new File([handOff.audio], name, { type }), true)
       requestAnimationFrame(() => section.current?.scrollIntoView({ behavior: 'smooth' }))
     })
   }, [server])
@@ -73,8 +76,8 @@ export function StemSplitter() {
         <div className="mt-4 grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
           <ProjectLibrary projects={projects} selectedId={selected?.id} onSelect={setSelected} />
           <div className="min-w-0 space-y-6">
-            <UploadPanel busy={uploading} progress={progress} onFile={upload} />
-            {selected && <SeparationWorkspace project={selected} />}
+            <UploadPanel busy={uploading} progress={progress} onFile={(file) => upload(file)} />
+            {selected && <SeparationWorkspace key={selected.id} project={selected} autoStart={selected.id === autoId} />}
           </div>
         </div>
       )}

@@ -1,10 +1,13 @@
 # Riffmancer
 
-Riffmancer is a local-first music workstation with two workspaces:
+Riffmancer is a local-first music workstation with four pages, and Fret, a chat assistant, on all of them:
 
-- **Beat Maker** lets you make beats and instrumentals with a MIDI keyboard, even if you don't know music theory. Pick a genre and press play, and a backing band starts. Then play chords and melodies on top. Every key you press fits the song.
-- **Studio** records your vocals over an instrumental (an AI-generated song, Stem Lab stems, or a Beat Maker take), with genre vocal presets, stacked takes, a master bus and WAV export.
-- **Stem Lab** turns AI-generated songs into stems that real musicians can rehearse with.
+- **Create** writes a whole song from a request in any genre or style, then changes anything you ask. "Under the hood" has the manual controls, plus **Play along** for jamming on a MIDI keyboard with the song's own sounds (this was the Beat Maker described below).
+- **Riff Lab** turns your playing, humming or a song into notes and tabs, cleans it up, and suggests variations and next parts.
+- **Studio** records your vocals over an instrumental, with genre vocal presets, stacked takes, a master bus and WAV export.
+- **Player** plays your songs with visuals, and has **Split into stems** (the old Stem Lab) when the local Python server is running.
+
+**+ Add audio** in the nav takes an upload or a recording and asks what to do with it: make a song like it, notes and tabs, copy the vocal sound, or split into stems.
 
 ## Beat Maker
 
@@ -31,13 +34,17 @@ Real instruments ship with the app: 30 recorded instruments (bass guitars, guita
 
 Real recorded drum hits come from [Freesound](https://freesound.org). Make a free API key at https://freesound.org/apiv2/apply and set it as `FREESOUND_API_KEY` in the same place. The key stays on the server: `frontend/api/sounds.ts` does the searching and the browser only gets sound previews, each with its licence and credit. Without the key, Fret says sample search is off and the synth drums keep playing.
 
-The site opens on a landing page (`#/`), with the Beat Maker at `#/beats`, the Studio at `#/studio` and the Stem Lab at `#/stems`.
+The site opens on a landing page (`#/`), with Create at `#/create`, the Riff Lab at `#/riff`, the Studio at `#/studio` and the Player at `#/player`. Old `#/beats` and `#/stems` links go to Create and the Player.
 
 ## Studio
 
 Import an instrumental, arm a vocal track, put on headphones and hit Record (or press R). You get a count-in and a click, then sing. Record again at the same spot and the new take stacks in the same clip; turn on Loop to record take after take. Each vocal track has an editable chain (gate, low/high cut, EQ, compressor, de-esser, drive, octave-down layer, doubler, chorus, tempo-synced delay, reverb) with presets for post punk, metal (clean, scream, guttural), punk, drum & bass, reggaeton, boom bap and house. Export a WAV mix through the master bus, or a zip of stems. Everything runs in the browser and saves locally in IndexedDB; nothing is uploaded. Fret can drive it ("record", "use the scream preset", "add a double track", "export the stems"). See [docs/STUDIO.md](docs/STUDIO.md).
 
-## Stem Lab features
+## Split into stems (Player)
+
+Start the backend (below) and run the frontend with `npm run dev`; the Player then shows "Split into stems". Songs brought in with + Add audio → Split into stems start splitting by themselves. A 2½-minute song took about 4½ minutes on a 4-core CPU with no GPU.
+
+### Features
 
 - Import WAV, MP3, FLAC, M4A, AAC, or OGG audio (up to 500 MB)
 - Validate the actual media with FFprobe rather than trusting the filename

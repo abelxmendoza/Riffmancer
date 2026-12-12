@@ -5,7 +5,8 @@ import { MixerIcon } from './Icons'
 import { StemMixer } from './StemMixer'
 import { WaveformPlayer } from './WaveformPlayer'
 
-export function SeparationWorkspace({ project }: { project: Project }) {
+/** autoStart begins splitting as soon as the song is in (when it came from "Split into stems"). */
+export function SeparationWorkspace({ project, autoStart = false }: { project: Project; autoStart?: boolean }) {
   const [job, setJob] = useState<SeparationJob | null>(null)
   const [checking, setChecking] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -18,11 +19,15 @@ export function SeparationWorkspace({ project }: { project: Project }) {
     setError(undefined)
     setMode('original')
     getSeparation(project.id)
-      .then((result) => { if (!cancelled) setJob(result) })
+      .then((result) => {
+        if (cancelled) return
+        setJob(result)
+        if (!result && autoStart) void start()
+      })
       .catch((reason: unknown) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not read separation status.') })
       .finally(() => { if (!cancelled) setChecking(false) })
     return () => { cancelled = true }
-  }, [project.id])
+  }, [project.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!job || (job.status !== 'queued' && job.status !== 'running')) return
