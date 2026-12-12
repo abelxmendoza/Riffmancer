@@ -156,3 +156,53 @@ export function registerSongPromptHandler(next: PromptHandler): () => void {
   }
   return () => { if (promptHandler === next) promptHandler = undefined }
 }
+
+/** A riff from the Riff Lab, on its way to the Create screen to become a whole song. */
+export interface SongRiffRequest {
+  genre?: string
+  bpm: number
+  root: number
+  scale: ScaleName
+  instrument: string
+  progression: number[]
+  riff: import('../song/spec').SongRiff
+}
+
+type RiffHandler = (request: SongRiffRequest) => void
+let riffHandler: RiffHandler | undefined
+let pendingRiff: SongRiffRequest | undefined
+
+/** Sends a riff to the Create screen, or holds it until that screen opens. */
+export function dispatchSongRiff(request: SongRiffRequest) {
+  if (riffHandler) riffHandler(request)
+  else pendingRiff = request
+}
+
+export function registerSongRiffHandler(next: RiffHandler): () => void {
+  riffHandler = next
+  if (pendingRiff) {
+    const request = pendingRiff
+    pendingRiff = undefined
+    next(request)
+  }
+  return () => { if (riffHandler === next) riffHandler = undefined }
+}
+
+let riffPromptHandler: PromptHandler | undefined
+let pendingRiffPrompt: string | undefined
+
+/** Sends a request to Fret in the Riff Lab, or holds it until the Riff Lab opens. */
+export function dispatchRiffPrompt(text: string) {
+  if (riffPromptHandler) riffPromptHandler(text)
+  else pendingRiffPrompt = text
+}
+
+export function registerRiffPromptHandler(next: PromptHandler): () => void {
+  riffPromptHandler = next
+  if (pendingRiffPrompt) {
+    const text = pendingRiffPrompt
+    pendingRiffPrompt = undefined
+    next(text)
+  }
+  return () => { if (riffPromptHandler === next) riffPromptHandler = undefined }
+}

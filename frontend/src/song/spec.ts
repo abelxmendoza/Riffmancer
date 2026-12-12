@@ -58,6 +58,26 @@ export interface Section {
   fill: boolean
 }
 
+/** A riff the person played (Riff Lab), looped in place of one part's written pattern. */
+export interface SongRiff {
+  part: 'lead' | 'bass'
+  /** Loop length in 16th steps (a whole number of bars). */
+  steps: number
+  notes: { step: number; length: number; midi: number; velocity: number }[]
+  name?: string
+}
+
+export const MAX_RIFF_STEPS = 128
+
+export function riffProblems(riff: SongRiff): string[] {
+  const problems: string[] = []
+  if (riff.part !== 'lead' && riff.part !== 'bass') problems.push('a riff plays the lead or the bass')
+  if (!Number.isInteger(riff.steps) || riff.steps < STEPS_PER_BAR || riff.steps > MAX_RIFF_STEPS || riff.steps % STEPS_PER_BAR) problems.push(`a riff is 1–${MAX_RIFF_STEPS / STEPS_PER_BAR} whole bars`)
+  if (!Array.isArray(riff.notes) || !riff.notes.length || riff.notes.length > 1024) problems.push('a riff needs notes')
+  else if (riff.notes.some((note) => !Number.isInteger(note.step) || note.step < 0 || note.step >= riff.steps || !Number.isInteger(note.length) || note.length < 1 || !Number.isInteger(note.midi) || note.midi < 12 || note.midi > 108 || !(note.velocity > 0 && note.velocity <= 1))) problems.push('riff notes must sit on the grid, in range')
+  return problems
+}
+
 export interface SongSpec {
   version: 1
   title: string
@@ -74,6 +94,8 @@ export interface SongSpec {
   /** Real recorded drum hits (from Freesound) that replace synthesized drums. */
   samples?: SongSamples
   levels: Record<MixPart, number>
+  /** The person's own riff from the Riff Lab, played in place of the lead or bass pattern. */
+  riff?: SongRiff
   /** Seed for the next random choice, so "surprise me" is repeatable in tests. */
   seed: number
 }
@@ -152,6 +174,7 @@ export function songProblems(song: SongSpec): string[] {
   if (song.bpm < 60 || song.bpm > 240) problems.push('tempo must be 60–240 BPM')
   if (!Number.isInteger(song.root) || song.root < 0 || song.root > 11) problems.push('key root must be 0–11')
   song.sections.forEach((section, index) => sectionProblems(section).forEach((problem) => problems.push(`section ${index + 1}: ${problem}`)))
+  if (song.riff) riffProblems(song.riff).forEach((problem) => problems.push(problem))
   return problems
 }
 

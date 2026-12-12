@@ -14,7 +14,7 @@ import { getStyle, type Style } from './styles'
 import { validSample, type SampleRef } from './samples'
 import {
   MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, sectionProblems, SONG_PARTS,
-  type Energy, type Section, type SectionKind, type SectionParts, type SongSpec,
+  riffProblems, type Energy, type Section, type SectionKind, type SectionParts, type SongRiff, type SongSpec,
 } from './spec'
 
 /**
@@ -61,6 +61,8 @@ export type SongEdit =
   | { type: 'next_song' }
   /** Plays a part on a recorded instrument by id (song/instruments.ts), a drum set id, or 'synth' to go back. */
   | { type: 'set_instrument'; part: SoundPart; instrument: string }
+  /** Loops the person's own riff (from the Riff Lab) in place of the lead or bass; no riff takes it out. */
+  | { type: 'set_riff'; riff?: SongRiff; progression?: number[]; instrument?: string }
 
 /** Plain-word sound descriptions per part, e.g. { chords: 'fuzzy wide guitars', bass: 'deep 808' }. */
 export type SoundDescriptions = Partial<Record<SoundPart, string>>
@@ -414,6 +416,31 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const patch = instrumentPatch(id)
       if (!patch) fail(`I don't have an instrument called "${edit.instrument}"`)
       return { song: { ...song, sounds: { ...song.sounds, [edit.part]: patch! } }, summary: `put the ${partName} on ${getInstrument(id)!.name.toLowerCase()}` }
+    }
+    case 'set_riff': {
+      if (!edit.riff) {
+        if (!song.riff) fail('there is no riff of yours in the song')
+        const { riff: _riff, ...rest } = song
+        return { song: rest, summary: 'took your riff out and went back to the written part' }
+      }
+      const problems = riffProblems(edit.riff)
+      if (problems.length) fail(problems.join('; '))
+      const riff: SongRiff = { ...edit.riff, notes: edit.riff.notes.map((note) => ({ ...note })) }
+      const progression = edit.progression?.filter((degree) => Number.isInteger(degree) && degree >= 1 && degree <= 7)
+      // Every section except the quiet ones plays the riff, over chords that follow it.
+      const sections = song.sections.map((section) => ({
+        ...section,
+        progression: progression?.length ? [...progression] : section.progression,
+        parts: { ...section.parts, [riff.part]: !['break', 'breakdown'].includes(section.kind) || section.parts[riff.part] },
+      }))
+      let sounds = song.sounds
+      if (edit.instrument) {
+        const patch = instrumentPatch(edit.instrument)
+        if (!patch) fail(`I don't have an instrument called "${edit.instrument}"`)
+        sounds = { ...sounds, [riff.part]: patch! }
+      }
+      const where = riff.part === 'bass' ? 'the bass' : 'the lead'
+      return { song: { ...song, riff, sections, sounds }, summary: `put your riff on ${where}, looping through the song` }
     }
     default:
       return fail(`unknown change "${(edit as { type?: string }).type}"`)

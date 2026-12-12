@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { dispatchStudio, OPEN_ASSISTANT_EVENT, publishBeatStatus, registerSongPromptHandler, type StudioAction } from '../../assistant/bus'
+import { dispatchRiffPrompt, dispatchStudio, OPEN_ASSISTANT_EVENT, publishBeatStatus, registerSongPromptHandler, registerSongRiffHandler, type SongRiffRequest, type StudioAction } from '../../assistant/bus'
 import type { Mood } from '../../assistant/engine'
 import { askSongLive, probeSongLive } from '../../assistant/liveSong'
 import type { LiveState } from '../../assistant/live'
@@ -257,6 +257,13 @@ export function CreateScreen() {
       return
     }
 
+    if (reply.riffLab) {
+      addBot(reply.text)
+      dispatchRiffPrompt(text)
+      window.location.hash = '#/riff'
+      return
+    }
+
     if (reply.listen) {
       setListen(reply.listen)
       addBot(reply.text)
@@ -292,6 +299,25 @@ export function CreateScreen() {
   const sendRef = useRef(send)
   sendRef.current = send
   useEffect(() => registerSongPromptHandler((text) => void sendRef.current(text)), [])
+
+  // A riff from the Riff Lab: a new song in its tempo and key, with the riff looping on top.
+  const fromRiff = useCallback((request: SongRiffRequest) => {
+    const base = currentVersion(historyRef.current)?.song
+    const result = runEdits([
+      { type: 'new_song', genre: request.genre, bpm: request.bpm, root: request.root, scale: request.scale },
+      { type: 'set_riff', riff: request.riff, progression: request.progression, instrument: request.instrument },
+    ], base)
+    if (result.song && result.song !== base) {
+      player.setLoopSection(undefined)
+      setSelected(undefined)
+      addBot(`🎸 Built a ${getGenre(result.song.genreId).name} song around your riff: "${result.song.title}", ${result.song.bpm} BPM. Your riff loops on the ${request.riff.part === 'bass' ? 'bass' : 'lead'}, and the chords follow it. Try "more energy in the chorus", hit Next for a different band, or say "take my riff out".`)
+      runPlay({ type: 'play' }, result.song)
+      setFlash('rocking')
+    } else addBot(result.text || "I couldn't build a song around that riff.")
+  }, [player, runEdits, runPlay])
+  const fromRiffRef = useRef(fromRiff)
+  fromRiffRef.current = fromRiff
+  useEffect(() => registerSongRiffHandler((request) => fromRiffRef.current(request)), [])
   useEffect(() => {
     const focus = () => inputRef.current?.focus()
     window.addEventListener(OPEN_ASSISTANT_EVENT, focus)

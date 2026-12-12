@@ -12,6 +12,7 @@ import type { StudioAction } from './bus'
 import { COPY_VOCAL } from './studioBrain'
 import type { SectionKind, SectionParts, SongSpec } from '../song/spec'
 import { findGenre, findKey, findSynthTweak, findTempo, normalize, type Mood } from './engine'
+import { RIFF_LAB } from '../riff/riffBrain'
 import { ASSISTANT_NAME } from './persona'
 import { INSTRUMENT_LIBRARY } from '../song/instruments'
 
@@ -43,6 +44,8 @@ export interface SongReply {
   samples?: { voices: DrumVoice[]; description: string; next?: boolean }
   /** Open the listener: upload or record a song and make a new one like it (genre: the player's pick). */
   listen?: { genre?: string }
+  /** Belongs in the Riff Lab (record or clean up a riff, tabs, notes): open it and pass the request on. */
+  riffLab?: boolean
 }
 
 /** "Make something like a song I like", "record the radio", "listen to this song". */
@@ -194,6 +197,12 @@ export function respondSong(input: string, song: SongSpec | undefined): SongRepl
   // Vocals: presets for this song, described vocal sounds, and sending the song to the Studio.
   if (COPY_VOCAL.test(text)) {
     return reply(`🎯 Opening the Studio: upload the song you like or play it near your mic, and I'll estimate its vocal effects and save them as a preset for your voice. It's an estimate, so trust your ears.`, { studio: [{ type: 'matchReference' }] })
+  }
+  if (song?.riff && /\b(take|remove|drop|lose|get rid of)\b.{0,15}\bmy riff\b|\bwithout my riff\b/.test(text)) {
+    return reply('Took your riff out. The written part is back.', { edits: [{ type: 'set_riff' }] })
+  }
+  if (RIFF_LAB.test(text)) {
+    return reply('🎸 Opening the Riff Lab: record or upload your playing (or a song) and I\'ll turn it into notes and tabs, clean it up, and give you ideas for what comes next.', { riffLab: true, mood: 'ready' })
   }
   if (LISTEN.test(text) && !VOCAL_TALK.test(text) && !/\b(studio|record (vocals?|my voice))\b/.test(text)) {
     const genre = findGenre(text)

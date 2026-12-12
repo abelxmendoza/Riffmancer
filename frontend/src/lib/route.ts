@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 
-export type Route = 'home' | 'create' | 'beats' | 'studio' | 'player' | 'stems'
+export type Route = 'home' | 'create' | 'riff' | 'beats' | 'studio' | 'player' | 'stems'
 
-const ROUTES: Record<string, Route> = { '': 'home', '#/': 'home', '#/create': 'create', '#/beats': 'beats', '#/studio': 'studio', '#/player': 'player', '#/stems': 'stems' }
+const ROUTES: Record<string, Route> = { '': 'home', '#/': 'home', '#/create': 'create', '#/riff': 'riff', '#/beats': 'beats', '#/studio': 'studio', '#/player': 'player', '#/stems': 'stems' }
 
 export function routeFromHash(hash: string): Route {
   return ROUTES[hash] ?? 'home'

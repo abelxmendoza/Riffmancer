@@ -1,0 +1,5 @@
+  ➜  Local:   http://localhost:5199/
+  ➜  Network: use --host to expose
+9:25:32 PM [vite] http proxy error: /api/fret
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1638:16)

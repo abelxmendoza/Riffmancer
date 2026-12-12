@@ -23,6 +23,16 @@ export function leadEvent(section: Section, stepInSection: number, degree: numbe
   return { part: 'lead', notes: [note], steps: holdLength(pattern, index), velocity: 0.85 }
 }
 
+/** The riff's notes that start on this step of a section (it loops every riff.steps). */
+export function riffEvents(riff: NonNullable<SongSpec['riff']>, stepInSection: number): BandEvent[] {
+  const at = stepInSection % riff.steps
+  const starting = riff.notes.filter((note) => note.step === at)
+  if (!starting.length) return []
+  const velocity = Math.max(...starting.map((note) => note.velocity))
+  const steps = Math.max(...starting.map((note) => note.length))
+  return [{ part: riff.part, notes: starting.map((note) => note.midi), steps, velocity }]
+}
+
 /**
  * Walks through a song's sections and says what plays on every 16th note. Pure, so the whole
  * arrangement logic is tested without audio.
@@ -80,14 +90,21 @@ export class SongConductor {
     const fill = section.fill && lastBar && section.parts.drums
     const grid = fill ? this.grid(genre.drums.fill) : this.grid(section.drums)
     const harmony = { root: song.root, scale: song.scale, degree }
-    const events = eventsForStep({ step: this.step, grid, bass: section.bass, chords: section.chords, voicing: genre.voicing, harmony, parts: section.parts })
+    const riff = song.riff
+    const riffPlays = Boolean(riff && section.parts[riff.part])
+    let events = eventsForStep({ step: this.step, grid, bass: section.bass, chords: section.chords, voicing: genre.voicing, harmony, parts: section.parts })
+    if (riff && riffPlays) {
+      // The person's riff replaces the written pattern for its part, looping from the section start.
+      events = events.filter((event) => event.part !== riff.part)
+      events.push(...riffEvents(riff, barInSection * STEPS + this.step))
+    }
 
     if (this.step === 0 && barInSection === 0 && section.parts.drums && index > 0) {
       const previous = song.sections[index - 1]
       const loud = section.energy >= 2 || previous.fill
       if (loud && !events.some((event) => event.part === 'drums' && event.voice === 'crash')) events.push({ part: 'drums', voice: 'crash', velocity: 1 })
     }
-    if (section.parts.lead) {
+    if (section.parts.lead && !(riffPlays && riff?.part === 'lead')) {
       const lead = leadEvent(section, barInSection * STEPS + this.step, degree, song.root, song.scale)
       if (lead) events.push(lead)
     }

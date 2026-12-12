@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyThemeRequest } from '../../theme/store'
-import { dispatchBeat, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT, subscribeBeatStatus } from '../../assistant/bus'
+import { dispatchBeat, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT, subscribeBeatStatus } from '../../assistant/bus'
 import { chipsFor, respond, type Mood } from '../../assistant/engine'
 import { dispatchPlayer } from '../../player/bus'
 import { askLive, probeLive, type LiveState } from '../../assistant/live'
@@ -8,6 +8,7 @@ import { ASSISTANT_NAME, GREETING } from '../../assistant/persona'
 import { getGenre } from '../../beatmaker/genres'
 import { NOTE_NAMES } from '../../beatmaker/theory'
 import { hrefFor, type Route } from '../../lib/route'
+import { RIFF_LAB } from '../../riff/riffBrain'
 import { FretBot } from './FretBot'
 
 interface ChatMessage {
@@ -81,6 +82,12 @@ export function ChatBar({ route }: { route: Route }) {
     const userMessage: ChatMessage = { id: nextId.current++, from: 'user', text }
     setMessages((current) => [...current, userMessage])
     // Whole songs are written on the Create screen: hand the request over and go there.
+    if (RIFF_LAB.test(text.toLowerCase())) {
+      dispatchRiffPrompt(text)
+      setMessages((current) => [...current, { id: nextId.current++, from: 'bot', text: 'Opening the Riff Lab, where I can hear your playing, tab it and give you ideas.' }])
+      window.location.hash = hrefFor('riff')
+      return
+    }
     if (route !== 'beats' && wantsSong(text)) {
       dispatchSongPrompt(text)
       setMessages((current) => [...current, { id: nextId.current++, from: 'bot', text: 'On it. Opening Create, where I write the whole song.' }])
