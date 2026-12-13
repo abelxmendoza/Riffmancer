@@ -45,8 +45,39 @@ describe('genre registry', () => {
     for (const genre of GENRES) {
       const normalized = { ...genre, variations: variationLibraryFor(genre) }
       expect(validateVariationLibrary(normalized), genre.name).toEqual([])
-      expect(normalized.variations.progressions).toHaveLength(1)
-      expect(normalized.variations.structures).toHaveLength(1)
+      if (!genre.variations) {
+        expect(normalized.variations.progressions).toHaveLength(1)
+        expect(normalized.variations.structures).toHaveLength(1)
+      }
+    }
+  })
+
+  it('gives every primary genre multiple validated song and part choices', () => {
+    for (const genre of GENRES.filter((candidate) => candidate.primary)) {
+      expect(genre.variations, `${genre.name} variations`).toBeDefined()
+      const library = variationLibraryFor(genre)
+      expect(validateVariationLibrary({ ...genre, variations: library }), genre.name).toEqual([])
+      expect(library.progressions.length, `${genre.name} progressions`).toBeGreaterThanOrEqual(2)
+      expect(library.structures.length, `${genre.name} structures`).toBeGreaterThanOrEqual(2)
+      for (const phrases of [library.drums, library.bass, library.riffs, library.chords]) {
+        expect(phrases.length, genre.name).toBeGreaterThanOrEqual(2)
+        expect(new Set(phrases.map((phrase) => phrase.id)).size).toBe(phrases.length)
+      }
+      for (const structure of library.structures) {
+        expect(structure.sections.some((section) => section.kind === 'verse')).toBe(true)
+        expect(structure.sections.some((section) => section.kind === 'chorus')).toBe(true)
+      }
+    }
+  })
+
+  it('ships a distinct riff patch and avoids harsh stacked default effects', () => {
+    for (const genre of GENRES.filter((candidate) => candidate.primary)) {
+      expect(genre.sounds.riff, `${genre.name} riff patch`).toBeDefined()
+      const patches = [genre.sounds.bass, genre.sounds.chords, genre.sounds.lead, genre.sounds.riff!]
+      for (const sound of patches) {
+        if (genre.id !== 'metal') expect(sound.drive, `${genre.name} ${sound.name} drive`).toBeLessThanOrEqual(0.7)
+        if (sound.drive > 0.5) expect(sound.delay > 0.4 && sound.reverb > 0.4, sound.name).toBe(false)
+      }
     }
   })
 })
