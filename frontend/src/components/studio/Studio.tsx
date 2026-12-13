@@ -3,16 +3,42 @@ import { publishStudioStatus, registerStudioHandler, type StudioAction } from '.
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, addInstrumentalTrack, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
+  activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
   projectDuration, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, updateChain, updateTrack, type StudioProject, type Take, type Track, type VocalRole,
 } from '../../studio/project'
+import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
-import { PauseIcon, PlayIcon, UploadIcon } from '../Icons'
+import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { FxPanel, MasterPanel } from './FxPanel'
 import { Timeline } from './Timeline'
 import { LevelMeter } from './Waveform'
+import { followGenre } from '../../theme/store'
+import { EYEBROW, PAGE_TITLE, PlayButton } from '../ui/PlayButton'
+import { registerAudioHandler, type AudioHandOff } from '../audio/addAudioBus'
+import { analyzeLyrics } from '../../lyrics/analyze'
+import { registerLyricsHandler } from '../../lyrics/bus'
+import { loadDict, type Dict } from '../../lyrics/words'
+import { KaraokeStrip, LyricsPanel, lineTimes } from './LyricsPanel'
+import { guideSong } from '../../lyrics/guide'
+import { useGuideNotes } from './useGuideNotes'
+import audioBufferToWav from 'audiobuffer-to-wav'
+import { addBot } from '../../assistant/fretChat'
+import { getGenre } from '../../beatmaker/genres'
+import { analyzeVocalEffects } from '../../studio/analysis/vocalMatch'
+import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
+import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
+import { getVocalPreset } from '../../studio/presets'
+import { pickPresets, presetFor } from '../../studio/presetPick'
+import { serverAvailable, splitWithServer } from '../../studio/vocalSplit'
+
+/** Tracks made by muting a song's vocals. */
+const DERIVED = /\((no vocals|vocals reduced)\)$/
+import type { LyricsGuideSettings } from '../../studio/project'
+
+/** Before the beat has been heard: E minor for the heavy genres, A minor otherwise, a low voice. */
+const defaultGuide = (genre: string): LyricsGuideSettings => ({ root: ['post-punk', 'metal', 'punk'].includes(genre) ? 4 : 9, scale: 'minor', voice: 'low', notes: false })
 
 type EngineModule = typeof import('../../studio/engine/StudioEngine')
 type MixModule = typeof import('../../studio/engine/mixdown')
@@ -33,10 +59,12 @@ function micError(reason: unknown): string {
  * recording, genre vocal chains, a master bus and WAV export, all in the browser.
  */
 export function Studio() {
-  const [project, setProject] = useState<StudioProject>(() => createProject())
+  const [project, setProject] = useState<StudioProject>(() => { loadUserPresets(); return createProject() })
   const projectRef = useRef(project)
   projectRef.current = project
   const [loaded, setLoaded] = useState(false)
+  const [matching, setMatching] = useState(false)
+  const [matchAudio, setMatchAudio] = useState<AudioHandOff>()
   const buffers = useRef(new Map<string, AudioBuffer>())
   const [bufferVersion, setBufferVersion] = useState(0)
   const engineModule = useRef<Promise<EngineModule> | undefined>(undefined)
@@ -116,6 +144,7 @@ export function Studio() {
   }, [project, loaded])
 
   useEffect(() => { engineRef.current?.sync(project) }, [project])
+  useEffect(() => { followGenre(project.genre) }, [project.genre])
 
   const ensureEngine = useCallback(async (): Promise<StudioEngine> => {
     if (engineRef.current) return engineRef.current
@@ -241,7 +270,8 @@ export function Studio() {
   }, [])
 
   // ---- Import ----
-  const importFiles = useCallback(async (files: File[] | { name: string; blob: Blob }[]) => {
+  const importFiles = useCallback(async (files: File[] | { name: string; blob: Blob }[]): Promise<string[]> => {
+    const addedIds: string[] = []
     setError(undefined)
     const { decodeStored } = await loadEngineModule()
     for (const file of files) {
@@ -261,6 +291,8 @@ export function Studio() {
         const current = projectRef.current
         const added = addInstrumentalTrack(current, label, audioId, buffer.duration)
         const next = current.name === 'Untitled session' && !projectDuration(current) ? { ...added, name: label } : added
+        const newTrack = next.tracks.find((track) => !current.tracks.some((old) => old.id === track.id))
+        if (newTrack) addedIds.push(newTrack.id)
         projectRef.current = next
         setProject(next)
         void saveProject(next).catch(() => undefined)
@@ -271,7 +303,108 @@ export function Studio() {
         setBusy(undefined)
       }
     }
+    return addedIds
   }, [addBuffer, loadEngineModule])
+
+  // ---- Karaoke: mute a song's vocals ----
+  const muteVocals = useCallback(async (trackId?: string): Promise<boolean> => {
+    const current = projectRef.current
+    const target = current.tracks.find((track) => track.id === trackId) ?? current.tracks.find((track) => track.kind === 'instrumental' && track.clips.length && !DERIVED.test(track.name))
+    const clip = target?.clips[0]
+    const take = clip && activeTake(clip)
+    const buffer = take && buffers.current.get(take.audioId)
+    if (!target || !clip || !take || !buffer) { setError('Import the song first, then mute its vocals.'); return false }
+    setError(undefined)
+    const { decodeStored } = await loadEngineModule()
+    const label = target.name.replace(/\s*\((no vocals|vocals reduced)\)$/, '')
+    const addTrackFrom = async (name: string, stored: StoredAudio, muted: boolean) => {
+      const decoded = await decodeStored(stored)
+      const audioId = newId('audio')
+      await saveAudio(audioId, stored).catch(() => undefined)
+      addBuffer(audioId, decoded)
+      const before = projectRef.current
+      let next = addInstrumentalTrack(before, name, audioId, decoded.duration)
+      const added = next.tracks.find((track) => !before.tracks.some((old) => old.id === track.id))
+      if (added) next = updateTrack(moveClip(next, added.id, added.clips[0].id, clip.start), added.id, { mute: muted, volume: muted ? -8 : -3 })
+      projectRef.current = next
+      setProject(next)
+      return added
+    }
+    try {
+      let method: string
+      let copied: string | undefined
+      if (await serverAvailable()) {
+        const stored = await loadAudio(take.audioId)
+        const file = stored?.kind === 'file' ? new File([stored.blob], stored.name, { type: stored.blob.type }) : new File([audioBufferToWav(buffer)], `${label}.wav`, { type: 'audio/wav' })
+        const stems = await splitWithServer(file, setBusy)
+        setBusy('Building your karaoke track…')
+        const decoded = await Promise.all((['drums', 'bass', 'other', 'vocals'] as const).map(async (name) => decodeStored({ kind: 'file', name: `${name}.audio`, blob: new Blob([stems[name]]) })))
+        const asInput = (audio: AudioBuffer) => ({ sampleRate: audio.sampleRate, channels: Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index)) })
+        const mixed = mixStems(decoded.slice(0, 3).map(asInput))
+        await addTrackFrom(`${label} (no vocals)`, { kind: 'pcm', sampleRate: mixed.sampleRate, channels: mixed.channels }, false)
+        const vocals = asInput(decoded[3])
+        await addTrackFrom(`${label} vocals (original)`, { kind: 'pcm', sampleRate: vocals.sampleRate, channels: vocals.channels.map((channel) => new Float32Array(channel)) }, true)
+        try {
+          const match = analyzeVocalEffects(vocals)
+          const preset = saveUserPreset(`${label.slice(0, 24)} singer`, match.chain, `Copied from the original vocals (an estimate): ${match.description}.`)
+          copied = preset.name
+          projectRef.current = { ...projectRef.current, referencePresetId: preset.id }
+          setProject(projectRef.current)
+        } catch { /* too little voice to copy */ }
+        method = 'with Demucs on your computer'
+      } else {
+        setBusy('Muting the vocals in the browser…')
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        const quick = removeVocalsQuick({ sampleRate: buffer.sampleRate, channels: Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index)) })
+        if (!quick.works) { setError('This song is mixed in mono, so the quick in-browser trick can\'t pull the vocals out. Run the Riffmancer server on your computer to use Demucs.'); return false }
+        await addTrackFrom(`${label} (vocals reduced)`, { kind: 'pcm', sampleRate: buffer.sampleRate, channels: quick.channels }, false)
+        method = 'with the quick in-browser trick (some vocal and reverb can remain; run the Riffmancer server on your computer for a clean Demucs split)'
+      }
+      const next = { ...updateTrack(projectRef.current, target.id, { mute: true }), lyrics: { ...(projectRef.current.lyrics ?? emptyLyrics()), karaoke: true } }
+      projectRef.current = next
+      setProject(next)
+      void saveProject(next).catch(() => undefined)
+      const say = `🎙️ Muted the vocals on "${label}" ${method}. The original stays muted on its own track.${copied ? ` I also copied the singer's vocal sound into a preset, "${copied}"; say "pick my presets" to use it.` : ''} Lyrics show by the record button: paste yours in the Lyrics panel, arm a track and hit record.`
+      setNotice(say.replace(/^🎙️ /, ''))
+      addBot(say)
+      return true
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not mute the vocals.')
+      return false
+    } finally {
+      setBusy(undefined)
+    }
+  }, [addBuffer, loadEngineModule])
+
+  // ---- Fret picks presets ----
+  const pickPresetsNow = useCallback(() => {
+    const current = projectRef.current
+    const lead = current.tracks.find((track) => track.kind === 'vocal' && track.role === 'lead' && track.clips.length) ?? current.tracks.find((track) => track.kind === 'vocal' && track.clips.length)
+    const lastClip = lead?.clips[lead.clips.length - 1]
+    const buffer = lastClip && buffers.current.get(activeTake(lastClip).audioId)
+    let voice: VoiceTraits | undefined
+    if (buffer) { try { voice = analyzeVoice({ sampleRate: buffer.sampleRate, channels: Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index)) }) } catch { voice = undefined } }
+    const referencePresetId = current.referencePresetId && getVocalPreset(current.referencePresetId).id === current.referencePresetId ? current.referencePresetId : undefined
+    const plan = pickPresets(current, { voice, referencePresetId })
+    let next = current
+    for (const pick of plan.picks) {
+      next = applyPreset(next, pick.trackId, pick.presetId)
+      if (Object.keys(pick.changes).length) next = updateChain(next, pick.trackId, pick.changes)
+    }
+    if (plan.addDouble) {
+      next = addVocalTrack(next, 'double')
+      const double = next.tracks[next.tracks.length - 1]
+      if (double?.role === 'double') next = applyPreset(next, double.id, presetFor(next.genre, double).id)
+    }
+    if (plan.masterId) next = applyMasterPreset(next, plan.masterId)
+    if (voice && voice.pitch) next = { ...next, lyrics: { ...(next.lyrics ?? emptyLyrics()), guide: { ...(next.lyrics?.guide ?? defaultGuide(next.genre)), voice: voice.range } } }
+    projectRef.current = next
+    setProject(next)
+    const heard = voice ? (voice.pitch ? `I listened to your last take: your voice sits around ${voice.pitch} Hz (${voice.range === 'low' ? 'low' : voice.range === 'mid' ? 'middle' : 'high'} range).` : 'I listened to your last take (no clear pitch, so I treated it as screamed or spoken).') : 'Record a take first and ask again, and I will tune the chains to your voice too.'
+    addBot(`✨ Picked presets for ${getGenre(next.genre).name}. ${heard}`, { list: plan.summary })
+    setNotice(`Fret picked presets for every vocal track${voice ? ', tuned to your voice' : ''}. Every knob stays editable.`)
+  }, [])
+
 
   // Bounces sent from the Beat Maker.
   useEffect(() => {
@@ -339,9 +472,10 @@ export function Studio() {
   }, [])
 
   const applyToSelected = useCallback((presetId: string) => {
-    const current = projectRef.current
-    const target = current.tracks.find((track) => track.id === selectedTrackId && track.kind === 'vocal') ?? armedTrack(current) ?? current.tracks.find((track) => track.kind === 'vocal')
-    if (target) setProject(applyPreset(current, target.id, presetId))
+    setProject((current) => {
+      const target = current.tracks.find((track) => track.id === selectedTrackId && track.kind === 'vocal') ?? armedTrack(current) ?? current.tracks.find((track) => track.kind === 'vocal')
+      return target ? applyPreset(current, target.id, presetId) : current
+    })
   }, [selectedTrackId])
 
   const newSession = useCallback(() => {
@@ -371,10 +505,72 @@ export function Studio() {
       case 'loop': update((current) => ({ ...current, loop: { ...current.loop, on: action.on, end: current.loop.end > current.loop.start ? current.loop.end : current.loop.start + secondsPerBar(current.bpm) * 4 } })); break
       case 'tempo': update((current) => ({ ...current, bpm: Math.max(50, Math.min(240, action.bpm ?? current.bpm + (action.delta ?? 0))) })); break
       case 'import': fileInput.current?.click(); break
+      case 'customPreset': applyToSelected(saveUserPreset(action.name, action.chain, action.description).id); break
+      case 'matchReference': {
+        const current = projectRef.current
+        const vocal = current.tracks.find((track) => track.id === selectedTrackId && track.kind === 'vocal') ?? current.tracks.find((track) => track.kind === 'vocal')
+        if (vocal) setSelectedTrackId(vocal.id)
+        setMatching(true)
+        break
+      }
+      case 'muteVocals': void muteVocals(); break
+      case 'pickPresets': pickPresetsNow(); break
+      case 'savePreset': {
+        const current = projectRef.current
+        const target = current.tracks.find((track) => track.id === selectedTrackId && track.kind === 'vocal') ?? current.tracks.find((track) => track.kind === 'vocal')
+        if (target?.chain) update((project) => updateTrack(project, target.id, { presetId: saveUserPreset(action.name, target.chain!, 'Saved from the Studio.').id }))
+        break
+      }
     }
-  }, [addTrack, applyToSelected, exportAudio, play, record, stop, update])
+  }, [addTrack, applyToSelected, exportAudio, muteVocals, pickPresetsNow, play, record, selectedTrackId, stop, update])
 
-  useEffect(() => registerStudioHandler(handleAction), [handleAction])
+  // Fret's actions wait until the saved session has loaded, so they aren't overwritten by it.
+  useEffect(() => (loaded ? registerStudioHandler(handleAction) : undefined), [handleAction, loaded])
+  // A song brought in with Add audio to copy its vocal sound: open the copier on a vocal track with it.
+  const handleRef = useRef(handleAction)
+  handleRef.current = handleAction
+  useEffect(() => (loaded ? registerAudioHandler('karaoke', (handOff) => {
+    const type = handOff.audio.type || 'audio/wav'
+    const name = handOff.fileName ?? `${handOff.label || 'song'}.${type.includes('mpeg') ? 'mp3' : type.includes('webm') ? 'webm' : 'wav'}`
+    void importFiles([{ name, blob: handOff.audio }]).then((ids) => { if (ids[0]) void muteVocals(ids[0]) })
+  }) : undefined), [loaded, importFiles, muteVocals])
+  useEffect(() => (loaded ? registerAudioHandler('vocal', (handOff) => { setMatchAudio(handOff); handleRef.current({ type: 'matchReference' }) }) : undefined), [loaded])
+
+  // ---- Lyrics and karaoke ----
+  const lyrics = useMemo(() => project.lyrics ?? emptyLyrics(), [project.lyrics])
+  const [lyricsRequest, setLyricsRequest] = useState<{ text: string; id: number }>()
+  const [lyricsDict, setLyricsDict] = useState<Dict>()
+  useEffect(() => { void loadDict().then(setLyricsDict).catch(() => undefined) }, [])
+  useEffect(() => (loaded ? registerLyricsHandler((text) => {
+    setLyricsRequest((last) => ({ text, id: (last?.id ?? 0) + 1 }))
+    requestAnimationFrame(() => document.getElementById('lyrics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }) : undefined), [loaded])
+  const getPosition = useCallback(() => {
+    const engine = engineRef.current
+    return engine && (engine.playing || engine.isRecording) ? engine.position : playheadRef.current
+  }, [])
+  const guide = useMemo(() => project.lyrics?.guide ?? defaultGuide(project.genre), [project.lyrics?.guide, project.genre])
+  const lyricsView = useMemo(() => {
+    const report = analyzeLyrics(lyrics.text, { bpm: project.bpm, beatsPerBar: project.beatsPerBar, genreId: project.genre, dict: lyricsDict })
+    const times = lineTimes(lyrics, report, project.bpm, project.beatsPerBar)
+    const guides = guideSong(report, times, { genreId: project.genre, root: guide.root, scale: guide.scale, voice: guide.voice, beatsPerBar: project.beatsPerBar, dict: lyricsDict, map: guide.map ? { ...guide.map, bpm: project.bpm } : undefined })
+    return { report, times, guides, lines: report.lines.map((line) => line.text) }
+  }, [lyrics, guide, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+  const karaoke = lyrics.karaoke && lyricsView.lines.length ? lyricsView : undefined
+  useGuideNotes(guide.notes, lyricsView.guides, lyricsView.times, project.bpm, getPosition, playing)
+  // The first instrumental clip's audio, and where its first sample sits in the song.
+  const getInstrumental = useCallback(() => {
+    for (const track of projectRef.current.tracks) {
+      if (track.kind !== 'instrumental') continue
+      for (const clip of track.clips) {
+        const take = activeTake(clip)
+        const buffer = take && buffers.current.get(take.audioId)
+        if (buffer) return { sampleRate: buffer.sampleRate, channels: Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index)), start: clip.start - clip.offset }
+      }
+    }
+    return undefined
+  }, [])
+  const playFrom = useCallback((seconds: number) => { seek(seconds); void play() }, [seek, play])
   useEffect(() => {
     publishStudioStatus({ ready: audioReady, playing, recording, genre: project.genre, bpm: project.bpm, tracks: project.tracks.length, armedTrack: armedTrack(project)?.name })
   }, [audioReady, playing, recording, project])
@@ -412,9 +608,9 @@ export function Studio() {
     <div className="space-y-5">
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase tracking-[0.25em] text-secondary">Studio · vocal booth</p>
-          <input value={project.name} onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} aria-label="Session name" className="mt-1 w-full max-w-xl bg-transparent font-display text-3xl font-black uppercase tracking-wide text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 sm:text-4xl" />
-          <p className="mt-1 text-sm text-foreground/50">Import your instrumental, arm a track, put on headphones, and record. Takes stack, effects stay editable, everything saves in this browser.</p>
+          <p className={EYEBROW}>Studio · vocal booth</p>
+          <input value={project.name} onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} aria-label="Session name" className={`mt-1 w-full max-w-xl rounded-lg bg-transparent ${PAGE_TITLE} focus:outline-none focus:ring-1 focus:ring-primary/40`} />
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/55">Import your instrumental, arm a track, put on headphones, and record. Takes stack, effects stay editable, everything saves in this browser.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">
@@ -423,7 +619,7 @@ export function Studio() {
               {GENRES.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
             </select>
           </label>
-          <button type="button" onClick={() => fileInput.current?.click()} className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary"><UploadIcon width={16} height={16} />Import instrumental</button>
+          <button type="button" onClick={() => fileInput.current?.click()} className="btn-primary flex items-center gap-2"><UploadIcon width={16} height={16} />Import instrumental</button>
           <input ref={fileInput} type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aif,.aiff" multiple hidden onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; if (files.length) void importFiles(files) }} />
           <button type="button" onClick={newSession} className="rounded-full border border-foreground/15 px-4 py-2 text-xs font-bold uppercase tracking-wider text-foreground/60 hover:border-foreground/40 hover:text-foreground">New session</button>
         </div>
@@ -431,7 +627,7 @@ export function Studio() {
 
       {/* Transport */}
       <section className="z-30 flex sm:sticky sm:top-[68px] flex-wrap items-center gap-3 rounded-3xl border border-foreground/10 bg-surface/95 p-3 backdrop-blur sm:p-4">
-        <button type="button" onClick={togglePlay} aria-label={playing ? 'Stop' : 'Play'} className="grid h-12 w-12 place-items-center rounded-full bg-primary text-background hover:bg-secondary">{playing ? <PauseIcon /> : <PlayIcon />}</button>
+        <PlayButton playing={playing} onClick={togglePlay} label="Play" />
         <button type="button" onClick={toggleRecord} aria-label={recording ? 'Stop recording' : 'Record'} aria-pressed={recording} disabled={!armed && !recording} title={armed ? `Record onto ${armed.name} (R)` : 'Arm a vocal track first'} className={`grid h-12 w-12 place-items-center rounded-full border-2 transition disabled:opacity-40 ${recording ? 'animate-pulse border-red-400 bg-red-500 text-white' : 'border-red-500 text-red-400 hover:bg-red-500/15'}`}>
           <span className={`block ${recording ? 'h-4 w-4 rounded-sm bg-white' : 'h-5 w-5 rounded-full bg-red-500'}`} />
         </button>
@@ -472,13 +668,14 @@ export function Studio() {
             <p className="text-xs leading-5 text-foreground/45 sm:col-span-3">Wear wired headphones: speakers bleed into the mic and Bluetooth adds a lot of delay. Monitoring (🎧) lets you hear your voice with effects; turn it off if the delay bothers you. Space plays and stops, R records.</p>
           </div>
         )}
+        {karaoke && <KaraokeStrip lines={karaoke.lines} times={karaoke.times} getPosition={getPosition} guides={karaoke.guides} />}
       </section>
 
-      {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
+      {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
       {(busy || notice) && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{busy ?? notice}</div>}
       {!audioReady && project.tracks.every((track) => !track.clips.length) && (
         <section className="grid gap-4 rounded-3xl border border-dashed border-foreground/15 bg-foreground/[0.015] p-6 sm:grid-cols-[120px_minmax(0,1fr)] sm:items-center">
-          <img src="/riffmancer-emblem.webp" width={120} height={120} alt="" className="mx-auto w-28 rounded-2xl" />
+          <img src="/riffmancer-emblem.webp" width={120} height={120} alt="" className="emblem mx-auto hidden w-28 rounded-2xl sm:block" />
           <ol className="space-y-1.5 text-sm text-foreground/70">
             <li><strong className="text-foreground">1. Import</strong> your instrumental (a Suno MP3 or WAV, Stem Lab stems, or a Beat Maker take).</li>
             <li><strong className="text-foreground">2. Pick your genre</strong> above. Every vocal track gets that genre's chain.</li>
@@ -488,6 +685,14 @@ export function Studio() {
         </section>
       )}
 
+      {project.tracks.some((track) => track.kind === 'instrumental' && track.clips.length) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-secondary/30 bg-secondary/5 px-4 py-2 text-xs">
+          <span className="font-black uppercase tracking-wider text-secondary">🎙️ Karaoke</span>
+          {!project.tracks.some((track) => DERIVED.test(track.name)) && <button type="button" onClick={() => void muteVocals()} disabled={Boolean(busy)} className="rounded-full bg-secondary px-3 py-1.5 font-black text-background disabled:opacity-40">Mute the song's vocals</button>}
+          <button type="button" onClick={pickPresetsNow} className="btn-outline btn-sm">✨ Fret, pick my presets</button>
+          <span className="text-foreground/50">{project.tracks.some((track) => DERIVED.test(track.name)) ? 'Vocals muted. Lyrics follow along by the record button; record a take, then let Fret pick presets for your voice.' : 'Uploaded a full song? Mute its vocals and sing over it with your lyrics on screen.'}</span>
+        </div>
+      )}
       <Timeline
         project={project}
         buffers={buffers.current}
@@ -507,12 +712,33 @@ export function Studio() {
         <select value={addRole} onChange={(event) => setAddRole(event.target.value as VocalRole)} aria-label="New track type" className="rounded-full border border-foreground/15 bg-background px-3 py-2 text-xs font-bold text-foreground">
           {(Object.keys(ROLE_NAMES) as VocalRole[]).map((role) => <option key={role} value={role}>{ROLE_NAMES[role]}</option>)}
         </select>
-        <button type="button" onClick={() => addTrack(addRole)} disabled={project.tracks.length >= MAX_TRACKS} className="rounded-full border border-primary/50 px-4 py-2 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background disabled:opacity-40">+ Add vocal track</button>
+        <button type="button" onClick={() => addTrack(addRole)} disabled={project.tracks.length >= MAX_TRACKS} className="btn-outline">+ Add vocal track</button>
         <span className="text-xs text-foreground/40">Drag clips to move them (snaps to beats; hold Shift for free). Click a clip to choose takes.</span>
         <span className="ml-auto flex gap-2">
-          <button type="button" onClick={() => void exportAudio('mix')} disabled={Boolean(busy)} className="rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary disabled:opacity-40">Export mix (WAV)</button>
+          <button type="button" onClick={() => void exportAudio('mix')} disabled={Boolean(busy)} className="btn-primary">Export mix (WAV)</button>
           <button type="button" onClick={() => void exportAudio('stems')} disabled={Boolean(busy)} className="rounded-full border border-secondary px-4 py-2 text-xs font-black uppercase tracking-wider text-secondary hover:bg-secondary hover:text-background disabled:opacity-40">Export stems (zip)</button>
         </span>
+      </div>
+
+      <div id="lyrics" className="scroll-mt-40">
+        <LyricsPanel
+          lyrics={lyrics}
+          dict={lyricsDict}
+          report={lyricsView.report}
+          times={lyricsView.times}
+          guides={lyricsView.guides}
+          guide={guide}
+          getInstrumental={getInstrumental}
+          onTempo={(bpm) => update((current) => ({ ...current, bpm }))}
+          bpm={project.bpm}
+          beatsPerBar={project.beatsPerBar}
+          genreId={project.genre}
+          onChange={(next) => update((current) => ({ ...current, lyrics: next }))}
+          getPosition={getPosition}
+          playing={playing}
+          onPlayFrom={playFrom}
+          request={lyricsRequest}
+        />
       </div>
 
       {clipInfo && (
@@ -541,6 +767,14 @@ export function Studio() {
           track={selectedTrack}
           onPreset={(id) => update((current) => applyPreset(current, selectedTrack.id, id))}
           onChange={(changes) => update((current) => updateChain(current, selectedTrack.id, changes))}
+          matching={matching}
+          matchAudio={matchAudio}
+          onMatching={(open) => { setMatching(open); if (!open) setMatchAudio(undefined) }}
+          onMatchSave={(name, match) => {
+            const preset = saveUserPreset(name, match.chain, `Copied from a song (an estimate): ${match.description}.`)
+            update((current) => applyPreset(current, selectedTrack.id, preset.id))
+            setNotice(`Saved "${preset.name}" under Your presets and put it on ${selectedTrack.name}. It's an estimate, so trust your ears and tweak.`)
+          }}
         />
       )}
       <MasterPanel

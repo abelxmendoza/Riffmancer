@@ -1,3 +1,4 @@
+import type { VocalChain } from '../studio/presets'
 import type { KeyboardMode } from '../beatmaker/input/keymap'
 import type { ScaleName } from '../beatmaker/theory'
 import type { SynthTweak } from '../beatmaker/tweak'
@@ -85,6 +86,16 @@ export type StudioAction =
   | { type: 'loop'; on: boolean }
   | { type: 'tempo'; bpm?: number; delta?: number }
   | { type: 'import' }
+  /** Saves a described or copied vocal sound as one of the person's presets and puts it on the selected track. */
+  | { type: 'customPreset'; name: string; chain: VocalChain; description?: string }
+  /** Opens "copy a song's vocal sound" on the selected vocal track. */
+  | { type: 'matchReference' }
+  /** Saves the selected track's current effects as a preset. */
+  | { type: 'savePreset'; name: string }
+  /** Mutes a song's vocals (Demucs on the local server, or a quick in-browser removal) for karaoke. */
+  | { type: 'muteVocals' }
+  /** Fret picks presets for every vocal track from the genre, the song and your voice. */
+  | { type: 'pickPresets' }
 
 export interface StudioStatus {
   ready: boolean
@@ -148,4 +159,54 @@ export function registerSongPromptHandler(next: PromptHandler): () => void {
     next(text)
   }
   return () => { if (promptHandler === next) promptHandler = undefined }
+}
+
+/** A riff from the Riff Lab, on its way to the Create screen to become a whole song. */
+export interface SongRiffRequest {
+  genre?: string
+  bpm: number
+  root: number
+  scale: ScaleName
+  instrument: string
+  progression: number[]
+  riff: import('../song/spec').SongRiff
+}
+
+type RiffHandler = (request: SongRiffRequest) => void
+let riffHandler: RiffHandler | undefined
+let pendingRiff: SongRiffRequest | undefined
+
+/** Sends a riff to the Create screen, or holds it until that screen opens. */
+export function dispatchSongRiff(request: SongRiffRequest) {
+  if (riffHandler) riffHandler(request)
+  else pendingRiff = request
+}
+
+export function registerSongRiffHandler(next: RiffHandler): () => void {
+  riffHandler = next
+  if (pendingRiff) {
+    const request = pendingRiff
+    pendingRiff = undefined
+    next(request)
+  }
+  return () => { if (riffHandler === next) riffHandler = undefined }
+}
+
+let riffPromptHandler: PromptHandler | undefined
+let pendingRiffPrompt: string | undefined
+
+/** Sends a request to Fret in the Riff Lab, or holds it until the Riff Lab opens. */
+export function dispatchRiffPrompt(text: string) {
+  if (riffPromptHandler) riffPromptHandler(text)
+  else pendingRiffPrompt = text
+}
+
+export function registerRiffPromptHandler(next: PromptHandler): () => void {
+  riffPromptHandler = next
+  if (pendingRiffPrompt) {
+    const text = pendingRiffPrompt
+    pendingRiffPrompt = undefined
+    next(text)
+  }
+  return () => { if (riffPromptHandler === next) riffPromptHandler = undefined }
 }

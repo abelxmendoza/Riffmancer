@@ -3,6 +3,7 @@ import { allPatches, type SynthPatch, type SynthWave } from '../../beatmaker/gen
 import { convertXpf } from '../../beatmaker/xpfImport'
 import type { SynthPart } from '../../beatmaker/engine/types'
 import { Slider } from './Slider'
+import { DRIVE_LABELS, DRIVE_TYPES, type DriveType } from '../../audio/drive'
 
 const WAVES: { value: SynthWave; label: string }[] = [
   { value: 'sawtooth', label: 'Saw (buzzy)' },
@@ -124,6 +125,14 @@ export function SynthPanel({ part, patches, onPart, onChange }: SynthPanelProps)
               <Slider label="Sustain" hint="Level while a key is held" value={current.sustain} min={0} max={1} display={percent(current.sustain)} onChange={(value) => edit({ sustain: value })} />
               <Slider label="Release" hint="Tail after letting go" value={current.release} min={0.02} max={3} display={seconds(current.release)} onChange={(value) => edit({ release: value })} />
               <Slider label="Drive" hint="Distortion: 0 clean, high is metal" value={current.drive} min={0} max={1} display={percent(current.drive)} onChange={(value) => edit({ drive: value })} />
+              <label className="block">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Distortion type</span>
+                <select value={current.driveType ?? 'distortion'} onChange={(event) => edit({ driveType: event.target.value as DriveType, drive: current.drive || 0.35 })} aria-label="Distortion type" className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground">
+                  {DRIVE_TYPES.map((type) => <option key={type} value={type}>{DRIVE_LABELS[type]}</option>)}
+                </select>
+              </label>
+              <Slider label="Drive tone" hint="Dark to fizzy, after the distortion" value={current.driveTone ?? 0.75} min={0} max={1} display={percent(current.driveTone ?? 0.75)} onChange={(value) => edit({ driveTone: value })} />
+              <Slider label="Drive blend" hint="Mix in the clean sound; keeps a bass's low end solid" value={current.driveMix ?? 1} min={0} max={1} display={percent(current.driveMix ?? 1)} onChange={(value) => edit({ driveMix: value })} />
               <Slider label="Chorus" hint="Shimmer and width (post punk!)" value={current.chorus} min={0} max={1} display={percent(current.chorus)} onChange={(value) => edit({ chorus: value })} />
               <Slider label="Echo" hint="Delay" value={current.delay} min={0} max={1} display={percent(current.delay)} onChange={(value) => edit({ delay: value })} />
               <Slider label="Space" hint="Reverb" value={current.reverb} min={0} max={1} display={percent(current.reverb)} onChange={(value) => edit({ reverb: value })} />

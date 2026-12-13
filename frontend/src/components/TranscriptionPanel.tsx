@@ -67,9 +67,9 @@ export function TranscriptionPanel({ projectId, projectTitle }: { projectId: str
     stashPendingBassImport({ ...imported, bpm, sourceTitle: projectTitle, stem: job.stem })
     setSent(
       `Bassline ready: pattern ${imported.pattern} from bar ${imported.barIndex + 1}, estimated key ${NOTE_NAMES[imported.root]} minor ` +
-      `(root confidence ${Math.round(imported.rootShare * 100)}%). Opening the Beat Maker…`,
+      `(root confidence ${Math.round(imported.rootShare * 100)}%). Opening Create…`,
     )
-    window.setTimeout(() => { window.location.hash = '#/beats' }, 900)
+    window.setTimeout(() => { window.location.hash = '#/create' }, 900)
   }
 
   return (

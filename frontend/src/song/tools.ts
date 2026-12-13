@@ -1,7 +1,11 @@
+import { DRIVE_TYPES } from '../audio/drive'
 import { DRUM_VOICES, GENRES } from '../beatmaker/genres'
 import { SCALES } from '../beatmaker/theory'
 import { SYNTH_TWEAKS } from '../beatmaker/tweak'
 import type { SongEdit } from './edit'
+import { instrumentNames, KIT_RANGES, PATCH_RANGES, SOUND_PARTS, soundWords } from './sound'
+import { STYLES } from './styles'
+import { DRUM_SETS, INSTRUMENT_LIBRARY } from './instruments'
 import { SECTION_KINDS, type SongSpec } from './spec'
 
 /**
@@ -21,24 +25,35 @@ const section = { type: 'integer', minimum: 1, description: '1-based position of
 const target = { section, kind }
 const part16 = (what: string) => ({ type: 'string', minLength: 16, maxLength: 16, description: what })
 
+const describeHint = `Plain words, e.g. "fuzzy wide guitars", "deep gliding 808", "glassy bells, echoey". Instruments: ${instrumentNames().join(', ')}. Describing words: ${soundWords().join(', ')}.`
+const sounds = {
+  type: 'object',
+  description: `How each part should sound. ${describeHint}`,
+  properties: Object.fromEntries(SOUND_PARTS.map((part) => [part, { type: 'string', maxLength: 200 }])),
+  additionalProperties: false,
+}
+const style = { type: 'string', maxLength: 40, description: `A style name. Known styles bring their own tempo, mood, feel and sounds: ${STYLES.map((item) => item.id).join(', ')}. Any other name is kept as a label; then also give genre (the closest engine) and sounds.` }
+const genre = { type: 'string', enum: GENRES.map((item) => item.id), description: 'The song engine: its grooves and song shapes. Optional when style is a known style.' }
+
 export const SONG_TOOLS: ToolDefinition[] = [
   {
     name: 'new_song',
-    description: 'Write a brand-new song, replacing the current one. Use for "make me a ... song". Leave structure out to use the genre\'s usual song shape.',
+    description: 'Write a brand-new song, replacing the current one. Use for "make me a ... song". Any genre works: use a known style, or the closest engine plus a style label and sound descriptions. Leave structure out to use the usual song shape.',
     input_schema: {
       type: 'object',
       properties: {
-        genre: { type: 'string', enum: GENRES.map((genre) => genre.id) },
+        genre,
+        style,
+        sounds,
         bpm: { type: 'integer', minimum: 60, maximum: 240 },
         root: { type: 'integer', minimum: 0, maximum: 11, description: 'Key root, 0 = C, 4 = E, 9 = A.' },
         scale: { type: 'string', enum: Object.keys(SCALES) },
         title: { type: 'string' },
         structure: { type: 'array', maxItems: 16, items: { type: 'object', properties: { kind, bars: { type: 'integer', minimum: 1, maximum: 32 } }, required: ['kind', 'bars'] } },
       },
-      required: ['genre'],
     },
   },
-  { name: 'change_genre', description: 'Rewrite the current song in another genre, keeping its section layout.', input_schema: { type: 'object', properties: { genre: { type: 'string', enum: GENRES.map((genre) => genre.id) } }, required: ['genre'] } },
+  { name: 'change_genre', description: 'Rewrite the current song in another genre or style, keeping its section layout.', input_schema: { type: 'object', properties: { genre, style, sounds } } },
   { name: 'set_tempo', description: 'Set the tempo (bpm) or nudge it (delta, e.g. +10).', input_schema: { type: 'object', properties: { bpm: { type: 'integer', minimum: 60, maximum: 240 }, delta: { type: 'integer' } } } },
   { name: 'set_key', description: 'Change key root and/or scale (mood). minor = dark, phrygian = evil/heavy, major = bright, dorian = moody.', input_schema: { type: 'object', properties: { root: { type: 'integer', minimum: 0, maximum: 11 }, scale: { type: 'string', enum: Object.keys(SCALES) } } } },
   { name: 'set_title', description: 'Rename the song.', input_schema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] } },
@@ -52,6 +67,12 @@ export const SONG_TOOLS: ToolDefinition[] = [
   { name: 'move_section', description: 'Move a section to a new position.', input_schema: { type: 'object', properties: { section, to: { type: 'integer', minimum: 1 } }, required: ['section', 'to'] } },
   { name: 'set_bars', description: 'Set how many bars target sections last (1–32).', input_schema: { type: 'object', properties: { bars: { type: 'integer', minimum: 1, maximum: 32 }, ...target }, required: ['bars'] } },
   { name: 'set_fill', description: 'Turn the drum fill at the end of target sections on or off.', input_schema: { type: 'object', properties: { on: { type: 'boolean' }, ...target }, required: ['on'] } },
+  { name: 'set_lift', description: 'Chorus lift on or off for target sections (default: the last chorus): filters open, reverb grows, the guitar and lead come up 2-3 dB, a written melody plays an octave up.', input_schema: { type: 'object', properties: { on: { type: 'boolean' }, ...target }, required: ['on'] } },
+  {
+    name: 'song_kit',
+    description: 'Song kit: a two-bar plucked-bass hook, four related drum patterns (A verse, B chorus, C breakdown, D fill), a sparse clean-guitar answer and a 32-bar form (intro, verse, chorus, breakdown, final lifted chorus). piece rewrites one part of an existing kit; dials (0-100) set the randomness.',
+    input_schema: { type: 'object', properties: { piece: { type: 'string', enum: ['hook', 'answer', 'drums', 'all'] }, fresh: { type: 'boolean', description: 'Start a new kit and its sounds' }, dials: { type: 'object', properties: { fills: { type: 'integer', minimum: 0, maximum: 100 }, octaves: { type: 'integer', minimum: 0, maximum: 100 }, rests: { type: 'integer', minimum: 0, maximum: 100 }, accents: { type: 'integer', minimum: 0, maximum: 100 } }, additionalProperties: false } } },
+  },
   { name: 'set_progression', description: 'Set the chords as scale degrees 1–7, one per bar, repeating (e.g. [1, 6, 3, 7]).', input_schema: { type: 'object', properties: { progression: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 }, minItems: 1, maxItems: 8 }, ...target }, required: ['progression'] } },
   {
     name: 'set_drums',
@@ -62,6 +83,38 @@ export const SONG_TOOLS: ToolDefinition[] = [
   { name: 'set_chords', description: 'Chord rhythm for target sections, 16 characters: X accent, x hit, m palm-muted chug, - hold, . rest.', input_schema: { type: 'object', properties: { pattern: part16('chord rhythm'), ...target }, required: ['pattern'] } },
   { name: 'set_lead', description: 'Melody for target sections, 16/32/48/64 characters that repeat. Digits 0–9 are scale steps above the current chord root (0 root, 2 third, 4 fifth, 7 octave), - holds, . rests. Also turns the melody on.', input_schema: { type: 'object', properties: { pattern: { type: 'string', minLength: 16, maxLength: 64 }, ...target }, required: ['pattern'] } },
   { name: 'set_sound', description: 'Switch an instrument to a named preset sound.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['bass', 'chords', 'lead'] }, preset: { type: 'string' } }, required: ['part', 'preset'] } },
+  {
+    name: 'design_sound',
+    description: `Change how one part sounds, from a description and/or exact settings. Use for any request about instruments or tone ("make the bass an 808", "guitars fuzzier and wider", "roomy drums"). ${describeHint}`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        part: { type: 'string', enum: SOUND_PARTS },
+        description: { type: 'string', maxLength: 200 },
+        settings: {
+          type: 'object',
+          description: 'Optional exact numbers, applied after the description. Synth parts: wave (sine, triangle, sawtooth, square, fatsawtooth, fatsquare, fattriangle) and these ranges; drums: the kit ranges.',
+          properties: {
+            wave: { type: 'string', enum: ['sine', 'triangle', 'sawtooth', 'square', 'fatsawtooth', 'fatsquare', 'fattriangle'] },
+            driveType: { type: 'string', enum: [...DRIVE_TYPES], description: 'Distortion flavour: overdrive (warm amp), distortion (hard), fuzz (buzzy), tape (soft), bitcrush (8-bit). Set drive above 0 too.' },
+            ...Object.fromEntries(Object.entries({ ...PATCH_RANGES, ...KIT_RANGES }).map(([key, [minimum, maximum]]) => [key, { type: 'number', minimum, maximum }])),
+          },
+          additionalProperties: false,
+        },
+      },
+      required: ['part'],
+    },
+  },
+  {
+    name: 'next_song',
+    description: 'The player doesn\'t like the song or wants "something totally different" in the same genre: writes a brand new song in the current genre/style with a different band (real and synth instruments from the genre palette), tempo, key and song shape.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'set_instrument',
+    description: `Play a part on a real recorded instrument (General MIDI soundfont) or a bundled real drum kit, by id; "synth" goes back to the synthesizer. Use design_sound instead when the player describes the sound in words. Drum kits: ${DRUM_SETS.map((set) => `${set.id} (${set.name})`).join(', ')}. Instruments: ${INSTRUMENT_LIBRARY.map((instrument) => instrument.id).join(', ')}.`,
+    input_schema: { type: 'object', properties: { part: { type: 'string', enum: SOUND_PARTS }, instrument: { type: 'string', maxLength: 40 } }, required: ['part', 'instrument'] },
+  },
   { name: 'set_level', description: 'Set an instrument\'s volume, 0–1.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead'] }, level: { type: 'number', minimum: 0, maximum: 1 } }, required: ['part', 'level'] } },
 ]
 
@@ -79,10 +132,11 @@ export function songForModel(song: SongSpec | undefined) {
   return {
     title: song.title,
     genre: song.genreId,
+    style: song.style,
     bpm: song.bpm,
     root: song.root,
     scale: song.scale,
-    sounds: { bass: song.sounds.bass.name, chords: song.sounds.chords.name, lead: song.sounds.lead.name },
+    sounds: { bass: song.sounds.bass.name, chords: song.sounds.chords.name, lead: song.sounds.lead.name, drums: song.kit },
     sections: song.sections.map((section, index) => ({
       position: index + 1,
       kind: section.kind,

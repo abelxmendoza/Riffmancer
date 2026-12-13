@@ -1,3 +1,5 @@
+import { SECTION_LABEL } from '../ui/PlayButton'
+
 interface SliderProps {
   label: string
   value: number
@@ -34,7 +36,7 @@ export function Panel({ title, children, actions, className = '' }: { title: str
   return (
     <section className={`rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5 ${className}`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xs font-black uppercase tracking-[0.2em] text-foreground/60">{title}</h2>
+        <h2 className={SECTION_LABEL}>{title}</h2>
         {actions}
       </div>
       {children}

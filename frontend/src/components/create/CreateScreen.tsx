@@ -1,39 +1,54 @@
+import { PAGE_TITLE } from '../ui/PlayButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { OPEN_ASSISTANT_EVENT, publishBeatStatus, registerSongPromptHandler } from '../../assistant/bus'
+import { takePendingBassImport } from '../../beatmaker/midiImport'
+import { NOTE_NAMES } from '../../beatmaker/theory'
+import { dispatchRiffPrompt, dispatchStudio, publishBeatStatus, registerSongPromptHandler, registerSongRiffHandler, type SongRiffRequest, type StudioAction } from '../../assistant/bus'
 import type { Mood } from '../../assistant/engine'
 import { askSongLive, probeSongLive } from '../../assistant/liveSong'
 import type { LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME } from '../../assistant/persona'
-import { describeOutcome, genreButtons, respondSong, type PlayCommand } from '../../assistant/songBrain'
+import { describeOutcome, genreButtons, respondSong, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
+import type { SamplerTarget } from '../../assistant/kitBrain'
+import type { DrumVoice } from '../../beatmaker/genres/types'
+import { sampleLabel, type SampleRef } from '../../song/samples'
+import { SamplesUnavailable, searchSamples } from '../../services/freesound'
+import { sendToStudio } from '../../studio/storage'
 import { applyEdits, type SongEdit } from '../../song/edit'
 import { generateSong } from '../../song/generate'
 import { commit, currentVersion, goTo, loadHistory, redo, saveHistory, undo, type SongHistory } from '../../song/history'
 import { sectionName, type SongSpec } from '../../song/spec'
+import { applyThemeRequest, followGenre } from '../../theme/store'
 import { FretBot } from '../assistant/FretBot'
+import { FretChat } from '../assistant/FretChat'
+import { addBot, addUser, historyForLive, resolveMessage } from '../../assistant/fretChat'
+import { openAddAudio, registerAudioHandler } from '../audio/addAudioBus'
 import { SongCard } from './SongCard'
-import { UnderTheHood } from './UnderTheHood'
+import { SongKitPanel } from './SongKitPanel'
+import { UnderTheHood, type HoodTab } from './UnderTheHood'
 import { useSongPlayer } from './useSongPlayer'
+import { getGenre } from '../../beatmaker/genres'
+import { newSeed, seededRandom } from '../../song/random'
 
-interface ChatMessage {
-  id: number
-  from: 'user' | 'bot'
-  text: string
-  live?: boolean
-  pending?: boolean
-}
+const DESCRIBE_IDEAS = [
+  'Shoegaze song with fuzzy wide guitars and a deep sub bass',
+  'Dark trap beat with a gliding 808 and glassy bells',
+  'Synthwave song at 110 with lush pads and roomy drums',
+  'Doom song with huge fuzz guitars',
+]
 
-const MESSAGES_KEY = 'riffmancer.create.messages'
+const QUICK_ASKS = ['Song kit', 'Something totally different', 'Heavier', 'Faster', 'Live acoustic drums', 'Distorted guitars', 'Picked bass guitar', 'Make the lead a sax', 'Piano chords', 'Deep 808 bass', 'Real recorded drums', 'Another chorus', 'What instruments do you have?']
 
-function loadMessages(): ChatMessage[] {
+/** Decodes audio to raw samples (at most two channels). */
+async function decodeClip(bytes: ArrayBuffer): Promise<{ sampleRate: number; channels: Float32Array[] }> {
+  const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+  const context = new AudioContextClass()
   try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(MESSAGES_KEY) ?? '[]')
-    return Array.isArray(parsed) ? (parsed as ChatMessage[]).filter((message) => !message.pending).slice(-40) : []
-  } catch {
-    return []
+    const buffer = await context.decodeAudioData(bytes)
+    return { sampleRate: buffer.sampleRate, channels: Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index).slice()) }
+  } finally {
+    void context.close()
   }
 }
-
-const QUICK_ASKS = ['Heavier', 'Darker', 'Faster', 'New drums', 'Another chorus', 'Half-time breakdown', 'Surprise me']
 
 /** The main screen: talk to Fret, Fret writes and edits the song. Manual controls live under the hood. */
 export function CreateScreen() {
@@ -41,24 +56,21 @@ export function CreateScreen() {
   const historyRef = useRef(history)
   historyRef.current = history
   const song = currentVersion(history)?.song
-  const [messages, setMessages] = useState<ChatMessage[]>(loadMessages)
-  const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [live, setLive] = useState<LiveState>('checking')
   const [flash, setFlash] = useState<Mood>()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerTab, setDrawerTab] = useState<HoodTab>('part')
+  /** The genre asked for with "make one like a song" (e.g. "…as punk"), used when the audio arrives. */
+  const listenGenre = useRef<string | undefined>(undefined)
   const [selected, setSelected] = useState<number>()
-  const nextId = useRef(Date.now())
-  const listRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [exporting, setExporting] = useState<string>()
+  const draftRef = useRef<((text: string) => void) | undefined>(undefined)
   const player = useSongPlayer(song)
 
   useEffect(() => { saveHistory(history) }, [history])
-  useEffect(() => {
-    try { window.localStorage.setItem(MESSAGES_KEY, JSON.stringify(messages.filter((message) => !message.pending).slice(-40))) } catch { /* storage blocked */ }
-  }, [messages])
+  useEffect(() => { followGenre(song?.genreId) }, [song?.genreId])
   useEffect(() => { void probeSongLive().then((ok) => setLive(ok ? 'live' : 'offline')) }, [])
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }) }, [messages])
   useEffect(() => {
     if (!flash) return
     const timer = window.setTimeout(() => setFlash(undefined), 2400)
@@ -68,9 +80,7 @@ export function CreateScreen() {
     if (song) publishBeatStatus({ ready: true, playing: player.playing, genreId: song.genreId, bpm: song.bpm, root: song.root, scale: song.scale })
   }, [song, player.playing])
 
-  const mood: Mood = busy ? 'thinking' : flash ?? (draft.trim() ? 'listening' : player.playing ? 'rocking' : 'idle')
-
-  const addBot = (text: string, extra: Partial<ChatMessage> = {}) => setMessages((current) => [...current, { id: nextId.current++, from: 'bot', text, ...extra }])
+  const mood: Mood = busy ? 'thinking' : flash ?? (player.playing ? 'rocking' : 'idle')
 
   /** Applies edits as one new version. Returns the new song (or the old one if nothing changed). */
   const runEdits = useCallback((edits: SongEdit[], base: SongSpec | undefined): { song: SongSpec | undefined; text: string } => {
@@ -87,36 +97,253 @@ export function CreateScreen() {
     if (command.type === 'stop') { player.stop(); return }
     const index = command.section ? command.section - 1 : 0
     if (command.type === 'loop') { player.setLoopSection(index); setSelected(index) } else if (command.section) setSelected(index)
-    void player.play(index)
+    void player.play(index, current)
   }, [player])
 
-  const send = useCallback(async (raw: string) => {
+  /** Records the song once in real time, hands it to the Studio with a fitting vocal preset, and opens the Studio. */
+  const singOver = useCallback(async (current: SongSpec, actions?: StudioAction[]) => {
+    const vocal = actions ?? [{ type: 'genre', id: current.genreId }, { type: 'tempo', bpm: current.bpm }, vocalPresetForSong(current).action] satisfies StudioAction[]
+    try {
+      const blob = await player.bounce()
+      await sendToStudio(`${current.title} (instrumental)`, blob)
+      for (const action of vocal) dispatchStudio(action)
+      window.location.hash = '#/studio'
+    } catch (reason) {
+      addBot(`Didn't make it to the Studio: ${reason instanceof Error ? reason.message : 'recording failed'}`)
+      setFlash('confused')
+    }
+  }, [player]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Search results per drum, so "another snare" moves to the next one instead of searching again. */
+  const sampleCursor = useRef(new Map<DrumVoice, { description: string; results: SampleRef[]; index: number; page: number; more: boolean }>())
+
+  /** Finds real hits on Freesound for each drum and puts the best match in. */
+  const findSamples = useCallback(async (request: NonNullable<SongReply['samples']>, base: SongSpec) => {
+    const pendingId = addBot(`🔎 Digging through Freesound for ${request.voices.map(sampleLabel).join(', ')}…`, { pending: true })
+    setBusy(true)
+    const edits: SongEdit[] = []
+    const misses: string[] = []
+    let problem: string | undefined
+    try {
+      for (const voice of request.voices) {
+        const previous = sampleCursor.current.get(voice)
+        let cursor = request.next && previous ? { ...previous, index: previous.index + 1 } : { description: request.description, results: [] as SampleRef[], index: 0, page: 0, more: true }
+        if (cursor.index >= cursor.results.length) {
+          if (!cursor.more) cursor = { ...cursor, index: 0 }
+          else {
+            const found = await searchSamples(voice, cursor.description, cursor.page + 1)
+            cursor = { ...cursor, results: [...cursor.results, ...found.results], page: cursor.page + 1, more: found.more }
+          }
+        }
+        // Skip the one already in the song when asking for another.
+        if (cursor.results[cursor.index]?.id === base.samples?.[voice]?.id && cursor.index + 1 < cursor.results.length) cursor.index += 1
+        sampleCursor.current.set(voice, cursor)
+        const pick = cursor.results[cursor.index]
+        if (pick) edits.push({ type: 'set_sample', voice, sample: pick })
+        else misses.push(sampleLabel(voice))
+      }
+    } catch (reason) {
+      problem = reason instanceof Error ? reason.message : 'Sample search failed.'
+      // No Freesound here: the bundled recorded kit still gives real drums.
+      if (reason instanceof SamplesUnavailable && !edits.length && base.kit.set !== 'acoustic') {
+        edits.push({ type: 'set_instrument', part: 'drums', instrument: 'acoustic' })
+        problem = `${problem} So I put the built-in recorded acoustic kit on for now.`
+      }
+    }
+    const result = runEdits(edits, base)
+    const credit = edits.some((edit) => edit.type === 'set_sample' && edit.sample?.license === 'CC BY') ? ' CC BY sounds need a credit if you release the song; the credits are on the song card.' : ''
+    const miss = misses.length ? ` Found nothing for "${[request.description, misses.join(', ')].filter(Boolean).join(' ')}", try other words.` : ''
+    const freesound = edits.some((edit) => edit.type === 'set_sample')
+    const body = [problem ?? '', freesound ? `${result.text}${credit} Say "another ${sampleLabel(request.voices[0]).split(' ').pop()}" to hear the next one, or "back to synth drums".` : '', miss].filter(Boolean).join(' ').trim()
+    resolveMessage(pendingId, body || 'No samples found.')
+    setFlash(edits.length ? 'ready' : 'confused')
+    setBusy(false)
+    if (edits.length && result.song && !player.playing) runPlay({ type: 'play' }, result.song)
+  }, [player.playing, runEdits, runPlay])
+
+  /** Listens to an uploaded or recorded song and writes a new one in its spirit. */
+  const makeLike = useCallback(async (audio: Blob, label: string) => {
+    const genre = listenGenre.current
+    listenGenre.current = undefined
+    const pendingId = addBot(`🎧 Listening to ${label}…`, { pending: true })
+    setBusy(true)
+    setFlash('thinking')
+    let body: string
+    try {
+      const [{ analyzeSong }, { songLike }, bytes] = await Promise.all([import('../../song/listen'), import('../../song/like'), audio.arrayBuffer()])
+      const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      const context = new AudioContextClass()
+      let features
+      try {
+        const buffer = await context.decodeAudioData(bytes)
+        // Let "Listening…" paint before the number crunching.
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        features = analyzeSong({ sampleRate: buffer.sampleRate, channels: Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index)) })
+      } finally {
+        void context.close()
+      }
+      const like = songLike(features, seededRandom(newSeed()), genre)
+      const base = currentVersion(historyRef.current)?.song
+      const result = runEdits([like.edit], base)
+      const name = getGenre(like.genreId).name
+      if (result.song && result.song !== base) {
+        player.setLoopSection(undefined)
+        setSelected(undefined)
+        const band = (['bass', 'chords', 'lead'] as const).map((part) => result.song!.sounds[part].name.toLowerCase()).join(', ')
+        body = `🎧 I heard ${like.heard.join(', ')}. ${genre ? `You asked for ${name}` : `That's closest to ${name}`}, so here's a brand-new ${name} song in that spirit: "${result.song.title}" with ${band}. Every part is freshly written, nothing is copied. These are estimates, so if it's off, say "faster", "make it punk", "cleaner guitars" or hit Next.`
+        runPlay({ type: 'play' }, result.song)
+        setFlash('rocking')
+      } else {
+        body = result.text || "I couldn't turn that into a song. Try another part of it."
+        setFlash('confused')
+      }
+    } catch (reason) {
+      body = reason instanceof Error && /short/.test(reason.message) ? reason.message : "I couldn't read that audio. Try an MP3, WAV or M4A, or record it playing for 20 seconds."
+      setFlash('confused')
+    } finally {
+      setBusy(false)
+    }
+    resolveMessage(pendingId, body)
+  }, [player, runEdits, runPlay])
+
+  /**
+   * Listens to a song's instruments and puts their effects (distortion, chorus, echo, room) on
+   * the current song. A quick read of the mix lands first; when the local server runs, Demucs
+   * stems follow for a closer listen.
+   */
+  const copyFx = useCallback(async (audio: Blob, label: string, fileName?: string) => {
+    const pendingId = addBot(`🎛️ Listening to the instruments in ${label}…`, { pending: true })
+    setBusy(true)
+    setFlash('thinking')
+    const describe = (lines: string[]) => lines.map((line) => `• ${line}`).join('\n')
+    let stemsWorth = false
+    try {
+      const [{ analyzeInstrumentFx }, bytes] = await Promise.all([import('../../song/fxMatch'), audio.arrayBuffer()])
+      const mix = await decodeClip(bytes)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      let base = currentVersion(historyRef.current)?.song
+      let made = ''
+      if (!base) {
+        // Nothing to put the sound on yet: write a song in its spirit first.
+        const [{ analyzeSong }, { songLike }] = await Promise.all([import('../../song/listen'), import('../../song/like')])
+        const like = songLike(analyzeSong(mix), seededRandom(newSeed()))
+        base = runEdits([like.edit], undefined).song
+        made = base ? `There was no song yet, so I wrote a new ${getGenre(base.genreId).name} one in its spirit, "${base.title}". ` : ''
+      }
+      const match = analyzeInstrumentFx(mix, {}, base?.bpm)
+      const result = runEdits(match.edits, base)
+      resolveMessage(pendingId, `🎛️ ${made}Here's what I heard on the instruments:\n${describe(match.summary)}\nPut those effects on ${made ? 'it' : 'your song'}. Your notes stayed the same, only the sound changed. These are estimates from the full mix, so trust your ears: say "less distortion", "more chorus on the guitars" or "undo".`)
+      setFlash('rocking')
+      if (result.song) runPlay({ type: 'play' }, result.song)
+      stemsWorth = Boolean(fileName)
+    } catch (reason) {
+      resolveMessage(pendingId, reason instanceof Error && /short/.test(reason.message) ? reason.message : "I couldn't read that audio. Try an MP3, WAV or M4A, or record it playing for 20 seconds.")
+      setFlash('confused')
+    } finally {
+      setBusy(false)
+    }
+    if (!stemsWorth || !fileName) return
+    // A closer listen with each instrument on its own, when Demucs runs on this computer.
+    const { serverAvailable, splitWithServer } = await import('../../studio/vocalSplit')
+    if (!(await serverAvailable())) return
+    const stemId = addBot('🎚️ The Riffmancer server is running, so I\'m also splitting it into stems for a closer listen. That takes a few minutes; keep working meanwhile.', { pending: true })
+    try {
+      const stems = await splitWithServer(new File([audio], fileName, { type: audio.type }), () => undefined)
+      const [{ analyzeInstrumentFx }, mix, bass, other, drums] = await Promise.all([
+        import('../../song/fxMatch'), audio.arrayBuffer().then(decodeClip), decodeClip(stems.bass), decodeClip(stems.other), decodeClip(stems.drums),
+      ])
+      const base = currentVersion(historyRef.current)?.song
+      const match = analyzeInstrumentFx(mix, { bass, other, drums }, base?.bpm)
+      const result = runEdits(match.edits, base)
+      resolveMessage(stemId, `🎚️ Listened again with each instrument on its own:\n${describe(match.summary)}\nUpdated your song with these. Say "undo" to go back to the first guess.`)
+      if (result.song && !player.playing) runPlay({ type: 'play' }, result.song)
+    } catch (reason) {
+      resolveMessage(stemId, `The stem split didn't work (${reason instanceof Error ? reason.message : 'unknown problem'}), so the first guess stays.`)
+    }
+  }, [player, runEdits, runPlay])
+
+  /** Handles a request. echo adds it to the chat first (buttons); typed messages are already there. */
+  const send = useCallback(async (raw: string, echo = true) => {
     const text = raw.trim()
     if (!text || busy) return
-    setDraft('')
-    const userMessage: ChatMessage = { id: nextId.current++, from: 'user', text }
-    setMessages((current) => [...current, userMessage])
+    if (echo) addUser(text)
     const base = currentVersion(historyRef.current)?.song
-    const reply = respondSong(text, base)
+    // Jamming on a keyboard (what the old Jam page did) is the Play along tab under the hood.
+    if (base && /\b(play along|jam|midi|my keyboard|piano keys)\b/i.test(text) && !/\b(make|write|add|give)\b/i.test(text)) {
+      setDrawerTab('play')
+      setDrawerOpen(true)
+      addBot('🎹 Opened Play along under the hood. Play your MIDI keyboard, the screen keys, or the computer keys A to \', with the song\'s own sounds, locked to its key. Hit play on the song first to jam over it.')
+      return
+    }
+    const reply = respondSong(text, base, { hasSound: Boolean(lastSound.current) })
 
     if (reply.unknown && live === 'live') {
-      const pendingId = nextId.current++
-      setMessages((current) => [...current, { id: pendingId, from: 'bot', text: 'Thinking…', pending: true }])
+      const pendingId = addBot('Thinking…', { pending: true })
       setBusy(true)
       try {
-        const turns = [...messages, userMessage].filter((message) => !message.pending).map((message) => ({ role: message.from === 'user' ? 'user' as const : 'assistant' as const, text: message.text }))
-        const answer = await askSongLive(turns, base)
+        const answer = await askSongLive(historyForLive(), base)
         const result = runEdits(answer.edits, base)
         const body = [answer.answer, answer.edits.length && !answer.answer ? result.text : ''].filter(Boolean).join(' ') || result.text || 'Done.'
-        setMessages((current) => current.map((message) => (message.id === pendingId ? { id: pendingId, from: 'bot', text: body, live: true } : message)))
+        resolveMessage(pendingId, body, { live: true })
         setFlash('ready')
         if (answer.edits.length && result.song) runPlay({ type: 'play' }, result.song)
       } catch {
-        setMessages((current) => current.map((message) => (message.id === pendingId ? { id: pendingId, from: 'bot', text: reply.text } : message)))
+        resolveMessage(pendingId, reply.text)
         setFlash('confused')
       } finally {
         setBusy(false)
       }
+      return
+    }
+
+    if (reply.studio || reply.sendToStudio) {
+      addBot(reply.text)
+      setFlash(reply.mood)
+      if (reply.sendToStudio && base) void singOver(base, reply.studio)
+      else {
+        reply.studio?.filter((action) => action.type === 'customPreset' || action.type === 'matchReference').forEach(dispatchStudio)
+        if (reply.studio?.some((action) => action.type === 'matchReference')) window.location.hash = '#/studio'
+      }
+      return
+    }
+
+    if (reply.riffLab) {
+      addBot(reply.text)
+      dispatchRiffPrompt(text)
+      window.location.hash = '#/riff'
+      return
+    }
+
+    if (reply.listen) {
+      listenGenre.current = reply.listen.genre
+      addBot(reply.text)
+      openAddAudio(reply.listen.fx ? 'fx' : 'like')
+      setFlash(reply.mood)
+      return
+    }
+
+    if (reply.sampler) {
+      if (reply.text) addBot(reply.text)
+      if (reply.sampler === true) openAddAudio('sound')
+      else void placeSoundRef.current(reply.sampler)
+      return
+    }
+
+    if (reply.bandlab) {
+      addBot(reply.text)
+      if (base) void sendToBandlabRef.current()
+      else addBot('Make a song first, then I can pack it for BandLab.')
+      return
+    }
+
+    if (reply.samples && base) {
+      await findSamples(reply.samples, base)
+      return
+    }
+
+    if (reply.theme) {
+      applyThemeRequest(reply.theme)
+      addBot(reply.text)
       return
     }
 
@@ -127,22 +354,168 @@ export function CreateScreen() {
     }
     const result = runEdits(reply.edits, base)
     const isNew = reply.edits.some((edit) => edit.type === 'new_song')
-    const body = isNew && result.song ? `${reply.text.replace(/song coming up\./, `song: "${result.song.title}".`)}` : result.text || reply.text
+    const body = isNew && result.song ? `${reply.text.replace(/song coming up(.*?)\./, `song$1: "${result.song.title}".`)}` : result.text || reply.text
     addBot(body)
     setFlash(reply.mood)
     if (isNew) { player.setLoopSection(undefined); setSelected(undefined) }
     runPlay(reply.play, result.song ?? base)
-  }, [busy, live, messages, player, runEdits, runPlay])
+  }, [busy, live, player, runEdits, runPlay, singOver, findSamples])
 
+  const sendToBandlabRef = useRef<() => Promise<void>>(async () => undefined)
+  const placeSoundRef = useRef<(wants?: SamplerTarget) => Promise<void>>(async () => undefined)
   const sendRef = useRef(send)
   sendRef.current = send
-  useEffect(() => registerSongPromptHandler((text) => void sendRef.current(text)), [])
-  useEffect(() => {
-    const focus = () => inputRef.current?.focus()
-    window.addEventListener(OPEN_ASSISTANT_EVENT, focus)
-    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, focus)
-  }, [])
+  // Requests typed on other pages arrive here already in the chat.
+  useEffect(() => registerSongPromptHandler((text) => void sendRef.current(text, false)), [])
+  const makeLikeRef = useRef(makeLike)
+  makeLikeRef.current = makeLike
+  useEffect(() => registerAudioHandler('like', (handOff) => void makeLikeRef.current(handOff.audio, handOff.label)), [])
+  const copyFxRef = useRef(copyFx)
+  copyFxRef.current = copyFx
+  useEffect(() => registerAudioHandler('fx', (handOff) => void copyFxRef.current(handOff.audio, handOff.label, handOff.fileName)), [])
 
+  // A riff from the Riff Lab: a new song in its tempo and key, with the riff looping on top.
+  const fromRiff = useCallback((request: SongRiffRequest) => {
+    const base = currentVersion(historyRef.current)?.song
+    const result = runEdits([
+      { type: 'new_song', genre: request.genre, bpm: request.bpm, root: request.root, scale: request.scale },
+      { type: 'set_riff', riff: request.riff, progression: request.progression, instrument: request.instrument },
+    ], base)
+    if (result.song && result.song !== base) {
+      player.setLoopSection(undefined)
+      setSelected(undefined)
+      addBot(`🎸 Built a ${getGenre(result.song.genreId).name} song around your riff: "${result.song.title}", ${result.song.bpm} BPM. Your riff loops on the ${request.riff.part === 'bass' ? 'bass' : 'lead'}, and the chords follow it. Try "more energy in the chorus", hit Next for a different band, or say "take my riff out".`)
+      runPlay({ type: 'play' }, result.song)
+      setFlash('rocking')
+    } else addBot(result.text || "I couldn't build a song around that riff.")
+  }, [player, runEdits, runPlay])
+  const fromRiffRef = useRef(fromRiff)
+  fromRiffRef.current = fromRiff
+  useEffect(() => registerSongRiffHandler((request) => fromRiffRef.current(request)), [])
+
+  // A bassline transcribed from a stem in the Player arrives here (it used to open the old Jam page).
+  useEffect(() => {
+    const pending = takePendingBassImport()
+    if (!pending) return
+    const edits: SongEdit[] = [{ type: 'set_tempo', bpm: Math.round(pending.bpm) }, { type: 'set_key', root: pending.root, scale: pending.scale }, { type: 'set_bass', pattern: pending.pattern }]
+    if (pending.progression.length) edits.push({ type: 'set_progression', progression: pending.progression })
+    const result = runEdits(edits, currentVersion(historyRef.current)?.song)
+    addBot(`🎸 The bassline from "${pending.sourceTitle}" (${pending.stem}) is now the bass of ${result.song ? `"${result.song.title}"` : 'this song'}: ${pending.pattern}, in ${NOTE_NAMES[pending.root]} ${pending.scale}. It's an estimate, so trust your ears. Say "new bass line" to go back.`)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Song kit buttons and dials: apply, say what changed, keep the music going. */
+  const kitEdit = useCallback((edit: SongEdit) => {
+    const base = currentVersion(historyRef.current)?.song
+    if (!base) return
+    const result = runEdits([edit], base)
+    if (result.text) addBot(`🧰 ${result.text}`)
+    if (result.song && !player.playing) runPlay({ type: 'play' }, result.song)
+  }, [player.playing, runEdits, runPlay])
+
+  /** Packs the song for BandLab: MIDI, drum patterns, a WAV per part and a mix, in one zip. */
+  const sendToBandlab = useCallback(async () => {
+    const base = currentVersion(historyRef.current)?.song
+    if (!base || exporting) return
+    setExporting('Packing…')
+    // Rendering swaps Tone's audio context for a while; the live song would fight it.
+    if (player.playing) player.stop()
+    const pendingId = addBot('📦 Packing the song for BandLab…', { pending: true })
+    try {
+      const [{ bandlabZip, bandlabFileName }, { validSample }, { sampleBytes }] = await Promise.all([import('../../song/export/bandlab'), import('../../song/samples'), import('../../services/freesound')])
+      // Real drum hits from Freesound go into the stems too.
+      const samples: Partial<Record<DrumVoice, AudioBuffer>> = {}
+      const context = new AudioContext()
+      try {
+        for (const [voice, sample] of Object.entries(base.samples ?? {})) {
+          const url = validSample(sample)?.url
+          if (url) samples[voice as DrumVoice] = await context.decodeAudioData(await sampleBytes(url)).catch(() => undefined as unknown as AudioBuffer)
+        }
+      } finally {
+        void context.close()
+      }
+      const zip = await bandlabZip(base, { samples, onStage: (text) => setExporting(text) })
+      const url = URL.createObjectURL(zip)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = bandlabFileName(base)
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000)
+      resolveMessage(pendingId, `📦 Downloaded ${bandlabFileName(base)}: song.mid (a track per part${base.songKit ? ', drum patterns A to D in drum-patterns.mid' : ''}), MIDI per part, a WAV per part, mix.wav and a README. In BandLab Studio set ${base.bpm} BPM, then drag the files in. Swap in BandLab's own instruments on the MIDI tracks, or keep Riffmancer's sound with the WAVs.`)
+    } catch (reason) {
+      resolveMessage(pendingId, `Couldn't pack it: ${reason instanceof Error ? reason.message : 'unknown problem'}.`)
+    } finally {
+      setExporting(undefined)
+    }
+  }, [exporting, player])
+
+  sendToBandlabRef.current = sendToBandlab
+
+  // The sampler: the last sound brought in, so "make it the snare" can move it.
+  const lastSound = useRef<{ mono: Float32Array; sampleRate: number; label: string } | undefined>(undefined)
+  const placeSound = useCallback(async (wants?: SamplerTarget) => {
+    const sound = lastSound.current
+    if (!sound) { addBot('Bring a sound in first: say "sampler" or use + Add audio.'); return }
+    const pendingId = addBot(`🥁 Cutting ${sound.label} into the sampler…`, { pending: true })
+    try {
+      const [{ planSampler, cutHit }, { saveMySample }, { default: toWav }] = await Promise.all([import('../../song/sampler'), import('../../services/mySamples'), import('audiobuffer-to-wav')])
+      const drumWish = wants && !['bass', 'chords', 'lead'].includes(wants) ? (wants as DrumVoice) : undefined
+      const plan = planSampler(sound.mono, sound.sampleRate, drumWish ?? (wants ? 'instrument' : undefined))
+      if (!plan) { resolveMessage(pendingId, "I couldn't find a clear sound in that. Try a closer, louder recording with a little silence around it."); return }
+      const save = async (data: Float32Array) => {
+        const buffer = new AudioBuffer({ numberOfChannels: 1, length: data.length, sampleRate: sound.sampleRate })
+        buffer.copyToChannel(data as Float32Array<ArrayBuffer>, 0)
+        return saveMySample(toWav(buffer))
+      }
+      const name = sound.label.replace(/^(your |the )/i, '').replace(/["“”]/g, '').slice(0, 40) || 'Your sound'
+      let base = currentVersion(historyRef.current)?.song
+      let made = ''
+      if (!base) {
+        base = runEdits([{ type: 'new_song', genre: 'post-punk' }, { type: 'song_kit', fresh: true }], undefined).song
+        made = base ? `There was no song yet, so I wrote a post punk song kit to hear it in, "${base.title}". ` : ''
+      }
+      const edits: SongEdit[] = []
+      let said = ''
+      if (plan.kind === 'instrument') {
+        const data = cutHit(sound.mono, sound.sampleRate, plan.hit)
+        const part = wants === 'bass' || wants === 'chords' || wants === 'lead' ? wants : plan.midi < 48 ? 'bass' : 'lead'
+        edits.push({ type: 'use_my_sound', part, sample: await save(data), root: Math.max(24, Math.min(96, plan.midi)), name })
+        said = `It has a pitch (about MIDI note ${plan.midi}), so it now plays the ${part === 'chords' ? 'chords' : part} on every note, pitched up and down from there.`
+      } else {
+        const hits = plan.kind === 'kit' ? plan.hits : [{ voice: plan.voice, hit: plan.hit }]
+        for (const { voice, hit } of hits) {
+          const data = cutHit(sound.mono, sound.sampleRate, hit)
+          const url = await save(data)
+          edits.push({ type: 'set_sample', voice, sample: { source: 'mine', id: Date.now(), name: hits.length > 1 ? `${name} (${sampleLabel(voice)})` : name, author: 'you', license: 'Yours', licenseUrl: '', page: '', url, duration: data.length / sound.sampleRate } })
+        }
+        said = plan.kind === 'kit'
+          ? `I sliced it at each hit and kept one of each kind: ${hits.map(({ voice }) => sampleLabel(voice)).join(', ')}.`
+          : `It sounds like a ${sampleLabel(plan.voice)}, so it's on the ${sampleLabel(plan.voice)} now.`
+      }
+      const result = runEdits(edits, base)
+      if (!result.song) { resolveMessage(pendingId, result.text || "I couldn't put that sound in the song."); return }
+      resolveMessage(pendingId, `🥁 ${made}${said} It's saved in this browser only. Say "make it the snare", "put it on the bass" or "undo" to move it.`)
+      setFlash('rocking')
+      runPlay({ type: 'play' }, result.song)
+    } catch (reason) {
+      resolveMessage(pendingId, `I couldn't use that sound: ${reason instanceof Error ? reason.message : 'unknown problem'}.`)
+    }
+  }, [runEdits, runPlay])
+
+  const takeSound = useCallback(async (audio: Blob, label: string) => {
+    try {
+      const clip = await decodeClip(await audio.arrayBuffer())
+      const mono = new Float32Array(Math.min(clip.channels[0].length, clip.sampleRate * 30))
+      for (const channel of clip.channels) for (let i = 0; i < mono.length; i++) mono[i] += channel[i] / clip.channels.length
+      lastSound.current = { mono, sampleRate: clip.sampleRate, label }
+      await placeSound()
+    } catch {
+      addBot("I couldn't read that audio. Try a WAV, MP3 or M4A, or record it again.")
+    }
+  }, [placeSound])
+  const takeSoundRef = useRef(takeSound)
+  takeSoundRef.current = takeSound
+  useEffect(() => registerAudioHandler('sound', (handOff) => void takeSoundRef.current(handOff.audio, handOff.label)), [])
+  placeSoundRef.current = placeSound
   const handEdit = useCallback((edit: SongEdit, note: string) => {
     const base = currentVersion(historyRef.current)?.song
     if (!base) return
@@ -151,11 +524,6 @@ export function CreateScreen() {
   }, [])
 
   const handSong = useCallback((next: SongSpec, note: string) => setHistory((current) => commit(current, next, note, true)), [])
-
-  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    event.stopPropagation()
-    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(draft) }
-  }
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
@@ -173,85 +541,67 @@ export function CreateScreen() {
             onSelect={(index) => setSelected((current) => (current === index ? undefined : index))}
             onPlayFrom={(index) => void player.play(index)}
             onLoop={(index) => { player.setLoopSection(index); if (index !== undefined) void player.play(index) }}
-            onAskAbout={(index) => { setDraft(`In ${sectionName(song, index).toLowerCase()}, `); inputRef.current?.focus() }}
+            onAskAbout={(index) => draftRef.current?.(`In ${sectionName(song, index).toLowerCase()}, `)}
             onUndo={() => setHistory(undo)}
             onRedo={() => setHistory(redo)}
             onVersion={(index) => setHistory((current) => goTo(current, index))}
             onToggleDrawer={() => setDrawerOpen((open) => !open)}
+            onNext={() => {
+              const result = runEdits([{ type: 'next_song' }], song)
+              if (result.song && result.song !== song) {
+                player.setLoopSection(undefined)
+                setSelected(undefined)
+                addBot(`⏭ ${result.text}`)
+                runPlay({ type: 'play' }, result.song)
+              } else if (result.text) addBot(result.text)
+            }}
+            loadingSounds={player.loadingSounds}
+            onRemoveSample={(voice) => handEdit({ type: 'set_sample', voice }, `synth ${sampleLabel(voice)} back`)}
+            bouncing={player.bouncing}
+            onSingOver={() => { if (player.bouncing) player.stop(); else { addBot(`🎤 Recording "${song.title}" into the Studio. It plays through once, then the Studio opens with a vocal preset that fits.`); void singOver(song) } }}
           />
-          {player.error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{player.error}</p>}
+          {player.error && <p role="alert" className="alert-error">{player.error}</p>}
+          {song.songKit && <SongKitPanel song={song} busy={busy} exporting={exporting} onPiece={(piece) => kitEdit({ type: 'song_kit', piece })} onDials={(dials) => kitEdit({ type: 'song_kit', dials })} onBandlab={() => void sendToBandlab()} />}
         </>
       ) : (
         <section className="flex flex-col items-center rounded-3xl border border-foreground/10 bg-surface px-5 py-10 text-center">
           <FretBot mood={mood} size={120} />
-          <h1 className="mt-4 font-display text-3xl font-black uppercase text-foreground sm:text-4xl">What are we making?</h1>
+          <h1 className={`mt-4 ${PAGE_TITLE}`}>What are we making?</h1>
           <p className="mt-2 max-w-md text-sm leading-6 text-foreground/60">Tell {ASSISTANT_NAME} what you want to hear. You get a whole song, then {ASSISTANT_NAME} changes anything you ask. No production skills needed.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {genreButtons().map((genre) => (
-              <button key={genre.id} type="button" onClick={() => void send(genre.prompt)} className="rounded-full border border-primary/40 px-4 py-2 text-sm font-black text-foreground hover:bg-primary hover:text-background">{genre.label}</button>
+              <button key={genre.id} type="button" onClick={() => void send(genre.prompt)} className="rounded-full border border-primary/40 px-4 py-2 text-sm font-black text-foreground transition hover:border-primary hover:bg-primary hover:text-background">{genre.label}</button>
             ))}
-            <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 hover:border-secondary hover:text-foreground">Surprise me</button>
+            <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 transition hover:border-primary hover:bg-primary hover:text-background">Surprise me</button>
+          </div>
+          <button type="button" onClick={() => void send('Make me a post punk song kit')} className="mt-4 rounded-full border border-primary/50 px-4 py-2 text-sm font-black text-primary hover:bg-primary hover:text-background">🧰 Song kit: hook, drum patterns A–D, guitar answer</button>
+          <button type="button" onClick={() => openAddAudio('like')} className="mt-2 rounded-full border border-secondary/60 px-4 py-2 text-sm font-black text-secondary hover:bg-secondary hover:text-background">🎧 Make one like a song you love</button>
+          <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">Or describe it in your own words</p>
+          <div className="mt-2 flex max-w-xl flex-wrap justify-center gap-2">
+            {DESCRIBE_IDEAS.map((idea) => (
+              <button key={idea} type="button" onClick={() => void send(idea)} className="rounded-2xl border border-foreground/10 px-3 py-2 text-left text-xs text-foreground/70 hover:border-primary hover:text-foreground">“{idea}”</button>
+            ))}
           </div>
         </section>
       )}
 
-      <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="flex flex-col rounded-3xl border border-foreground/10 bg-surface">
-        <header className="flex items-center gap-3 border-b border-foreground/10 px-4 py-3">
-          <FretBot mood={mood} size={36} />
-          <div className="min-w-0 flex-1">
-            <p className="font-display text-sm font-black uppercase tracking-wider text-foreground">{ASSISTANT_NAME}</p>
-            <p className="truncate text-[11px] text-foreground/50">{live === 'live' ? 'Live AI on · understands anything you ask' : 'Built-in brain · writes and edits your song'}</p>
-          </div>
-          {messages.length > 0 && <button type="button" onClick={() => setMessages([])} className="rounded-full px-3 py-1.5 text-[11px] font-bold text-foreground/55 hover:bg-foreground/5 hover:text-foreground">Clear chat</button>}
-        </header>
-        <div ref={listRef} className="max-h-[44dvh] min-h-24 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
-          {messages.length === 0 && (
-            <div className="flex gap-3">
-              <FretBot mood="ready" size={28} still />
-              <p className="max-w-[85%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 text-foreground/85">
-                {song ? `"${song.title}" is loaded. Ask me for anything: "heavier chorus", "new drums", "add a bridge", "faster", or "undo".` : 'Pick a genre above or just tell me, like "make me a dark post punk song" or "drum and bass at 174".'}
-              </p>
-            </div>
-          )}
-          {messages.map((message) => message.from === 'user' ? (
-            <div key={message.id} className="flex justify-end">
-              <p className="max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-primary px-3 py-2 text-sm font-semibold leading-6 text-background">{message.text}</p>
-            </div>
-          ) : (
-            <div key={message.id} className="flex gap-3">
-              <FretBot mood={message.pending ? 'thinking' : 'idle'} size={28} still />
-              <div className={`max-w-[85%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 ${message.pending ? 'text-foreground/45' : 'text-foreground/85'}`}>
-                {message.live && <span className="mb-1 inline-block rounded-full border border-secondary/40 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-secondary">Live AI</span>}
-                <p className="whitespace-pre-wrap">{message.text}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-        {song && (
-          <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-foreground/10 px-4 py-3">
-            {QUICK_ASKS.map((chip) => (
-              <button key={chip} type="button" onClick={() => void send(chip)} disabled={busy} className="shrink-0 rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:border-primary hover:bg-primary hover:text-background disabled:opacity-40">{chip}</button>
-            ))}
-          </div>
-        )}
-        <div className="m-3 mt-0 flex items-end gap-2 rounded-[24px] border border-foreground/20 bg-background px-3 py-2 focus-within:border-primary">
-          <label className="sr-only" htmlFor="create-input">Message {ASSISTANT_NAME}</label>
-          <textarea
-            id="create-input"
-            ref={inputRef}
-            rows={1}
-            value={draft}
-            placeholder={song ? 'Tell Fret what to change…' : 'Tell Fret what to make…'}
-            onChange={(event) => { setDraft(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${Math.min(160, event.target.scrollHeight)}px` }}
-            onKeyDown={onKeyDown}
-            onKeyUp={(event) => event.stopPropagation()}
-            className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-foreground/35 focus:outline-none sm:text-sm"
-          />
-          <button type="button" onClick={() => void send(draft)} disabled={!draft.trim() || busy} aria-label="Send" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-background transition hover:bg-secondary disabled:opacity-40">↑</button>
-        </div>
-      </section>
+      <FretChat
+        route="create"
+        page={{
+          handle: (text) => send(text, false),
+          chips: song ? [{ label: '🎧 Like a song I love', onClick: () => openAddAudio('like'), accent: true }, ...QUICK_ASKS.map((label) => ({ label }))] : [],
+          placeholder: song ? `Tell ${ASSISTANT_NAME} what to change…` : `Tell ${ASSISTANT_NAME} what to make…`,
+          emptyHint: song ? `"${song.title}" is loaded. Ask me for anything: "heavier chorus", "new drums", "add a bridge", "faster", or "undo".` : 'Pick a genre above or just tell me, like "make me a dark post punk song" or "drum and bass at 174".',
+          subtitle: live === 'live' ? 'Live AI on · understands anything you ask' : 'Built-in brain · writes and edits your song',
+          mood,
+          busy,
+          draftRef,
+        }}
+      />
       {song && drawerOpen && (
         <UnderTheHood
+          key={drawerTab}
+          startTab={drawerTab}
           song={song}
           section={selected ?? 0}
           playStep={player.position && player.position.sectionIndex === (selected ?? 0) ? player.position.step : undefined}

@@ -39,7 +39,7 @@ export function UploadPanel({ busy, progress, onFile }: UploadPanelProps) {
           type="button"
           disabled={busy}
           onClick={() => input.current?.click()}
-          className="inline-flex min-w-40 items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-bold text-background transition hover:bg-secondary disabled:cursor-wait disabled:opacity-60"
+          className="btn-primary inline-flex min-w-40 items-center justify-center gap-2"
         >
           <UploadIcon className="h-5 w-5" /> {busy ? `${progress}% uploaded` : 'Choose audio'}
         </button>

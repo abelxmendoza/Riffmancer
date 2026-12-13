@@ -4,9 +4,12 @@ import { renderDemoTrack } from '../../player/demo'
 import { PlayerEngine } from '../../player/engine'
 import { isAudioFile, nextIndex, previousIndex, shuffledOrder, titleFromFileName, type RepeatMode, type Track } from '../../player/playlist'
 import { THEMES } from '../../player/themes'
+import { setTheme, useThemeState } from '../../theme/store'
 import { VISUAL_MODES } from '../../player/visualizers'
 import { formatTime } from '../../lib/format'
 import { MusicIcon, PauseIcon, PlayIcon, UploadIcon } from '../Icons'
+import { StemSplitter } from './StemSplitter'
+import { EYEBROW, PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
 import { Visualizer } from './Visualizer'
 
 const SETTINGS_KEY = 'riffmancer.player.settings'
@@ -58,6 +61,9 @@ export function Player() {
   state.current = { tracks, current, repeat, order, settings }
 
   const update = (patch: Partial<Settings>) => setSettings((value) => ({ ...value, ...patch }))
+  // The visualizer colours are the app's colour theme: one choice, everywhere.
+  const appThemeId = useThemeState().id
+  useEffect(() => { setSettings((value) => (value.themeId === appThemeId ? value : { ...value, themeId: appThemeId })) }, [appThemeId])
   useEffect(() => {
     try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch { /* private mode */ }
     audio.volume = settings.volume
@@ -221,7 +227,7 @@ export function Player() {
       case 'next': skip(1); break
       case 'previous': skip(-1); break
       case 'visual': cycleVisual(action.id); break
-      case 'theme': update({ themeId: action.id }); break
+      case 'theme': setTheme(action.id); break
       case 'fullscreen': toggleFullscreen(); break
       case 'demo': void addDemo(); break
     }
@@ -242,7 +248,7 @@ export function Player() {
       else if (key === 'f') toggleFullscreen()
       else if (key === 't') {
         const position = THEMES.findIndex((theme) => theme.id === state.current.settings.themeId)
-        update({ themeId: THEMES[(position + 1) % THEMES.length].id })
+        setTheme(THEMES[(position + 1) % THEMES.length].id)
       }
     }
     window.addEventListener('keydown', down)
@@ -263,12 +269,12 @@ export function Player() {
     <div className="space-y-5" onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false) }} onDrop={onDrop}>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.3em] text-secondary">Player</p>
-          <h1 className="mt-1 font-display text-3xl font-black uppercase text-foreground sm:text-4xl">Watch your songs <span className="text-primary">come alive</span></h1>
+          <p className={EYEBROW}>Player</p>
+          <h1 className={`mt-1 ${PAGE_TITLE}`}>Watch your songs <span className="text-primary">come alive</span></h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/55">Drop in your tracks and the visuals react to every kick, riff and hi-hat. Your files stay on your computer; nothing is uploaded.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => fileInput.current?.click()} className="flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary">
+          <button type="button" onClick={() => fileInput.current?.click()} className="btn-primary flex items-center gap-2">
             <UploadIcon width={16} height={16} /> Add songs
           </button>
           <button type="button" onClick={() => void addDemo()} disabled={demoBusy} className="rounded-full border border-foreground/15 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-foreground/80 hover:border-secondary hover:text-foreground disabled:opacity-50">
@@ -278,7 +284,7 @@ export function Player() {
         </div>
       </header>
 
-      {error && <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200">{error}</div>}
+      {error && <div role="alert" className="alert-error">{error}</div>}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-label="Visualizer" className="min-w-0 space-y-3">
@@ -327,9 +333,7 @@ export function Player() {
                 <button type="button" className={iconButton} onClick={() => skip(-1)} disabled={!hasTracks} aria-label="Previous track" title="Previous (P)">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
                 </button>
-                <button type="button" onClick={() => void togglePlay()} disabled={!hasTracks} aria-label={playing ? 'Pause' : 'Play'} className="grid h-14 w-14 place-items-center rounded-full bg-primary text-background shadow-[0_0_30px_rgba(163,230,53,0.35)] transition hover:bg-secondary disabled:opacity-40">
-                  {playing ? <PauseIcon /> : <PlayIcon />}
-                </button>
+                <PlayButton playing={playing} onClick={() => void togglePlay()} disabled={!hasTracks} label="Play" size="lg" />
                 <button type="button" className={iconButton} onClick={() => skip(1)} disabled={!hasTracks} aria-label="Next track" title="Next (N)">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
                 </button>
@@ -347,7 +351,7 @@ export function Player() {
 
         <aside className="space-y-5">
           <section aria-labelledby="visuals-heading" className="rounded-[1.5rem] border border-foreground/10 bg-surface p-4">
-            <h2 id="visuals-heading" className="text-[11px] font-black uppercase tracking-[0.2em] text-foreground/50">Visuals</h2>
+            <h2 id="visuals-heading" className={SECTION_LABEL}>Visuals</h2>
             <div className="mt-3 grid grid-cols-2 gap-2">
               {VISUAL_MODES.map((item) => (
                 <button key={item.id} type="button" onClick={() => update({ mode: item.id })} aria-pressed={settings.mode === item.id} className={`rounded-xl border p-2.5 text-left transition ${settings.mode === item.id ? 'border-primary bg-primary/10' : 'border-foreground/10 hover:border-foreground/30'}`}>
@@ -356,10 +360,10 @@ export function Player() {
                 </button>
               ))}
             </div>
-            <h3 className="mt-4 text-[11px] font-black uppercase tracking-[0.2em] text-foreground/50">Colours</h3>
+            <h3 className={`mt-4 ${SECTION_LABEL}`}>Colours</h3>
             <div className="mt-2 flex flex-wrap gap-2">
               {THEMES.map((theme) => (
-                <button key={theme.id} type="button" onClick={() => update({ themeId: theme.id })} aria-pressed={settings.themeId === theme.id} title={`${theme.name} (${theme.vibe})`} className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-[11px] font-bold transition ${settings.themeId === theme.id ? 'border-foreground/60 text-foreground' : 'border-foreground/10 text-foreground/55 hover:border-foreground/30'}`}>
+                <button key={theme.id} type="button" onClick={() => setTheme(theme.id)} aria-pressed={settings.themeId === theme.id} title={`${theme.name} (${theme.vibe})`} className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-[11px] font-bold transition ${settings.themeId === theme.id ? 'border-foreground/60 text-foreground' : 'border-foreground/10 text-foreground/55 hover:border-foreground/30'}`}>
                   <span className="h-5 w-5 rounded-full" style={{ background: `linear-gradient(135deg, ${theme.colors[1]}, ${theme.colors[2]}, ${theme.colors[3]})` }} />
                   {theme.name}
                 </button>
@@ -374,7 +378,7 @@ export function Player() {
 
           <section aria-labelledby="playlist-heading" className="rounded-[1.5rem] border border-foreground/10 bg-surface p-4">
             <div className="flex items-center justify-between">
-              <h2 id="playlist-heading" className="text-[11px] font-black uppercase tracking-[0.2em] text-foreground/50">Playlist</h2>
+              <h2 id="playlist-heading" className={SECTION_LABEL}>Playlist</h2>
               <span className="text-[11px] text-foreground/35">{tracks.length} {tracks.length === 1 ? 'song' : 'songs'}</span>
             </div>
             {!hasTracks && (
@@ -401,6 +405,7 @@ export function Player() {
           </p>
         </aside>
       </div>
+      <StemSplitter />
     </div>
   )
 }

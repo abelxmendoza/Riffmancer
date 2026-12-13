@@ -24,14 +24,17 @@ scenes — post punk, metal, punk, drum & bass, reggaeton, boom bap,
 house — not generic pop presets. Every drum is synthesized, so there
 are no sample packs and no sample licenses.
 
-Riffmancer is a local-first music workstation:
+Riffmancer is a local-first music workstation with six pages, and Fret, a chat assistant, on all of them:
 
-- **Beat Maker** lets you make beats and instrumentals with a MIDI keyboard, even if you don't know music theory. Pick a genre and press play, and a backing band starts. Then play chords and melodies on top. Every key you press fits the song.
-- **Create** is where Fret, the in-app assistant, acts as producer: describe what you want and Fret generates a whole song.
-- **Studio** records your vocals over an instrumental (an AI-generated song, Stem Lab stems, or a Beat Maker take), with genre vocal presets, stacked takes, a master bus and WAV export.
-- **Player** plays your songs back with audio-reactive visualizers.
-- **Stem Lab** turns AI-generated songs into stems that real musicians can rehearse with.
-- **Workstation (49-key board, sound bank, arpeggiator, style band) and Live Mode** is the garage rehearsal screen: your songs as a setlist, your part muted, count-in before each song, section loop for drilling, and live bass/mic monitoring through the app while the band plays.
+- **Create** writes a whole song from a request in any genre or style, then changes anything you ask. "Under the hood" has the manual controls, plus **Play along** for jamming on a MIDI keyboard with the song's own sounds (this was the Beat Maker described below).
+- **Riff Lab** turns your playing, humming or a song into notes and tabs, cleans it up, and suggests variations and next parts.
+- **Studio** records your vocals over an instrumental, with genre vocal presets, stacked takes, a master bus and WAV export.
+- **Player** plays your songs with visuals, and has **Split into stems** (the old Stem Lab) when the local Python server is running.
+
+- **Live** is the garage rehearsal screen: your songs as a setlist, your part muted, a count-in before each song, section loops for drilling, and live bass or mic monitoring while the band plays. See [docs/LIVE.md](docs/LIVE.md).
+- **Keys** is a virtual workstation: a 49-key board, sound bank, arpeggiator and style band.
+
+**+ Add audio** in the nav takes an upload or a recording and asks what to do with it: make a song like it, notes and tabs, copy the vocal sound, or split into stems.
 
 ## Beat Maker
 
@@ -54,17 +57,29 @@ Fret is Riffmancer's mascot: a skull-bot roadie with a guitar-headstock crest wh
 
 Fret's built-in brain runs entirely in the browser and needs no account or key. On the **Create** screen, Fret is also the producer: give it a prompt and it generates a whole song, which you can then take into the Studio or the Player. To let Fret answer open-ended questions too, set `ANTHROPIC_API_KEY` on the server (for example in the Vercel project's environment variables). The `frontend/api/chat.ts` function then answers questions the built-in brain doesn't know, using Claude. Without the key, nothing leaves the browser.
 
-The site opens on a landing page (`#/`), with the Beat Maker at `#/beats`, the Studio at `#/studio`, the Stem Lab at `#/stems` and Live Mode at `#/live`. See [docs/LIVE.md](docs/LIVE.md) for the rehearsal workflow.
+Real instruments ship with the app: 30 recorded instruments (bass guitars, guitars, piano, organs, strings, brass, sax, flute, choir, mallets) from the FluidR3 General MIDI soundfont via [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts) (MIT) in `frontend/public/instruments`, and two recorded drum kits in `frontend/public/drums` (an acoustic kit from VCSL, CC0, and a TR-808). Every other General MIDI instrument (banjo, harp, tuba…) loads from the soundfont site when asked for. Credits are in each folder's `CREDITS.txt`. The **Next** button on the song card writes a totally different song in the same genre: new parts, a new band from the genre's palette, another tempo, key and song shape.
 
-## Create and Player
+### Fret takes the wheel
 
-The **Create** screen (added Nov 12, 2026) makes Fret the producer: describe the song you want in plain words and Fret generates the whole song. The **Player** (also Nov 12) plays your songs — from Create, the Studio, or Beat Maker takes — with audio-reactive visualizers.
+Say "take the wheel: make a metal song, then sing over it" (or "do it for me", "autopilot: …") and Fret drives the app itself: a cursor glides to each button, slider, menu or text box and uses it while you watch, with a step bubble at the top and a Stop button (or Esc) to take control back. Fret reads the page as a numbered list of controls rather than screenshots, which is quicker and more reliable, and nothing but that text leaves the browser. With `ANTHROPIC_API_KEY` set, `frontend/api/pilot.ts` lets Claude pick one action at a time (click, type, set a value, press a key, open a page, wait, done) until the job is finished, so any request works. Without the key Fret runs built-in routines: make or change a song, next version, play, sing over it, mute a song's vocals, pick presets, export, record a riff, play a demo. It never presses buttons that throw work away unless you ask, and it can't pick files or sing for you, so it tells you when it's your turn. The code is in `frontend/src/assistant/pilot/`.
+
+Real recorded drum hits come from [Freesound](https://freesound.org). Make a free API key at https://freesound.org/apiv2/apply and set it as `FREESOUND_API_KEY` in the same place. The key stays on the server: `frontend/api/sounds.ts` does the searching and the browser only gets sound previews, each with its licence and credit. Without the key, Fret says sample search is off and the synth drums keep playing.
+
+The site opens on a landing page (`#/`), with Create at `#/create`, the Riff Lab at `#/riff`, the Studio at `#/studio` the Player at `#/player`, Live at `#/live` and Keys at `#/workstation`. Old `#/beats` and `#/stems` links go to Create and the Player.
 
 ## Studio
 
 Import an instrumental, arm a vocal track, put on headphones and hit Record (or press R). You get a count-in and a click, then sing. Record again at the same spot and the new take stacks in the same clip; turn on Loop to record take after take. Each vocal track has an editable chain (gate, low/high cut, EQ, compressor, de-esser, drive, octave-down layer, doubler, chorus, tempo-synced delay, reverb) with presets for post punk, metal (clean, scream, guttural), punk, drum & bass, reggaeton, boom bap and house. Export a WAV mix through the master bus, or a zip of stems. Everything runs in the browser and saves locally in IndexedDB; nothing is uploaded. Fret can drive it ("record", "use the scream preset", "add a double track", "export the stems"). See [docs/STUDIO.md](docs/STUDIO.md).
 
-## Stem Lab features
+### Lyrics and karaoke
+
+The Studio's Lyrics panel helps you write words that fit the beat. **Write** counts syllables and bars per line at the session tempo, shows the stress pattern, the rhyme scheme (perfect and near rhymes), the hook, repeated and overused words, clichés, and how concrete your imagery is, with delivery tips per genre. **Brainstorm** has feeling banks (images, places, objects, verbs, questions), a metaphor generator, a rhyme finder (30,000 common words from the CMU Pronouncing Dictionary, offline), hook ideas, song shapes per genre and songwriting/poetry techniques; with `ANTHROPIC_API_KEY` set, a live coach answers questions about your lyrics (it never quotes existing songs). **Karaoke** shows the lyrics by the record button while you record, timed automatically from the bars each line needs, or tap the timing with Space. **Write to this beat** (in the Karaoke tab, or ask Fret "write lyrics for this beat") listens to the imported instrumental for its tempo, key and sections, plans each section (lines, syllables per line, where to repeat, delivery, effects) with draft lines to rewrite, and gives every line suggested notes in the key for your range, how many beats to hold each one, and effect tips; "Play guide notes" plays that melody softly while you sing. Ask Fret: "rhymes for fire", "metaphors for loneliness", "karaoke on", "help with my lyrics". Rebuild the word list with `node scripts/build-lyrics-words.mjs` in `frontend`.
+
+## Split into stems (Player)
+
+Start the backend (below) and run the frontend with `npm run dev`; the Player then shows "Split into stems". Songs brought in with + Add audio → Split into stems start splitting by themselves. A 2½-minute song took about 4½ minutes on a 4-core CPU with no GPU.
+
+### Features
 
 - Import WAV, MP3, FLAC, M4A, AAC, or OGG audio (up to 500 MB)
 - Validate the actual media with FFprobe rather than trusting the filename

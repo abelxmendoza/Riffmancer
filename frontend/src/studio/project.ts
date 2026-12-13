@@ -5,6 +5,8 @@ import { defaultPresetFor, getMasterPreset, getVocalPreset, MASTER_PRESETS, type
  * driven by Fret. Audio lives elsewhere, referenced by `audioId`.
  */
 
+import type { BeatMap, KeyScale, Voice } from '../lyrics/guide'
+
 export interface Take {
   id: string
   /** Key of the audio in local storage. Original audio is never changed after it's stored. */
@@ -53,6 +55,30 @@ export interface LoopRegion {
   end: number
 }
 
+/** The song's words, for the lyrics helper and karaoke. */
+export interface StudioLyrics {
+  text: string
+  /** Tapped start time (seconds) per sung line; null where not tapped. */
+  times: (number | null)[]
+  /** Auto timing starts on this bar (1-based). */
+  startBar: number
+  /** Show the karaoke strip by the transport. */
+  karaoke: boolean
+  /** Singing guide: key, the singer's range, guide notes on/off, and what was heard in the beat. */
+  guide?: LyricsGuideSettings
+}
+
+export interface LyricsGuideSettings {
+  root: number
+  scale: KeyScale
+  voice: Voice
+  /** Play the suggested melody softly while the song plays. */
+  notes: boolean
+  map?: BeatMap
+}
+
+export const emptyLyrics = (): StudioLyrics => ({ text: '', times: [], startBar: 1, karaoke: false })
+
 export interface StudioProject {
   id: string
   name: string
@@ -68,6 +94,9 @@ export interface StudioProject {
   metronome: boolean
   /** Recording latency compensation in milliseconds. */
   latencyMs: number
+  lyrics?: StudioLyrics
+  /** Preset copied from the original singer when a song's vocals were split off. */
+  referencePresetId?: string
   updatedAt: number
 }
 

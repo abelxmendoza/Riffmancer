@@ -1,14 +1,16 @@
 import type { Tick } from '../beatmaker/conductor'
 import { getGenre } from '../beatmaker/genres'
-import { eventsForStep, holdLength, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from '../beatmaker/pattern'
+import { bassNoteFor, eventsForStep, holdLength, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from '../beatmaker/pattern'
 import { scaleStepToMidi } from '../beatmaker/theory'
-import { sectionAtBar, sectionStarts, totalBars, type Section, type SongSpec } from './spec'
+import { sectionAtBar, sectionStarts, totalBars, type LinePart, type PartLine, type Section, type SongSpec } from './spec'
 
 export interface SongTick extends Tick {
   sectionIndex: number
   barInSection: number
   /** True on the step where the song wrapped back to the start (or the looped section restarted). */
   wrapped: boolean
+  /** The section is a lifted chorus: the instruments open up (see SynthChannel.setLift). */
+  lift: boolean
 }
 
 const ENERGY_VELOCITY = { 1: 0.72, 2: 0.88, 3: 1 } as const
@@ -21,6 +23,31 @@ export function leadEvent(section: Section, stepInSection: number, degree: numbe
   if (!/[0-9]/.test(symbol)) return undefined
   const note = scaleStepToMidi(degree - 1 + Number(symbol), root, scale, 60)
   return { part: 'lead', notes: [note], steps: holdLength(pattern, index), velocity: 0.85 }
+}
+
+/** The riff's notes that start on this step of a section (it loops every riff.steps). */
+export function riffEvents(riff: NonNullable<SongSpec['riff']>, stepInSection: number): BandEvent[] {
+  const at = stepInSection % riff.steps
+  const starting = riff.notes.filter((note) => note.step === at)
+  if (!starting.length) return []
+  const velocity = Math.max(...starting.map((note) => note.velocity))
+  const steps = Math.max(...starting.map((note) => note.length))
+  return [{ part: riff.part, notes: starting.map((note) => note.midi), steps, velocity }]
+}
+
+/** The MIDI note for a line note: degrees up from the chord's root, bass kept low, lead from middle C. */
+export function lineMidi(part: LinePart, degree: number, harmony: { root: number; scale: SongSpec['scale']; degree: number }, lift = false): number {
+  if (part === 'bass') {
+    const rootNote = bassNoteFor('R', harmony)!
+    return rootNote + scaleStepToMidi(harmony.degree - 1 + degree, harmony.root, harmony.scale, 24) - scaleStepToMidi(harmony.degree - 1, harmony.root, harmony.scale, 24)
+  }
+  return scaleStepToMidi(harmony.degree - 1 + degree, harmony.root, harmony.scale, 60) + (lift ? 12 : 0)
+}
+
+/** A written line's notes that start on this step of a section (it loops every line.steps). */
+export function lineEvents(part: LinePart, line: PartLine, stepInSection: number, harmony: { root: number; scale: SongSpec['scale']; degree: number }, lift = false): BandEvent[] {
+  const at = stepInSection % line.steps
+  return line.notes.filter((note) => note.step === at).map((note) => ({ part, notes: [lineMidi(part, note.degree, harmony, lift)], steps: note.length, velocity: note.velocity }))
 }
 
 /**
@@ -78,23 +105,41 @@ export class SongConductor {
     const degree = section.progression[barInSection % section.progression.length] ?? 1
     const lastBar = barInSection === section.bars - 1
     const fill = section.fill && lastBar && section.parts.drums
-    const grid = fill ? this.grid(genre.drums.fill) : this.grid(section.drums)
+    const grid = fill ? this.grid(section.fillDrums ?? genre.drums.fill) : this.grid(section.drums)
     const harmony = { root: song.root, scale: song.scale, degree }
-    const events = eventsForStep({ step: this.step, grid, bass: section.bass, chords: section.chords, voicing: genre.voicing, harmony, parts: section.parts })
+    const riff = song.riff
+    const riffPlays = Boolean(riff && section.parts[riff.part])
+    let events = eventsForStep({ step: this.step, grid, bass: section.bass, chords: section.chords, voicing: genre.voicing, harmony, parts: section.parts })
+    if (riff && riffPlays) {
+      // The person's riff replaces the written pattern for its part, looping from the section start.
+      events = events.filter((event) => event.part !== riff.part)
+      events.push(...riffEvents(riff, barInSection * STEPS + this.step))
+    }
+
+    // Lines written as notes (the song kit) replace that part's pattern, unless the person's riff plays it.
+    const step = barInSection * STEPS + this.step
+    const bassLine = song.lines?.bass
+    if (bassLine && section.parts.bass && !(riffPlays && riff?.part === 'bass')) {
+      events = events.filter((event) => event.part !== 'bass')
+      events.push(...lineEvents('bass', bassLine, step, harmony))
+    }
+    const leadLine = song.lines?.lead
+    const leadByLine = Boolean(leadLine && section.parts.lead && !(riffPlays && riff?.part === 'lead'))
+    if (leadByLine) events.push(...lineEvents('lead', leadLine!, step, harmony, section.lift))
 
     if (this.step === 0 && barInSection === 0 && section.parts.drums && index > 0) {
       const previous = song.sections[index - 1]
       const loud = section.energy >= 2 || previous.fill
       if (loud && !events.some((event) => event.part === 'drums' && event.voice === 'crash')) events.push({ part: 'drums', voice: 'crash', velocity: 1 })
     }
-    if (section.parts.lead) {
+    if (section.parts.lead && !leadByLine && !(riffPlays && riff?.part === 'lead')) {
       const lead = leadEvent(section, barInSection * STEPS + this.step, degree, song.root, song.scale)
       if (lead) events.push(lead)
     }
     const scale = ENERGY_VELOCITY[section.energy]
     const scaled = events.map((event) => ({ ...event, velocity: Math.min(1, event.velocity * scale) }))
 
-    const tick: SongTick = { step: this.step, bar: this.bar, degree, fill, events: scaled, sectionIndex: index, barInSection, wrapped }
+    const tick: SongTick = { step: this.step, bar: this.bar, degree, fill, events: scaled, sectionIndex: index, barInSection, wrapped, lift: Boolean(section.lift) }
     this.step += 1
     if (this.step >= STEPS) {
       this.step = 0

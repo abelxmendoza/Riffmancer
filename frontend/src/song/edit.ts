@@ -1,15 +1,22 @@
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
-import { allPatches, getGenre, GENRES, type DrumPatternText } from '../beatmaker/genres'
+import { allPatches, DRUM_LABELS, DRUM_VOICES, getGenre, GENRES, type DrumPatternText, type DrumVoice } from '../beatmaker/genres'
 import { NOTE_NAMES, SCALE_LABELS, SCALES, type ScaleName } from '../beatmaker/theory'
 import { SYNTH_TWEAKS, tweakPatch, type SynthTweak } from '../beatmaker/tweak'
 import {
-  BASS_VARIANTS, buildSection, CHORD_VARIANTS, clampTempo, calmDrums, doubleTimeDrums, drumsForSection, generateLead, generateSong,
-  halfTimeDrums, progressionPool, pumpDrums, sectionId, songMaterial, varyDrums, type StructureItem,
+  bassVariantsFor, buildSection, CHORD_VARIANTS, clampTempo, calmDrums, doubleTimeDrums, drumsForSection, generateLead, generateSong,
+  halfTimeDrums, progressionPool, pumpDrums, sectionId, songMaterial, STRUCTURES, varyDrums, type StructureItem,
 } from './generate'
 import { nextSeed, pick, seededRandom, type Random } from './random'
+import { applyKitSettings, applyPatchSettings, designKit, designPatch, instrumentPatch, SOUND_PARTS, type SoundPart } from './sound'
+import { DRUM_SETS, getInstrument, isDrumSet } from './instruments'
+import { applySongKit, type KitPiece } from './kit'
+import type { KitDials } from './spec'
+import { pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
+import { getStyle, type Style } from './styles'
+import { validSample, type SampleRef } from './samples'
 import {
   MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, sectionProblems, SONG_PARTS,
-  type Energy, type Section, type SectionKind, type SectionParts, type SongSpec,
+  riffProblems, type Energy, type Section, type SectionKind, type SectionParts, type SongRiff, type SongSpec,
 } from './spec'
 
 /**
@@ -27,8 +34,8 @@ export interface Target {
 export type RegenerateWhat = 'drums' | 'bass' | 'chords' | 'lead' | 'progression' | 'all'
 
 export type SongEdit =
-  | { type: 'new_song'; genre: string; bpm?: number; root?: number; scale?: ScaleName; title?: string; structure?: StructureItem[] }
-  | { type: 'change_genre'; genre: string }
+  | { type: 'new_song'; genre?: string; style?: string; sounds?: SoundDescriptions; bpm?: number; root?: number; scale?: ScaleName; title?: string; structure?: StructureItem[] }
+  | { type: 'change_genre'; genre?: string; style?: string; sounds?: SoundDescriptions }
   | { type: 'set_tempo'; bpm?: number; delta?: number }
   | { type: 'set_key'; root?: number; scale?: ScaleName }
   | { type: 'set_title'; title: string }
@@ -42,6 +49,7 @@ export type SongEdit =
   | { type: 'move_section'; section: number; to: number }
   | ({ type: 'set_bars'; bars: number } & Target)
   | ({ type: 'set_fill'; on: boolean } & Target)
+  | ({ type: 'set_lift'; on: boolean } & Target)
   | ({ type: 'set_progression'; progression: number[] } & Target)
   | ({ type: 'set_drums'; drums: DrumPatternText } & Target)
   | ({ type: 'set_bass'; pattern: string } & Target)
@@ -49,6 +57,21 @@ export type SongEdit =
   | ({ type: 'set_lead'; pattern: string } & Target)
   | { type: 'set_sound'; part: SynthPart; preset: string }
   | { type: 'set_level'; part: MixPart; level: number }
+  | { type: 'design_sound'; part: SoundPart; description?: string; settings?: Record<string, unknown> }
+  /** Puts a real recorded hit on one drum, or takes it off (no sample) to go back to the synth drum. */
+  | { type: 'set_sample'; voice: DrumVoice; sample?: SampleRef }
+  /** Plays one of the player's own sampler sounds as an instrument, pitched from the note it was recorded at. */
+  | { type: 'use_my_sound'; part: 'bass' | 'chords' | 'lead'; sample: string; root: number; name?: string }
+  /** A totally different song in the same genre or style: new sounds, tempo, key, parts and shape. */
+  | { type: 'next_song' }
+  | { type: 'song_kit'; piece?: KitPiece; dials?: Partial<KitDials>; fresh?: boolean }
+  /** Plays a part on a recorded instrument by id (song/instruments.ts), a drum set id, or 'synth' to go back. */
+  | { type: 'set_instrument'; part: SoundPart; instrument: string }
+  /** Loops the person's own riff (from the Riff Lab) in place of the lead or bass; no riff takes it out. */
+  | { type: 'set_riff'; riff?: SongRiff; progression?: number[]; instrument?: string }
+
+/** Plain-word sound descriptions per part, e.g. { chords: 'fuzzy wide guitars', bass: 'deep 808' }. */
+export type SoundDescriptions = Partial<Record<SoundPart, string>>
 
 export type EditType = SongEdit['type']
 
@@ -120,6 +143,62 @@ function clampEnergy(value: number): Energy {
   return Math.max(1, Math.min(3, Math.round(value))) as Energy
 }
 
+/**
+ * Works out which genre engine and style a new_song / change_genre edit means. A known style
+ * ("shoegaze") brings its engine; an unknown style name with a genre is kept as a label, so the
+ * live AI can invent genres on top of the seven engines.
+ */
+function resolveStyle(edit: { genre?: string; style?: string }): { genreId: string; style?: Style; label?: string } {
+  const style = getStyle(edit.style)
+  if (style) return { genreId: edit.genre ? genreIdFrom(edit.genre) : style.genre, style, label: style.name }
+  if (edit.genre === undefined) {
+    if (edit.style) fail(`I don't know the style "${edit.style}" yet; give a genre to build it on`)
+    fail('give a genre or a style')
+  }
+  const genreId = genreIdFrom(edit.genre)
+  const label = typeof edit.style === 'string' && edit.style.trim() ? edit.style.trim().slice(0, 40) : undefined
+  return { genreId, label }
+}
+
+function setFeel(song: SongSpec, feel: 'half' | 'double' | undefined): SongSpec {
+  if (!feel) return song
+  return { ...song, sections: song.sections.map((section) => ({ ...section, drums: feel === 'half' ? halfTimeDrums(section.drums) : doubleTimeDrums(section.drums) })) }
+}
+
+/** Applies plain-word sound descriptions. Returns the new song and what each part became. */
+function describeSounds(song: SongSpec, sounds: SoundDescriptions | undefined): { song: SongSpec; labels: string[] } {
+  if (!sounds || typeof sounds !== 'object') return { song, labels: [] }
+  let next = song
+  const labels: string[] = []
+  for (const part of SOUND_PARTS) {
+    const description = sounds[part]
+    if (typeof description !== 'string' || !description.trim()) continue
+    if (part === 'drums') {
+      const designed = designKit(description, next.kit)
+      if (designed) { next = { ...next, kit: designed.kit }; labels.push(`${designed.label}`) }
+    } else {
+      const designed = designPatch(description, next.sounds[part], part)
+      if (designed) { next = { ...next, sounds: { ...next.sounds, [part]: designed.patch } }; labels.push(designed.label) }
+    }
+  }
+  return { song: next, labels }
+}
+
+function withStyle(song: SongSpec, style: Style | undefined, label: string | undefined, keep: { bpm?: number; root?: number; scale?: ScaleName }): SongSpec {
+  if (!style) return label ? { ...song, style: label } : song
+  const styled: SongSpec = {
+    ...song,
+    style: label,
+    bpm: clampTempo(keep.bpm ?? style.bpm),
+    root: keep.root ?? style.root ?? song.root,
+    scale: keep.scale ?? style.scale,
+    swing: style.swing ?? song.swing,
+  }
+  return describeSounds(setFeel(styled, style.feel), style.sounds).song
+}
+
+const article = (word: string) => (/^([aeio]|8|11|18)/.test(word) ? 'an' : 'a')
+
 const FEEL_TEXT = { half: 'half-time', double: 'double-time', normal: 'back to the normal groove' } as const
 
 /** Applies one edit and says what changed. Throws EditError with a plain-word reason if it can't. */
@@ -127,23 +206,28 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
   const genre = getGenre(song.genreId)
   switch (edit.type) {
     case 'new_song': {
-      const genreId = genreIdFrom(edit.genre)
+      const { genreId, style, label } = resolveStyle(edit)
       if (edit.scale !== undefined && !(edit.scale in SCALES)) fail(`unknown scale "${edit.scale}"`)
       if (edit.root !== undefined && (!Number.isInteger(edit.root) || edit.root < 0 || edit.root > 11)) fail('root must be 0–11 (0 = C)')
       const structure = edit.structure?.filter((item) => SECTION_KINDS.includes(item.kind)).map((item) => ({ kind: item.kind, bars: Math.max(1, Math.min(MAX_BARS, Math.round(item.bars))) })).slice(0, MAX_SECTIONS)
-      const next = generateSong(genreId, { seed: nextSeed(song.seed), title: edit.title, bpm: edit.bpm, root: edit.root, scale: edit.scale, structure })
-      return { song: next, summary: `wrote a new ${getGenre(genreId).name} song, "${next.title}"` }
+      const seed = nextSeed(song.seed)
+      const generated = generateSong(genreId, { seed, title: edit.title, bpm: edit.bpm, root: edit.root, scale: edit.scale, structure })
+      // Nothing said about the sound: start from a band that fits the genre (often real instruments).
+      const palette = style ? undefined : pickSounds(genreId, seededRandom(seed ^ 0x5bd1))
+      const described = describeSounds(withStyle(generated, style, label, edit), { ...palette, ...edit.sounds })
+      const next = described.song
+      const sound = described.labels.length ? ` with ${described.labels.join(', ')}` : ''
+      return { song: next, summary: `wrote a new ${label ?? getGenre(genreId).name} song, "${next.title}"${sound}` }
     }
     case 'change_genre': {
-      const genreId = genreIdFrom(edit.genre)
+      const { genreId, style, label } = resolveStyle(edit)
       const target = getGenre(genreId)
       const { random } = withSeed(song)
       const material = songMaterial(target, random)
       const sections = song.sections.map((section) => ({ ...buildSection(target, section.kind, section.bars, material, random), id: section.id }))
-      return {
-        song: { ...song, genreId, bpm: target.bpm.default, swing: target.swing, root: target.key.root, scale: target.key.scale, sections, sounds: { bass: target.sounds.bass, chords: target.sounds.chords, lead: target.sounds.lead }, kit: target.sounds.kit, seed: nextSeed(song.seed) },
-        summary: `turned it into ${target.name}, same song shape`,
-      }
+      const base: SongSpec = { ...song, genreId, style: undefined, bpm: target.bpm.default, swing: target.swing, root: target.key.root, scale: target.key.scale, sections, sounds: { bass: target.sounds.bass, chords: target.sounds.chords, lead: target.sounds.lead }, kit: target.sounds.kit, seed: nextSeed(song.seed) }
+      const described = describeSounds(withStyle(base, style, label, {}), edit.sounds)
+      return { song: described.song, summary: `turned it into ${label ?? target.name}, same song shape` }
     }
     case 'set_tempo': {
       if (edit.bpm === undefined && edit.delta === undefined) fail('give a bpm or a delta')
@@ -170,14 +254,15 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const next = mapSections(seeded, edit, (section) => {
         const changed = { ...section }
         if (what === 'drums' || what === 'all') changed.drums = varyDrums(drumsForSection(genre, section.kind, section.energy, random), random, 0.22)
-        if (what === 'bass' || what === 'all') changed.bass = pick(random, BASS_VARIANTS.filter((pattern) => pattern !== section.bass))
+        if (what === 'bass' || what === 'all') changed.bass = pick(random, bassVariantsFor(genre.id).filter((pattern) => pattern !== section.bass))
         if (what === 'chords' || what === 'all') changed.chords = pick(random, CHORD_VARIANTS.filter((pattern) => pattern !== section.chords))
         if (what === 'lead' || what === 'all') changed.lead = lead
         if (what === 'progression' || what === 'all') changed.progression = [...pick(random, pool.filter((option) => option.join() !== section.progression.join()))]
         return changed
       })
       const words: Record<RegenerateWhat, string> = { drums: 'new drums', bass: 'a new bass line', chords: 'a new chord rhythm', lead: 'a new melody', progression: 'new chords', all: 'a fresh take' }
-      return { song: next, summary: `wrote ${words[what]} for ${targetName(song, edit)}` }
+      const dropped = what === 'bass' ? dropLine(next, 'bass') : what === 'lead' ? dropLine(next, 'lead') : what === 'all' ? dropLine(dropLine(next, 'bass'), 'lead') : next
+      return { song: dropped, summary: `wrote ${words[what]} for ${targetName(song, edit)}` }
     }
     case 'energy': {
       const up = edit.direction === 'up'
@@ -253,6 +338,15 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
     }
     case 'set_fill':
       return { song: mapSections(song, edit, (section) => ({ ...section, fill: Boolean(edit.on) })), summary: `${edit.on ? 'added a drum fill at the end of' : 'took the fill out of'} ${targetName(song, edit)}` }
+    case 'set_lift': {
+      // No target: the last chorus, where a lift usually goes.
+      const where: Target = edit.section !== undefined || edit.kind ? edit : (() => {
+        const last = song.sections.map((section) => section.kind).lastIndexOf('chorus')
+        return last >= 0 ? { section: last + 1 } : {}
+      })()
+      if (!where.section && !where.kind && edit.on) fail('there is no chorus to lift; say which section')
+      return { song: mapSections(song, { ...edit, ...where }, (section) => ({ ...section, lift: Boolean(edit.on) || undefined })), summary: edit.on ? `lifted ${targetName(song, where)}: the filters open, the reverb grows, the guitar comes up and the written melody jumps an octave` : `took the lift off ${targetName(song, where)}` }
+    }
     case 'set_progression': {
       if (!Array.isArray(edit.progression) || edit.progression.length < 1 || edit.progression.length > 8) fail('a progression is 1–8 scale degrees')
       return { song: mapSections(song, edit, (section) => ({ ...section, progression: edit.progression.map(Number) })), summary: `set the chords in ${targetName(song, edit)} to ${edit.progression.join('-')}` }
@@ -262,11 +356,11 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       return { song: mapSections(song, edit, (section) => ({ ...section, drums: { ...edit.drums } })), summary: `rewrote the drums in ${targetName(song, edit)}` }
     }
     case 'set_bass':
-      return { song: mapSections(song, edit, (section) => ({ ...section, bass: String(edit.pattern) })), summary: `rewrote the bass line in ${targetName(song, edit)}` }
+      return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, bass: String(edit.pattern) })), 'bass'), summary: `rewrote the bass line in ${targetName(song, edit)}` }
     case 'set_chords':
       return { song: mapSections(song, edit, (section) => ({ ...section, chords: String(edit.pattern) })), summary: `changed the chord rhythm in ${targetName(song, edit)}` }
     case 'set_lead':
-      return { song: mapSections(song, edit, (section) => ({ ...section, lead: String(edit.pattern), parts: { ...section.parts, lead: true } })), summary: `wrote a melody for ${targetName(song, edit)}` }
+      return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, lead: String(edit.pattern), parts: { ...section.parts, lead: true } })), 'lead'), summary: `wrote a melody for ${targetName(song, edit)}` }
     case 'set_sound': {
       if (!SYNTH_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}"`)
       const wanted = String(edit.preset).toLowerCase()
@@ -280,9 +374,157 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       if (Number.isNaN(level)) fail('level must be 0–1')
       return { song: { ...song, levels: { ...song.levels, [edit.part]: level } }, summary: `set the ${edit.part} volume to ${Math.round(level * 100)}%` }
     }
+    case 'design_sound': {
+      if (!SOUND_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}" (try ${SOUND_PARTS.join(', ')})`)
+      const settings = edit.settings && typeof edit.settings === 'object' && !Array.isArray(edit.settings) ? edit.settings : undefined
+      const description = typeof edit.description === 'string' ? edit.description.slice(0, 200) : ''
+      if (!description.trim() && !settings) fail('describe the sound or give settings')
+      const partName = edit.part === 'lead' ? 'melody' : edit.part
+      if (edit.part === 'drums') {
+        const designed = description ? designKit(description, song.kit) : undefined
+        if (description && !designed && !settings) fail(`I don't know how to make drums sound "${description}" yet`)
+        const kit = settings ? applyKitSettings(designed?.kit ?? song.kit, settings) : designed!.kit
+        return { song: { ...song, kit }, summary: `gave the drums ${designed ? `${article(designed.label)} ${designed.label} sound` : 'a new sound'}` }
+      }
+      const designed = description ? designPatch(description, song.sounds[edit.part], edit.part) : undefined
+      if (description && !designed && !settings) fail(`I don't know how to make the ${partName} sound "${description}" yet`)
+      let patch = designed?.patch ?? { ...song.sounds[edit.part], name: `${song.sounds[edit.part].name.replace(/ \(edited\)$/, '')} (edited)` }
+      if (settings) patch = applyPatchSettings(patch, settings)
+      return { song: { ...song, sounds: { ...song.sounds, [edit.part]: patch } }, summary: `gave the ${partName} ${designed ? `${article(designed.label)} ${designed.label} sound` : 'a new sound'}` }
+    }
+    case 'set_sample': {
+      if (!DRUM_VOICES.includes(edit.voice)) fail(`unknown drum "${edit.voice}"`)
+      const label = DRUM_LABELS[edit.voice].toLowerCase()
+      const samples = { ...song.samples }
+      if (edit.sample === undefined) {
+        if (!samples[edit.voice]) fail(`the ${label} is already the synth one`)
+        delete samples[edit.voice]
+        return { song: { ...song, samples: Object.keys(samples).length ? samples : undefined }, summary: `put the synth ${label} back` }
+      }
+      const sample = validSample(edit.sample)
+      if (!sample) fail('that sample is not a Freesound preview I can load')
+      samples[edit.voice] = sample
+      if (sample!.source === 'mine') return { song: { ...song, samples }, summary: `put your sound "${sample!.name}" on the ${label}` }
+      return { song: { ...song, samples }, summary: `put a real ${label} on: "${sample!.name}" by ${sample!.author} (${sample!.license})` }
+    }
+    case 'next_song':
+      return nextSong(song)
+    case 'song_kit': {
+      const piece = edit.piece ?? 'all'
+      if (!['hook', 'answer', 'drums', 'all'].includes(piece)) fail(`can't rewrite "${piece}" (try hook, answer, drums or all)`)
+      const fresh = Boolean(edit.fresh || !song.songKit)
+      const onlyDials = !fresh && piece === 'all' && edit.dials && Object.keys(edit.dials).length > 0
+      // Same seed for a dial change (the kit just gets looser or tighter); a new one otherwise.
+      const seed = onlyDials ? song.songKit!.seed : nextSeed(song.songKit?.seed ?? song.seed)
+      const next = applySongKit(song, { seed, dials: edit.dials, piece: fresh ? 'all' : piece, fresh })
+      const words: Record<KitPiece, string> = { hook: 'wrote a new bass hook (and a guitar answer to fit it)', answer: 'wrote a new guitar answer', drums: 'wrote new drum patterns A to D', all: onlyDials ? 'reworked the kit with the new dials' : 'wrote a new song kit' }
+      return { song: { ...next, seed: nextSeed(song.seed) }, summary: fresh ? 'wrote a song kit: a two-bar bass hook, drum patterns A to D, a guitar answer and a 32-bar form' : words[piece] }
+    }
+    case 'set_instrument': {
+      const id = String(edit.instrument ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+      if (!SOUND_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}"`)
+      if (edit.part === 'drums') {
+        const setId = DRUM_SETS.find((set) => set.id === id.replace(/_/g, '') || set.name.toLowerCase().replace(/[\s-]+/g, '_') === id)?.id ?? id
+        if (id === 'synth' || id === 'synth_drums') {
+          if (!song.kit.set) fail('the drums are already synthesized')
+          const { set: _set, ...kit } = song.kit
+          return { song: { ...song, kit }, summary: 'went back to the synth drums' }
+        }
+        if (!isDrumSet(setId)) fail(`unknown drum kit "${edit.instrument}" (try ${DRUM_SETS.map((set) => set.id).join(', ')} or synth)`)
+        const name = DRUM_SETS.find((set) => set.id === setId)!.name
+        return { song: { ...song, kit: { ...song.kit, set: setId } }, summary: `put the drums on the ${name.toLowerCase()}` }
+      }
+      const partName = edit.part === 'chords' ? 'chords' : edit.part
+      if (id === 'synth') {
+        const current = song.sounds[edit.part]
+        if (!current.sample) fail(`the ${partName} is already a synth`)
+        const { sample: _sample, ...patch } = current
+        return { song: { ...song, sounds: { ...song.sounds, [edit.part]: { ...patch, name: `${patch.name} (synth)` } } }, summary: `put the ${partName} back on the synth` }
+      }
+      const patch = instrumentPatch(id)
+      if (!patch) fail(`I don't have an instrument called "${edit.instrument}"`)
+      return { song: { ...song, sounds: { ...song.sounds, [edit.part]: patch! } }, summary: `put the ${partName} on ${getInstrument(id)!.name.toLowerCase()}` }
+    }
+    case 'use_my_sound': {
+      if (!['bass', 'chords', 'lead'].includes(edit.part)) fail(`unknown part "${edit.part}"`)
+      if (!/^mine:[a-z0-9-]{1,40}$/.test(String(edit.sample))) fail('that is not one of your sounds')
+      const root = Math.round(Number(edit.root))
+      if (!(root >= 24 && root <= 96)) fail('the sound needs a note between C1 and C7')
+      const name = String(edit.name ?? 'Your sound').slice(0, 60)
+      const current = song.sounds[edit.part]
+      const patch = { ...current, name, sample: edit.sample, sampleRoot: root, attack: 0.002, release: 0.4, cutoff: Math.max(current.cutoff, 3000), drive: 0, driveType: undefined, octave: 0 }
+      const partName = edit.part === 'lead' ? 'lead' : edit.part
+      return { song: { ...song, sounds: { ...song.sounds, [edit.part]: patch } }, summary: `put your sound "${name}" on the ${partName}, pitched to play every note` }
+    }
+    case 'set_riff': {
+      if (!edit.riff) {
+        if (!song.riff) fail('there is no riff of yours in the song')
+        const { riff: _riff, ...rest } = song
+        return { song: rest, summary: 'took your riff out and went back to the written part' }
+      }
+      const problems = riffProblems(edit.riff)
+      if (problems.length) fail(problems.join('; '))
+      const riff: SongRiff = { ...edit.riff, notes: edit.riff.notes.map((note) => ({ ...note })) }
+      const progression = edit.progression?.filter((degree) => Number.isInteger(degree) && degree >= 1 && degree <= 7)
+      // Every section except the quiet ones plays the riff, over chords that follow it.
+      const sections = song.sections.map((section) => ({
+        ...section,
+        progression: progression?.length ? [...progression] : section.progression,
+        parts: { ...section.parts, [riff.part]: !['break', 'breakdown'].includes(section.kind) || section.parts[riff.part] },
+      }))
+      let sounds = song.sounds
+      if (edit.instrument) {
+        const patch = instrumentPatch(edit.instrument)
+        if (!patch) fail(`I don't have an instrument called "${edit.instrument}"`)
+        sounds = { ...sounds, [riff.part]: patch! }
+      }
+      const where = riff.part === 'bass' ? 'the bass' : 'the lead'
+      return { song: { ...song, riff, sections, sounds }, summary: `put your riff on ${where}, looping through the song` }
+    }
     default:
       return fail(`unknown change "${(edit as { type?: string }).type}"`)
   }
+}
+
+/** A written line goes when that part is rewritten as a pattern. */
+function dropLine(song: SongSpec, part: 'bass' | 'lead'): SongSpec {
+  if (!song.lines?.[part]) return song
+  const { [part]: _gone, ...lines } = song.lines
+  return { ...song, lines }
+}
+
+/**
+ * The "Next" button: same genre (or style), everything else fresh. New parts, a different band
+ * from the genre's palette, another tempo and key, and a varied song shape.
+ */
+function nextSong(song: SongSpec): EditResult {
+  const genre = getGenre(song.genreId)
+  const seed = nextSeed(song.seed)
+  const random = seededRandom(seed ^ 0x2c1b)
+  const style = getStyle(song.style)
+  const structure = varyStructure(STRUCTURES[genre.id] ?? STRUCTURES['post-punk'], random)
+  const bpm = style ? clampTempo(style.bpm + Math.round((random() - 0.5) * 16)) : pickTempo(genre, random, song.bpm)
+  const generated = generateSong(genre.id, { seed, bpm, root: pickRoot(random, song.root), scale: style?.scale ?? song.scale, structure })
+  // Skip any sound the song already has, so pressing Next always changes the band.
+  const sounds = pickSounds(genre.id, random)
+  for (const part of SOUND_PARTS) {
+    for (let tries = 0; tries < 4 && sameSound(song, part, sounds[part]); tries += 1) sounds[part] = pickSounds(genre.id, random)[part]
+  }
+  const styled: SongSpec = { ...generated, style: song.style, swing: style?.swing ?? generated.swing, levels: song.levels }
+  // A known style keeps its signature sounds for the parts it names; the rest come from the palette.
+  const described = describeSounds(style ? setFeel(styled, style.feel) : styled, { ...sounds, ...(style && random() < 0.5 ? style.sounds : {}) })
+  const next = described.song
+  const key = `${NOTE_NAMES[next.root]} ${SCALE_LABELS[next.scale].toLowerCase()}`
+  return { song: next, summary: `something different: "${next.title}", ${next.bpm} BPM in ${key}, with ${described.labels.join(', ')}` }
+}
+
+function sameSound(song: SongSpec, part: SoundPart, description: string): boolean {
+  if (part === 'drums') {
+    const designed = designKit(description, song.kit)
+    return Boolean(designed && JSON.stringify(designed.kit) === JSON.stringify(song.kit))
+  }
+  const designed = designPatch(description, song.sounds[part], part)
+  return Boolean(designed && designed.patch.name.toLowerCase() === song.sounds[part].name.toLowerCase())
 }
 
 export interface EditsOutcome {

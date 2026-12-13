@@ -1,3 +1,4 @@
+import type { DriveType } from '../audio/drive'
 /**
  * Vocal and master chain presets for the Studio. Pure data: the audio engine turns a chain into
  * Tone.js effects, and the tests check every preset stays in range.
@@ -32,6 +33,8 @@ export interface VocalChain {
   /** Saturation / distortion amount and how much of it is blended in, 0–1. */
   drive: number
   driveMix: number
+  /** Distortion flavour (default: distortion). */
+  driveType?: DriveType
   /** Octave-down layer for screams and gutturals, 0–1. */
   octaveDown: number
   /** Automatic double-tracking, 0–1. */
@@ -326,8 +329,23 @@ export const MASTER_PRESETS: MasterPreset[] = [
   { id: 'master-darksynth', name: 'Darksynth Wide', genre: 'darksynth', description: 'Huge low end and a bright cinematic top.', chain: { glueThreshold: -18, glueRatio: 3.5, low: 2.5, high: 2, ceiling: -0.8, drive: 5 } },
 ]
 
+/** Presets the person made (by describing a sound or copying one from a song). Group id: 'mine'. */
+let userPresets: VocalPreset[] = []
+
+export function setUserPresets(list: VocalPreset[]) {
+  userPresets = list
+}
+
+export function userVocalPresets(): VocalPreset[] {
+  return userPresets
+}
+
+export function allVocalPresets(): VocalPreset[] {
+  return [...VOCAL_PRESETS, ...userPresets]
+}
+
 export function getVocalPreset(id: string): VocalPreset {
-  return VOCAL_PRESETS.find((preset) => preset.id === id) ?? VOCAL_PRESETS.find((preset) => preset.id === 'natural')!
+  return allVocalPresets().find((preset) => preset.id === id) ?? VOCAL_PRESETS.find((preset) => preset.id === 'natural')!
 }
 
 export function getMasterPreset(id: string): MasterPreset {

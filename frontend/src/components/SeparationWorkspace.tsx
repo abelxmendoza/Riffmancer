@@ -6,7 +6,8 @@ import { StemMixer } from './StemMixer'
 import { TranscriptionPanel } from './TranscriptionPanel'
 import { WaveformPlayer } from './WaveformPlayer'
 
-export function SeparationWorkspace({ project }: { project: Project }) {
+/** autoStart begins splitting as soon as the song is in (when it came from "Split into stems"). */
+export function SeparationWorkspace({ project, autoStart = false }: { project: Project; autoStart?: boolean }) {
   const [job, setJob] = useState<SeparationJob | null>(null)
   const [checking, setChecking] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -19,11 +20,15 @@ export function SeparationWorkspace({ project }: { project: Project }) {
     setError(undefined)
     setMode('original')
     getSeparation(project.id)
-      .then((result) => { if (!cancelled) setJob(result) })
+      .then((result) => {
+        if (cancelled) return
+        setJob(result)
+        if (!result && autoStart) void start()
+      })
       .catch((reason: unknown) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not read separation status.') })
       .finally(() => { if (!cancelled) setChecking(false) })
     return () => { cancelled = true }
-  }, [project.id])
+  }, [project.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!job || (job.status !== 'queued' && job.status !== 'running')) return
@@ -67,7 +72,7 @@ export function SeparationWorkspace({ project }: { project: Project }) {
               <p className="mt-1 max-w-2xl text-sm leading-6 text-foreground/50">Runs locally in a single background worker. The original recording is never modified.</p>
             </div>
           </div>
-          {!completed ? <button type="button" disabled={starting || active || checking} onClick={() => void start()} className="rounded-full bg-primary px-5 py-3 text-sm font-bold text-background transition hover:bg-secondary disabled:cursor-wait disabled:opacity-50">{active ? 'Processing…' : failed ? 'Try separation again' : 'Separate instruments'}</button> : null}
+          {!completed ? <button type="button" disabled={starting || active || checking} onClick={() => void start()} className="btn-primary">{active ? 'Processing…' : failed ? 'Try separation again' : 'Separate instruments'}</button> : null}
         </div>
         {active ? (
           <div className="mt-5 rounded-2xl border border-primary/15 bg-primary/5 px-5 py-4">
@@ -75,8 +80,8 @@ export function SeparationWorkspace({ project }: { project: Project }) {
             {job.progress !== null ? <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/10"><div className="h-full bg-primary" style={{ width: `${job.progress}%` }} /></div> : <p className="mt-2 text-xs text-foreground/50">This stage does not expose trustworthy percentage progress.</p>}
           </div>
         ) : null}
-        {failed ? <p role="alert" className="mt-5 rounded-2xl border border-red-400/20 bg-red-400/10 px-5 py-4 text-sm text-red-200"><strong>{job.status === 'interrupted' ? 'Processing was interrupted. ' : 'Separation failed. '}</strong>{job.error_message}</p> : null}
-        {error ? <p role="alert" className="mt-5 rounded-2xl border border-red-400/20 bg-red-400/10 px-5 py-4 text-sm text-red-200">{error}</p> : null}
+        {failed ? <p role="alert" className="alert-error mt-5"><strong>{job.status === 'interrupted' ? 'Processing was interrupted. ' : 'Separation failed. '}</strong>{job.error_message}</p> : null}
+        {error ? <p role="alert" className="alert-error mt-5">{error}</p> : null}
       </section>
 
       {completed ? (
