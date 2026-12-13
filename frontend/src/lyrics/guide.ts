@@ -2,6 +2,7 @@ import { NOTE_NAMES, noteName, scaleStepToMidi } from '../beatmaker/theory'
 import { analyzeSong, type Confidence, type SongInput } from '../song/listen'
 import { deliveryFor, type LineReport, type LyricsReport } from './analyze'
 import type { FeelingBank } from './brainstorm'
+import { placeLine } from './prosody'
 import { cleanWord, stresses, type Dict } from './words'
 
 /**
@@ -332,18 +333,29 @@ export function guideLine(line: LineReport, context: GuideOptions & { role: Sect
   const totalBeats = Math.max(1, Math.ceil(line.bars - 0.15)) * beatsPerBar
   const room = totalBeats > 3 ? totalBeats - 1 : totalBeats
 
-  // Rhythm: stressed syllables a beat, the rest half a beat, squeezed to fit, the last one held.
-  let lengths: number[] = syllables.map((syllable) => (syllable.stressed ? 1 : 0.5))
-  const used = () => lengths.slice(0, -1).reduce((a, b) => a + b, 0)
-  for (const smaller of [[1, 0.5], [0.5, 0.25], [1, 0.25]] as const) {
-    if (used() + 0.5 <= room) break
-    lengths = lengths.map((length, index) => (index < lengths.length - 1 && length === smaller[0] ? smaller[1] : length))
+  // Rhythm: every stressed syllable on a beat, weak ones between, a weak start as a pickup on the
+  // "and" before the first stress (see prosody.ts). The last syllable is held.
+  const placed = placeLine(line.text, dict).syllables
+  const shift = placed.length ? Math.ceil(-Math.min(0, placed[0].beat)) : 0
+  const starts = placed.map((syllable) => syllable.beat + shift)
+  const onBeat = starts.length === syllables.length && starts.length > 0 && starts[starts.length - 1] + 0.5 <= room
+  let lengths: number[]
+  if (onBeat) {
+    lengths = starts.map((start, index) => (index < starts.length - 1 ? starts[index + 1] - start : Math.max(0.5, Math.min(4, Math.floor((room - start) * 2) / 2))))
+  } else {
+    // Too many stresses for the room: stressed syllables a beat, the rest half a beat, squeezed to fit.
+    lengths = syllables.map((syllable) => (syllable.stressed ? 1 : 0.5))
+    const used = () => lengths.slice(0, -1).reduce((a, b) => a + b, 0)
+    for (const smaller of [[1, 0.5], [0.5, 0.25], [1, 0.25]] as const) {
+      if (used() + 0.5 <= room) break
+      lengths = lengths.map((length, index) => (index < lengths.length - 1 && length === smaller[0] ? smaller[1] : length))
+    }
+    if (used() + 0.25 > room && lengths.length > 1) { const scale = (room - 0.5) / used(); lengths = lengths.map((length, index) => (index < lengths.length - 1 ? Math.max(0.25, Math.floor(length * scale * 4) / 4) : length)) }
+    if (lengths.length) lengths[lengths.length - 1] = Math.max(lengths[lengths.length - 1], Math.min(4, Math.floor((room - used()) * 2) / 2))
   }
-  if (used() + 0.25 > room && lengths.length > 1) { const scale = (room - 0.5) / used(); lengths = lengths.map((length, index) => (index < lengths.length - 1 ? Math.max(0.25, Math.floor(length * scale * 4) / 4) : length)) }
-  if (lengths.length) lengths[lengths.length - 1] = Math.max(lengths[lengths.length - 1], Math.min(4, Math.floor((room - used()) * 2) / 2))
 
   const home = homeNote(root, voice)
-  let beat = 0
+  let beat = onBeat ? starts[0] : 0
   const notes: GuideNote[] = syllables.map((syllable, index) => {
     const position = syllables.length > 1 ? index / (syllables.length - 1) : 0
     const step = stepFor(genreId, role, position, syllable.stressed, index === syllables.length - 1, lastInSection)

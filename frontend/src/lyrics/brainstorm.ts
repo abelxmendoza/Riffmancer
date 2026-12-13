@@ -165,6 +165,8 @@ export const TECHNIQUES: { name: string; how: string; example: string }[] = [
   { name: 'Epistrophe', how: 'End several lines with the same word, so it becomes the hook.', example: '“…in the dark / …lost in the dark / …you’re still in the dark”' },
   { name: 'Internal rhyme', how: 'Rhyme inside the line, not just at the end. Great for flow.', example: '“Cold steel, no deal, I don’t feel”' },
   { name: 'Near rhyme', how: 'Same vowel, different ending. Sounds less forced than perfect rhyme.', example: '“home / alone”, “fire / tired”, “heart / dark”' },
+  { name: 'Settled vs open rhymes', how: 'Perfect rhymes close a thought. Family, add-or-drop, assonance and consonance feel more and more open. Put the settled rhyme where the song should land, the open ones where it should keep moving.', example: '“night / light” (settled), “night / like” (family), “night / time” (open), “back / rock” (unsettled)' },
+  { name: 'Stress on the beat', how: 'Say the line out loud: the syllables you lean on (●) go on beats, the weak ones in between. Lines sung to the same melody need the same number of stresses.', example: '“be-CAUSE” starts on the “and” before the beat, so CAUSE lands on 1' },
   { name: 'Specific details', how: 'Names, numbers, brands and places make a line feel true.', example: '“Room 9 at the Starlite Motel” beats “a hotel”' },
   { name: 'Contrast', how: 'Put two opposite images side by side.', example: '“Summer outside, winter in this room”' },
   { name: 'Second person', how: 'Sing to someone (“you”). It turns a diary into a conversation.', example: '“You kept the keys, I kept the silence”' },

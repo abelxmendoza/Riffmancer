@@ -1,4 +1,5 @@
-import { cleanWord, rhymeKind, stresses, syllables, type Dict } from './words'
+import { checkLine, matchRepeats, type LineStress } from './prosody'
+import { cleanWord, rhymeKind, rhymeType, stresses, syllables, type Dict, type RhymeType } from './words'
 
 /**
  * Reads lyrics against the beat: syllables and stress per line, how many bars each line takes at
@@ -75,6 +76,10 @@ export interface LineReport extends LyricLine {
   endWord: string
   /** Rhyme letter within its section (A, B, …), or "" for a line with no rhyme partner. */
   rhyme: string
+  /** How settled the rhyme with its partner line is (perfect … consonance). */
+  rhymeType?: RhymeType
+  /** Stress check: where the syllables land against the beat, and what to fix. */
+  prosody: LineStress
   /** How many times this exact line appears in the song. */
   repeats: number
   notes: string[]
@@ -113,8 +118,16 @@ export function analyzeLyrics(text: string, options: { bpm: number; beatsPerBar?
     const stress = words.flatMap((word) => stresses(word, dict))
     const count = words.reduce((sum, word) => sum + syllables(word, dict), 0)
     const seconds = count / delivery.rate
-    return { ...line, syllables: count, stress, seconds, bars: seconds / barSeconds, endWord: cleanWord(words[words.length - 1] ?? ''), rhyme: '', repeats: counts.get(norm(line.text)) ?? 1, notes: [] }
+    const bars = seconds / barSeconds
+    const prosody = checkLine(line.text, { beatsAvailable: Math.max(1, Math.ceil(bars - 0.15)) * beatsPerBar, dict })
+    return { ...line, syllables: count, stress, seconds, bars, endWord: cleanWord(words[words.length - 1] ?? ''), rhyme: '', prosody, repeats: counts.get(norm(line.text)) ?? 1, notes: [] }
   })
+  // Line N of each verse (or chorus) is sung to the same melody, so its stresses should match.
+  const repeatNotes = matchRepeats(sections.flatMap((section, sectionIndex) => section.lines.map((line, position) => ({ section: section.name, sectionIndex, position, text: line.text, stress: reports[line.index].prosody }))))
+  sections.forEach((section, sectionIndex) => section.lines.forEach((line, position) => {
+    const note = repeatNotes.get(sectionIndex * 1000 + position)
+    if (note) reports[line.index].prosody.issues.push(note)
+  }))
 
   const sectionSummaries = sections.map((section) => {
     const inSection = reports.filter((line) => line.section === section.name && section.lines.some((other) => other.index === line.index))
@@ -129,6 +142,8 @@ export function analyzeLyrics(text: string, options: { bpm: number; beatsPerBar?
     inSection.forEach((line, position) => {
       const shared = letters.filter((letter) => letter === letters[position]).length > 1
       line.rhyme = shared ? letters[position] : ''
+      const partner = inSection.find((other, index) => index !== position && letters[index] === letters[position])
+      if (shared && partner) line.rhymeType = rhymeType(partner.endWord, line.endWord, dict)
     })
     const average = inSection.reduce((sum, line) => sum + line.bars, 0) / Math.max(1, inSection.length)
     // A line far longer or shorter than its neighbours breaks the flow.
@@ -138,6 +153,7 @@ export function analyzeLyrics(text: string, options: { bpm: number; beatsPerBar?
       if (line.bars > 2.2) line.notes.push(`Takes about ${line.bars.toFixed(1)} bars at this tempo. Most lines fit in 1 or 2.`)
       const lower = line.text.toLowerCase()
       for (const cliche of CLICHES) if (lower.includes(cliche)) line.notes.push(`"${cliche}" is a cliché. What would only you say here?`)
+      line.notes.push(...line.prosody.issues)
     }
     return { name: section.name, scheme: letters.map((letter, position) => (inSection[position].rhyme ? letter : 'x')).join(''), averageBars: average }
   })
@@ -171,6 +187,8 @@ export function analyzeLyrics(text: string, options: { bpm: number; beatsPerBar?
     if (cliches.length) tips.push(`Swap the clichés (${cliches.slice(0, 3).join(', ')}) for something only you would say.`)
     if (overused.length) tips.push(`"${overused[0].word}" shows up ${overused[0].count} times outside the hook. Save repetition for the hook so it hits harder.`)
     if (reports.some((line) => line.notes.some((note) => note.startsWith('Crowded')))) tips.push('A few lines are crowded for this tempo (marked below). Fewer words, more punch.')
+    const stressed = reports.filter((line) => line.prosody.issues.length).length
+    if (stressed) tips.push(`Stress check: ${stressed} line${stressed === 1 ? '' : 's'} won't sit right on the beat (marked below). Stressed syllables (●) belong on beats, and lines sung to the same melody need the same number of them.`)
   }
   tips.push(delivery.tip)
   return { lines: reports, sections: sectionSummaries, hook, repeatedLines, overused, cliches, imagery, abstractWords: [...abstractWords], delivery, tips }

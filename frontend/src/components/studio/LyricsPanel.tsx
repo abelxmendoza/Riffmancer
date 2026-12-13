@@ -6,7 +6,8 @@ import { autoTimes, lineAt, type LyricsReport } from '../../lyrics/analyze'
 import { FEELINGS, findFeeling, hookIdeas, metaphors, shapeFor, TECHNIQUES, type FeelingBank } from '../../lyrics/brainstorm'
 import { parseLyricsAsk } from '../../lyrics/bus'
 import { askCoach, probeCoach } from '../../lyrics/coach'
-import { findRhymes, type Dict, type RhymeResults } from '../../lyrics/words'
+import { beatLabel, stressMarks, type LineStress } from '../../lyrics/prosody'
+import { findRhymes, RHYME_TYPES, rhymesByType, rhymeType, type Dict, type RhymeGroup, type RhymeResults } from '../../lyrics/words'
 import { firstSungBar, homeNote, keyLabel, mapBeat, noteLabel, planLyrics, planText, type BeatMap, type LineGuide, type PlanSection, type Voice } from '../../lyrics/guide'
 import { NOTE_NAMES, noteName } from '../../beatmaker/theory'
 import type { SongInput } from '../../song/listen'
@@ -95,7 +96,26 @@ interface LyricsPanelProps {
   request?: { text: string; id: number }
 }
 
-const STRESS = (stress: number[]) => stress.map((value) => (value ? '●' : '·')).join('')
+/** Fret's one-line take on a rhyme group: what it is and how it feels. */
+const rhymeLine = (group: RhymeGroup, count = 10) => `${RHYME_TYPES[group.type].label} (${RHYME_TYPES[group.type].feel}): ${group.words.slice(0, count).join(', ')}`
+
+/** Stress marks per word, with the beat each stressed syllable lands on (↗ = pickup before the beat). */
+function StressRow({ prosody, beatsPerBar }: { prosody: LineStress; beatsPerBar: number }) {
+  const words: LineStress['syllables'][] = []
+  for (const syllable of prosody.syllables) (words[syllable.wordIndex] ??= []).push(syllable)
+  return (
+    <p className="flex flex-wrap gap-x-2 pl-7 font-mono text-[10px] leading-4 text-foreground/40" title={prosody.hint ?? 'Stressed syllables (●) on the beat number shown; weak ones (·) in between'}>
+      {words.filter(Boolean).map((syllables) => (
+        <span key={`${syllables[0].wordIndex}`} title={syllables[0].word}>
+          {syllables.map((syllable) => {
+            const label = syllable.level === 2 || syllable.beat < 0 ? beatLabel(syllable.beat, beatsPerBar) : ''
+            return <span key={syllable.syllable} className={syllable.beat < 0 ? 'text-secondary/70' : syllable.level === 2 ? 'text-foreground/70' : undefined}>{stressMarks([syllable])}{label && <sup className="text-[8px] text-primary/80">{label}</sup>}</span>
+          })}
+        </span>
+      ))}
+    </p>
+  )
+}
 
 /** Write lyrics against the beat, brainstorm with Fret, and sing along karaoke-style while recording. */
 export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getInstrumental, onTempo, bpm, beatsPerBar, genreId, onChange, getPosition, playing, onPlayFrom, request }: LyricsPanelProps) {
@@ -104,7 +124,7 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
   const [about, setAbout] = useState('')
   const [seed, setSeed] = useState(1)
   const [rhymeWord, setRhymeWord] = useState('')
-  const [rhymes, setRhymes] = useState<RhymeResults & { word: string }>()
+  const [rhymes, setRhymes] = useState<RhymeResults & { word: string; groups: RhymeGroup[] }>()
   const [hookLine, setHookLine] = useState('')
   const [question, setQuestion] = useState('')
   const [coach, setCoach] = useState<{ state: 'idle' | 'busy' | 'done' | 'error'; text: string }>({ state: 'idle', text: '' })
@@ -164,7 +184,7 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
   const lookUpRhymes = (word: string) => {
     setRhymeWord(word)
     if (!dict || !word.trim()) return undefined
-    const found = { ...findRhymes(word, dict, 30), word }
+    const found = { ...findRhymes(word, dict, 30), word, groups: rhymesByType(word, dict, 14) }
     setRhymes(found)
     return found
   }
@@ -208,7 +228,21 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
       setTab('ideas')
       if (!dict) { setRhymeWord(ask.word); addBot(`Looking up rhymes for "${ask.word}" in the Lyrics panel.`); return }
       const found = lookUpRhymes(ask.word)
-      addBot(found?.known ? `Rhymes for "${ask.word}":` : `I don't know "${ask.word}" yet. Try a more common word.`, found?.known ? { list: [`Perfect: ${found.perfect.slice(0, 12).join(', ') || 'none'}`, `Near: ${found.near.slice(0, 12).join(', ') || 'none'}`] } : {})
+      addBot(found?.known ? `Rhymes for "${ask.word}", from settled to open. Perfect rhymes close a thought, so save them for the line that should land; family and assonance keep a verse moving without sounding forced.` : `I don't know "${ask.word}" yet. Try a more common word.`, found?.known ? { list: found.groups.map((group) => rhymeLine(group)) } : {})
+    } else if (ask.kind === 'pair') {
+      const type = dict ? rhymeType(ask.a, ask.b, dict) : undefined
+      if (!dict) addBot('The rhyme dictionary is still loading. Ask me again in a second.')
+      else if (!type) addBot(`"${ask.a}" and "${ask.b}" don't rhyme by sound: the stressed vowels and the endings both differ. They could still work as an internal echo if the rhythm matches.`)
+      else addBot(`"${ask.a}" and "${ask.b}" are a ${RHYME_TYPES[type].label.toLowerCase()} rhyme, which feels ${RHYME_TYPES[type].feel}. ${RHYME_TYPES[type].how} ${RHYME_TYPES[type].use}`)
+    } else if (ask.kind === 'rhymeTypes') {
+      setTab('ideas')
+      addBot('Rhymes from most settled to most open. Pick by how finished you want the line to feel:', { list: Object.values(RHYME_TYPES).map((type) => `${type.label} (${type.feel}): ${type.how} ${type.use}`) })
+    } else if (ask.kind === 'stress') {
+      setTab('write')
+      const flagged = report.lines.filter((line) => line.prosody.issues.length)
+      if (!report.lines.length) addBot('Write or paste some lyrics in the Lyrics panel first, then I can check where the stresses land.')
+      else if (!flagged.length) addBot(`🎯 Stress check: all ${report.lines.length} lines can sit with their stressed syllables on the beat. The dots under each line show it (● stressed, · weak, ↗ a pickup before the beat, numbers are the beat).`)
+      else addBot(`🎯 Stress check: ${flagged.length} of ${report.lines.length} lines need a look. Stressed syllables belong on beats, and lines sung to the same melody need the same number of them:`, { list: flagged.slice(0, 6).map((line) => `“${line.text}”: ${line.prosody.issues[0]}`) })
     } else if (ask.kind === 'metaphor') {
       const bank = findFeeling(ask.feeling) ?? FEELINGS[0]
       setFeeling(bank)
@@ -307,11 +341,12 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
               {report.lines.map((line) => (
                 <li key={line.index} className="rounded-xl border border-foreground/10 px-3 py-1.5">
                   <div className="flex items-baseline gap-2 text-xs">
-                    <span className="w-5 shrink-0 font-black text-secondary">{line.rhyme || '·'}</span>
+                    <span className="w-5 shrink-0 font-black text-secondary" title={line.rhymeType ? `${RHYME_TYPES[line.rhymeType].label} rhyme: feels ${RHYME_TYPES[line.rhymeType].feel}` : undefined}>{line.rhyme || '·'}</span>
                     <span className="min-w-0 flex-1 truncate text-foreground/85">{line.text}</span>
+                    {line.rhymeType && line.rhymeType !== 'perfect' && <span className="shrink-0 text-[10px] italic text-secondary/70">{RHYME_TYPES[line.rhymeType].label.toLowerCase()}</span>}
                     <span className="shrink-0 font-mono text-[10px] text-foreground/50" title="Syllables, and how many bars it takes at this tempo">{line.syllables} syl · {line.bars.toFixed(1)} bar</span>
                   </div>
-                  <p className="pl-7 font-mono text-[10px] tracking-widest text-foreground/35" title="Stressed syllables (●) should land on strong beats">{STRESS(line.stress)}</p>
+                  <StressRow prosody={line.prosody} beatsPerBar={beatsPerBar} />
                   {line.notes.map((note) => <p key={note} className="pl-7 text-[11px] leading-4 text-amber-300/90">{note}</p>)}
                 </li>
               ))}
@@ -352,7 +387,15 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
                 <button type="submit" disabled={!dict} className="btn-primary btn-sm">Find</button>
               </div>
               {rhymes && (rhymes.known
-                ? <div className="mt-2 space-y-1 leading-5"><p><strong className="text-foreground/80">Perfect:</strong> <span className="text-foreground/70">{rhymes.perfect.join(', ') || 'none'}</span></p><p><strong className="text-foreground/80">Near:</strong> <span className="text-foreground/70">{rhymes.near.join(', ') || 'none'}</span></p></div>
+                ? <div className="mt-2 space-y-1.5 leading-5">
+                    {rhymes.groups.length ? rhymes.groups.map((group) => (
+                      <p key={group.type} title={`${RHYME_TYPES[group.type].how} ${RHYME_TYPES[group.type].use}`}>
+                        <strong className="text-foreground/80">{RHYME_TYPES[group.type].label}</strong> <span className="rounded-full bg-secondary/10 px-1.5 text-[10px] text-secondary">{RHYME_TYPES[group.type].feel}</span>{' '}
+                        <span className="text-foreground/70">{group.words.join(', ')}</span>
+                      </p>
+                    )) : <p className="text-foreground/60">No rhymes found.</p>}
+                    <p className="text-[11px] text-foreground/45">Settled rhymes close a thought; open ones keep it moving. Hover a type for how it works.</p>
+                  </div>
                 : <p className="mt-2 text-foreground/60">I don't know "{rhymes.word}". Try a more common word.</p>)}
               {report.lines.length > 0 && <p className="mt-2 text-foreground/50">Your line endings: {[...new Set(report.lines.map((line) => line.endWord).filter(Boolean))].slice(0, 10).map((word) => <button key={word} type="button" onClick={() => lookUpRhymes(word)} className="mr-1 underline decoration-dotted hover:text-primary">{word}</button>)}</p>}
             </form>
