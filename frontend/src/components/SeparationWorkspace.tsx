@@ -3,6 +3,7 @@ import { getSeparation, startSeparation } from '../services/api'
 import type { Project, SeparationJob } from '../types'
 import { MixerIcon } from './Icons'
 import { StemMixer } from './StemMixer'
+import { TranscriptionPanel } from './TranscriptionPanel'
 import { WaveformPlayer } from './WaveformPlayer'
 
 export function SeparationWorkspace({ project }: { project: Project }) {
@@ -86,6 +87,7 @@ export function SeparationWorkspace({ project }: { project: Project }) {
       ) : null}
 
       {completed && mode === 'stems' && job ? <StemMixer projectId={project.id} job={job} /> : <WaveformPlayer project={project} />}
+      {completed && <TranscriptionPanel projectId={project.id} projectTitle={project.title} />}
     </div>
   )
 }

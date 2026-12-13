@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { dispatchBeat, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT, subscribeBeatStatus } from '../../assistant/bus'
 import { chipsFor, respond, type Mood } from '../../assistant/engine'
 import { dispatchPlayer } from '../../player/bus'
+import { dispatchLive } from '../../live/bus'
+import { dispatchWorkstation } from '../../workstation/bus'
 import { askLive, probeLive, type LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME, GREETING } from '../../assistant/persona'
 import { getGenre } from '../../beatmaker/genres'
@@ -112,6 +114,8 @@ export function ChatBar({ route }: { route: Route }) {
     for (const action of reply.actions) dispatchBeat(action)
     for (const action of reply.studioActions ?? []) dispatchStudio(action)
     for (const action of reply.playerActions ?? []) dispatchPlayer(action)
+    for (const action of reply.liveActions ?? []) dispatchLive(action)
+    for (const action of reply.workstationActions ?? []) dispatchWorkstation(action)
     setMessages((current) => [...current, { id: nextId.current++, from: 'bot', text: reply.text }])
     setFlash({ mood: reply.mood, until: Date.now() + (reply.mood === 'confused' ? 3000 : 2400) })
   }, [busy, live, messages, route])

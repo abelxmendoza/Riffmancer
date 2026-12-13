@@ -88,7 +88,7 @@ export function newId(prefix = 'id'): string {
   return `${prefix}-${random}`
 }
 
-const GENRE_BPM: Record<string, number> = { 'post-punk': 142, metal: 160, punk: 180, 'drum-and-bass': 174, reggaeton: 95, darkwave: 128, ebm: 136, darksynth: 110, 'boom-bap': 90, house: 124 }
+const GENRE_BPM: Record<string, number> = { 'post-punk': 142, metal: 160, punk: 180, 'drum-and-bass': 174, reggaeton: 95, darkwave: 128, ebm: 136, darksynth: 110, phonk: 140, norteno: 120, shoegaze: 94, 'boom-bap': 90, house: 124 }
 
 export function createProject(genre = 'post-punk'): StudioProject {
   const masterPreset = MASTER_PRESETS.find((preset) => preset.genre === genre) ?? MASTER_PRESETS[0]

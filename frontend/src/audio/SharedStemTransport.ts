@@ -91,10 +91,15 @@ export class SharedStemTransport {
 
   async play(): Promise<void> {
     const context = this.requireContext()
+    await this.playAt(context.currentTime + 0.04)
+  }
+
+  /** Starts playback at an exact AudioContext time (Live Mode count-in lands the song on the beat). */
+  async playAt(when: number): Promise<void> {
+    const context = this.requireContext()
     if (this.clock.position(context.currentTime) >= this.duration) this.clock.seek(0, context.currentTime)
     await context.resume()
     this.stopSources()
-    const when = context.currentTime + 0.04
     const offset = this.clock.position(context.currentTime)
     for (const name of STEM_NAMES) {
       const source = context.createBufferSource()
@@ -131,6 +136,26 @@ export class SharedStemTransport {
 
   position(): number {
     return this.context ? this.clock.position(this.context.currentTime) : 0
+  }
+
+  /** AudioContext clock, for scheduling count-in/click clicks in sync with the stems. */
+  contextTime(): number {
+    return this.context?.currentTime ?? 0
+  }
+
+  /** One short click at an exact AudioContext time. Accent = higher and louder (bar start). */
+  clickAt(when: number, accent: boolean): void {
+    if (!this.context) return
+    const context = this.context
+    const oscillator = context.createOscillator()
+    const gain = context.createGain()
+    oscillator.frequency.value = accent ? 1568 : 1046
+    gain.gain.setValueAtTime(accent ? 0.5 : 0.32, when)
+    gain.gain.exponentialRampToValueAtTime(0.001, when + 0.06)
+    oscillator.connect(gain)
+    gain.connect(context.destination)
+    oscillator.start(when)
+    oscillator.stop(when + 0.08)
   }
 
   get playing(): boolean {

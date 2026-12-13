@@ -10,6 +10,8 @@ import { BeatMaker } from './components/beatmaker/BeatMaker'
 import { Studio } from './components/studio/Studio'
 import { Player } from './components/player/Player'
 import { CreateScreen } from './components/create/CreateScreen'
+import { LiveMode } from './components/live/LiveMode'
+import { Workstation } from './components/workstation/Workstation'
 import { listProjects, uploadProject } from './services/api'
 import type { Project } from './types'
 
@@ -73,6 +75,8 @@ export default function App() {
         {route === 'studio' && <Studio />}
         {route === 'stems' && <StemLab />}
         {route === 'player' && <Player />}
+        {route === 'live' && <LiveMode />}
+        {route === 'workstation' && <Workstation />}
       </div>
       {route !== 'create' && <ChatBar route={route} />}
     </div>

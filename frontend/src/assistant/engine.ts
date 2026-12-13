@@ -4,6 +4,10 @@ import type { Route } from '../lib/route'
 import type { BeatAction, BeatStatus, StudioAction, StudioStatus, SynthTweak } from './bus'
 import { respondStudio } from './studioBrain'
 import type { PlayerAction } from '../player/bus'
+import type { LiveAction } from '../live/bus'
+import type { WorkstationAction } from '../workstation/bus'
+import { WORKSTATION_PRESETS } from '../workstation/presets'
+import type { StemName } from '../types'
 import { THEMES } from '../player/themes'
 import { ASSISTANT_NAME } from './persona'
 
@@ -17,6 +21,10 @@ export interface Reply {
   studioActions?: StudioAction[]
   /** Changes for the music Player. */
   playerActions?: PlayerAction[]
+  /** Changes for Live Mode rehearsal. */
+  liveActions?: LiveAction[]
+  /** Changes for the Virtual Workstation. */
+  workstationActions?: WorkstationAction[]
   /** A page to open. */
   navigate?: Route
   /** True when the built-in brain didn't understand; the live model may take over. */
@@ -37,6 +45,9 @@ const GENRE_ALIASES: [RegExp, string][] = [
   [/\bpost[\s-]?punk\b|\bcold ?wave\b|\bjoy division\b/, 'post-punk'],
   [/\bdrum (?:and|&|n) bass\b|\bdnb\b|\bd&b\b|\bjungle\b|\bliquid\b|\bneurofunk\b/, 'drum-and-bass'],
   [/\breggaet[oó]n\b|\bdembow\b|\bperreo\b|\blatin\b/, 'reggaeton'],
+  [/\bphonk\b|\bmemphis\b|\bcowbell\b|\bdrift\b/, 'phonk'],
+  [/\bnorte[nñ]o\b|\bbajo sexto\b|\btuba\b|\bpolka\b|\baccordion\b/, 'norteno'],
+  [/\bshoe ?gaze\b|\bmy bloody valentine\b|\bmbv\b|\bguitar wall\b/, 'shoegaze'],
   [/\bboom ?bap\b|\bhip ?hop\b|\brap\b/, 'boom-bap'],
   [/\bhouse\b|\bdance\b|\btechno\b/, 'house'],
   [/\bmetal\b|\bthrash\b|\bdjent\b|\bmetalcore\b|\bheavy\b|\bdoom\b|\bbreakdown\b/, 'metal'],
@@ -176,6 +187,73 @@ export function playerCommand(text: string): { actions: PlayerAction[]; said: st
   return undefined
 }
 
+
+const LIVE_STEM_WORDS: [RegExp, StemName][] = [
+  [/\bvocals?\b|\bsinging\b/, 'vocals'],
+  [/\bdrums?\b/, 'drums'],
+  [/\bbass\b/, 'bass'],
+  [/\bother\b|\bguitars?\b|\bkeys\b/, 'other'],
+]
+
+/** Requests Fret understands while Live Mode is open (garage rehearsal). */
+export function liveCommand(text: string): { actions: LiveAction[]; said: string } | undefined {
+  if (/\b(next|skip)\b.*\b(song|track|tune)\b|^skip$|^next$/.test(text)) return { actions: [{ type: 'next' }], said: 'Next song in the set.' }
+  if (/\b(previous|last|back)\b.*\b(song|track|tune)\b/.test(text)) return { actions: [{ type: 'previous' }], said: 'Back a song.' }
+  if (/\b(loop|drill|repeat (this|that|the) (section|part))\b/.test(text)) {
+    const on = /\b(off|stop|end|kill)\b/.test(text) ? false : /\b(on|start|begin)\b/.test(text) ? true : undefined
+    return { actions: [{ type: 'loop', on }], said: on === false ? 'Loop off. Play through.' : 'Looping this section. Drill it.' }
+  }
+  if (/\bclick( track)?\b|\bmetronome\b/.test(text)) {
+    const on = /\b(off|stop|kill|no)\b/.test(text) ? false : /\b(on|start|with)\b/.test(text) ? true : undefined
+    return { actions: [{ type: 'click', on }], said: on === false ? 'Click off.' : 'Click on. Stay on the grid.' }
+  }
+  const countIn = text.match(/\bcount ?in\b.*\b(\d{1,2})\b|\b(\d{1,2})\b.*\bcount ?in\b/)
+  if (countIn) {
+    const beats = Math.min(16, Number(countIn[1] ?? countIn[2]))
+    return { actions: [{ type: 'countIn', beats }], said: `Count-in set to ${beats} beats.` }
+  }
+  for (const [pattern, stem] of LIVE_STEM_WORDS) {
+    if (!pattern.test(text)) continue
+    if (/\b(mute|drop|kill|remove|without|i('ll| will)? play|my part)\b/.test(text)) {
+      return { actions: [{ type: 'muteStem', stem, muted: true }], said: `${stem[0].toUpperCase()}${stem.slice(1)} muted — that's your part now.` }
+    }
+    if (/\b(unmute|bring back|add back|with)\b/.test(text)) {
+      return { actions: [{ type: 'muteStem', stem, muted: false }], said: `${stem[0].toUpperCase()}${stem.slice(1)} back in the band.` }
+    }
+  }
+  if (/\b(pause|stop|silence|quiet)\b/.test(text)) return { actions: [{ type: 'pause' }], said: 'Paused. Take a breath.' }
+  if (/^(play|resume|go|hit it|start|count me in)\b|\bplay (it|the song|the set)\b/.test(text)) return { actions: [{ type: 'play' }], said: 'Counting you in…' }
+  return undefined
+}
+
+/** Requests Fret understands while the Workstation is open. */
+export function workstationCommand(text: string): { actions: WorkstationAction[]; said: string } | undefined {
+  if (/\b(next|another)\b.*\b(preset|sound|patch)\b/.test(text)) return { actions: [{ type: 'presetStep', delta: 1 }], said: 'Next sound.' }
+  if (/\b(previous|last|back)\b.*\b(preset|sound|patch)\b/.test(text)) return { actions: [{ type: 'presetStep', delta: -1 }], said: 'Previous sound.' }
+  for (const preset of WORKSTATION_PRESETS) {
+    const words = preset.name.toLowerCase().replace(/[^a-z ]/g, '').split(' ').filter((word) => word.length > 3)
+    if (words.length && words.every((word) => text.includes(word))) {
+      return { actions: [{ type: 'preset', id: preset.id }], said: `Loaded ${preset.name}.` }
+    }
+  }
+  if (/\b(arp|arpeggiator|arpeggio)\b/.test(text)) {
+    const pattern = /up.?down/.test(text) ? 'up-down' : /\bdown\b/.test(text) ? 'down' : /random/.test(text) ? 'random' : /\bup\b/.test(text) ? 'up' : undefined
+    const on = /\b(off|stop|kill)\b/.test(text) ? false : true
+    return { actions: [{ type: 'arp', on, pattern }], said: on ? `Arp on${pattern ? `, ${pattern}` : ''}. Hold a chord.` : 'Arp off.' }
+  }
+  if (/octave (up|higher)/.test(text)) return { actions: [{ type: 'octave', shift: 1 }], said: 'Octave up.' }
+  if (/octave (down|lower)/.test(text)) return { actions: [{ type: 'octave', shift: -1 }], said: 'Octave down.' }
+  const split = text.match(/split (?:at|on) ([a-g])(#| sharp)?(\d)?/)
+  if (split) {
+    const base: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }
+    const note = 12 * (Number(split[3] ?? 4) + 1) + base[split[1]] + (split[2] ? 1 : 0)
+    return { actions: [{ type: 'split', note }], said: `Split moved to ${split[1].toUpperCase()}${split[2] ? '#' : ''}${split[3] ?? 4}.` }
+  }
+  if (/\b(start|play)\b.*\b(band|style|accompaniment)\b|^play$/.test(text)) return { actions: [{ type: 'band', on: true }], said: 'Band in. Left hand picks the chord.' }
+  if (/\b(stop|kill)\b.*\b(band|style|accompaniment)\b|^stop$/.test(text)) return { actions: [{ type: 'band', on: false }], said: 'Band out.' }
+  return undefined
+}
+
 /**
  * Riffmancer's built-in brain. Understands requests offline and turns them into Beat Maker actions,
  * so the mascot works with no server and no AI key.
@@ -209,6 +287,17 @@ export function respond(input: string, context: EngineContext): Reply {
   if (context.route === 'player' && !findGenre(text) && !/\b(beat|groove|drums|bpm|tempo)\b/.test(text)) {
     const player = playerCommand(text)
     if (player) return reply(player.said, { playerActions: player.actions, mood: player.actions.some((action) => action.type === 'play' || action.type === 'demo') ? 'rocking' : 'ready' })
+  }
+  if (/\b(go|take me|open|show|switch)\b.*\b(live mode|rehearsal|garage|setlist)\b/.test(text)) return reply('Opening Live Mode. Mute your part and I will count you in.', { navigate: 'live' })
+  // On the Live page, transport words drive the rehearsal, unless they ask for a beat or a genre.
+  if (context.route === 'live' && !findGenre(text) && !/\b(beat|groove|bpm|tempo)\b/.test(text)) {
+    const live = liveCommand(text)
+    if (live) return reply(live.said, { liveActions: live.actions, mood: live.actions.some((action) => action.type === 'play') ? 'rocking' : 'ready' })
+  }
+  if (/\b(go|take me|open|show|switch)\b.*\b(workstation|keyboard|keys|piano)\b/.test(text)) return reply('Opening the Virtual Workstation. Left hand drives the band.', { navigate: 'workstation' })
+  if (context.route === 'workstation' && !findGenre(text)) {
+    const workstation = workstationCommand(text)
+    if (workstation) return reply(workstation.said, { workstationActions: workstation.actions, mood: 'ready' })
   }
   if (/\b(go|take me|open|show|switch)\b.*\bstem ?lab\b/.test(text)) return reply('Opening the Stem Lab.', { navigate: 'stems' })
   if (/\b(go|take me|back)\b.*\bhome\b|\blanding page\b/.test(text)) return reply('Heading home.', { navigate: 'home' })
@@ -313,5 +402,7 @@ export function chipsFor(route: Route, beat: BeatStatus): string[] {
   if (route === 'studio') return ['Record a take', 'Play', 'Use the scream preset', 'Add a double track', 'Make the vocals reggaeton', 'Turn the click off', 'Export the mix', 'How do I fix latency?']
   if (route === 'player') return ['Play a demo', 'Next visual', 'Switch to MilkDrop', 'Make it blood red', 'Next song', 'Full screen', 'What visuals are there?']
   if (route === 'stems') return ['What is the Stem Lab?', 'Take me to the Beat Maker', 'Make a punk beat']
+  if (route === 'live') return ['Play', 'Next song', 'Loop this section', 'Mute the bass', 'Click on', 'Count in 8']
+  if (route === 'workstation') return ['Start the band', 'Next preset', 'Arp on up-down', 'Load the acid lead', 'Octave up', 'Stop the band']
   return ['Make a post punk beat', 'Open the studio', 'Tell me about metal', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
 }

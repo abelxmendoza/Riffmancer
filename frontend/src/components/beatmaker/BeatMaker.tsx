@@ -7,6 +7,7 @@ import { mapComputerKey, mapMidiNote, type KeyboardMode, type PlayAction } from 
 import { MidiInput, type MidiStatus } from '../../beatmaker/input/midi'
 import { ACCENT, chordNotesFor, cloneGrid, cycleVelocity, mutateGrid, NORMAL } from '../../beatmaker/pattern'
 import { loadSession, saveSession, sessionForGenre, type Session } from '../../beatmaker/session'
+import { takePendingBassImport } from '../../beatmaker/midiImport'
 import { chordLabel, NOTE_NAMES, noteName, SCALE_LABELS, SCALES, type ScaleName } from '../../beatmaker/theory'
 import { publishBeatStatus, registerBeatHandler, type BeatAction, type SynthTweak } from '../../assistant/bus'
 import { sendToStudio } from '../../studio/storage'
@@ -24,7 +25,7 @@ type Held = { action: PlayAction; notes: number[] }
 const SPLITS = [48, 60, 72]
 
 export function BeatMaker() {
-  const [session, setSession] = useState<Session>(() => applyPendingGenre(loadSession()))
+  const [session, setSession] = useState<Session>(() => applyPendingBassImport(applyPendingGenre(loadSession())))
   const sessionRef = useRef(session)
   sessionRef.current = session
   const genre = getGenre(session.genreId)
@@ -58,7 +59,7 @@ export function BeatMaker() {
 
   const bandSong = useCallback((): BandSong => {
     const current = sessionRef.current
-    return { genre: getGenre(current.genreId), grids: current.grids, variation: current.variation, progression: current.progression, root: current.root, scale: current.scale, parts: current.parts }
+    return { genre: getGenre(current.genreId), grids: current.grids, variation: current.variation, progression: current.progression, bassPattern: current.bassPattern, root: current.root, scale: current.scale, parts: current.parts }
   }, [])
 
   /** Audio can only start after a click or key press, so the engine is created on first use. */
@@ -402,6 +403,12 @@ export function BeatMaker() {
         </div>
       </Panel>
 
+      {session.bassPattern && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3 text-sm text-foreground/80">
+          <span><strong className="text-foreground">Imported bassline</strong> from Stem Lab transcription (an estimate — edit by ear): <code className="font-mono">{session.bassPattern}</code></span>
+          <button type="button" onClick={() => update({ bassPattern: undefined })} className="rounded-full border border-foreground/25 px-3 py-1 text-xs font-black uppercase tracking-wider text-foreground/70 hover:text-foreground">Use genre bass</button>
+        </div>
+      )}
       <Panel title={`4 · Drum beat ${session.variation === 'main' ? 'A' : 'B'}`}>
         <DrumGrid
           grid={grid}
@@ -435,6 +442,21 @@ export function BeatMaker() {
       </div>
     </div>
   )
+}
+
+/** Stem Lab can send a transcribed bassline here; it overrides the genre bass until cleared. */
+function applyPendingBassImport(session: Session): Session {
+  const pending = takePendingBassImport()
+  if (!pending) return session
+  return {
+    ...session,
+    bassPattern: pending.pattern,
+    root: pending.root,
+    scale: pending.scale,
+    bpm: Math.max(60, Math.min(240, Math.round(pending.bpm))),
+    progression: pending.progression.length ? pending.progression : session.progression,
+    parts: { ...session.parts, bass: true },
+  }
 }
 
 /** The landing page can ask for a genre by leaving its id in storage before navigating here. */

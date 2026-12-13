@@ -41,7 +41,7 @@ export const ebm: GenreDefinition = {
   bass: 'Rr8rRr5rRr8rRr7r',
   chords: 'X..x..x...x.....',
   sounds: {
-    bass: patch('Acid sequence bass', { wave: 'sawtooth', octave: -1, cutoff: 450, resonance: 14, filterEnv: 3.5, filterDecay: 0.14, decay: 0.16, sustain: 0.3, release: 0.1, drive: 0.45, glide: 0.04, reverb: 0.08, volume: -8 }),
+    bass: patch('Acid sequence bass', { wave: 'sawtooth', octave: -1, cutoff: 450, resonance: 14, filterEnv: 3.5, filterDecay: 0.14, decay: 0.16, sustain: 0.3, release: 0.1, drive: 0.45, acid: 0.85, glide: 0.04, reverb: 0.08, volume: -8 }),
     chords: patch('Factory stab', { wave: 'square', attack: 0.003, decay: 0.18, sustain: 0.15, release: 0.12, cutoff: 1800, filterEnv: 1.2, drive: 0.4, reverb: 0.25, volume: -14 }),
     lead: patch('Industrial riff synth', { wave: 'sawtooth', cutoff: 2400, resonance: 4, filterEnv: 1.8, filterDecay: 0.18, decay: 0.25, sustain: 0.45, drive: 0.5, delay: 0.3, reverb: 0.3, volume: -13 }),
     kit: kit({ kickPitch: 30, kickDecay: 0.32, kickPunch: 0.85, snareTone: 0.5, snareDecay: 0.16, snareBrightness: 6500, hatDecay: 0.035, drive: 0.35, room: 0.22 }),

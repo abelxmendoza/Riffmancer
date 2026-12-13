@@ -16,6 +16,8 @@ export interface Session {
   variation: Variation
   grids: Record<Variation, DrumGrid>
   progression: number[]
+  /** Imported bassline (Stem Lab transcription) overriding the genre bass pattern. */
+  bassPattern?: string
   parts: { drums: boolean; bass: boolean; chords: boolean }
   levels: Record<MixPart, number>
   patches: Record<SynthPart, SynthPatch>

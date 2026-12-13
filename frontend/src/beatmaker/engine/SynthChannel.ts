@@ -1,6 +1,8 @@
 import * as Tone from 'tone'
 import type { SynthPatch } from '../genres'
 import { midiToFrequency } from '../theory'
+import { AcidLadder } from '../../fx/engine/nodes'
+import { ACID_EBM, ACID_OFF } from '../../fx/params'
 
 /**
  * One polyphonic synthesizer with its own effect rack:
@@ -9,6 +11,7 @@ import { midiToFrequency } from '../theory'
  */
 export class SynthChannel {
   readonly synth: Tone.PolySynth<Tone.MonoSynth>
+  private readonly acid = new AcidLadder(ACID_OFF)
   private readonly drive = new Tone.Distortion({ distortion: 0, oversample: '2x', wet: 0 })
   private readonly cabinet = new Tone.Filter({ type: 'lowpass', frequency: 7000, rolloff: -24 })
   private readonly chorus = new Tone.Chorus({ frequency: 1.2, delayTime: 3.5, depth: 0.7, spread: 180, wet: 0 }).start()
@@ -22,7 +25,8 @@ export class SynthChannel {
   constructor(patch: SynthPatch, voices = 8) {
     this.patch = patch
     this.synth = new Tone.PolySynth(Tone.MonoSynth, { maxPolyphony: voices } as never)
-    this.synth.chain(this.drive, this.cabinet, this.chorus, this.delay, this.reverb, this.output)
+    this.synth.connect(this.acid.input)
+    this.acid.output.chain(this.drive, this.cabinet, this.chorus, this.delay, this.reverb, this.output)
     this.applyPatch(patch)
   }
 
@@ -47,6 +51,7 @@ export class SynthChannel {
       },
       portamento: patch.glide,
     } as never)
+    this.acid.apply(patch.acid ? { ...ACID_EBM, amount: patch.acid } : ACID_OFF)
     this.drive.distortion = patch.drive
     this.drive.wet.value = patch.drive > 0 ? 1 : 0
     this.cabinet.frequency.value = patch.drive > 0.4 ? 5200 : 12000
@@ -100,6 +105,7 @@ export class SynthChannel {
 
   dispose() {
     this.synth.dispose()
+    this.acid.dispose()
     for (const node of [this.drive, this.cabinet, this.chorus, this.delay, this.reverb, this.output]) node.dispose()
   }
 }

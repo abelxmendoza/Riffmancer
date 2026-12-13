@@ -43,3 +43,28 @@ export interface SeparationJob {
   finished_at: string | null
   stems: Partial<Record<StemName, StemMetadata>>
 }
+
+export interface TranscribedNoteEvent {
+  start_seconds: number
+  end_seconds: number
+  pitch_midi: number
+  /** Model strength 0–1; confidence-like, not certainty. */
+  amplitude: number
+}
+
+export interface TranscriptionJob {
+  id: string
+  project_id: string
+  stem: StemName
+  provider: string
+  status: SeparationStatus
+  stage: string
+  progress: number | null
+  error_code: string | null
+  error_message: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+  note_count: number | null
+  notes: TranscribedNoteEvent[]
+}

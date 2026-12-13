@@ -21,6 +21,9 @@ dev = [
 separation = [
   "demucs>=4.0.1,<5",
 ]
+transcription = [
+  "basic-pitch>=0.4,<1",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

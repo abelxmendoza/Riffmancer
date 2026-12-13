@@ -31,6 +31,7 @@ Riffmancer is a local-first music workstation:
 - **Studio** records your vocals over an instrumental (an AI-generated song, Stem Lab stems, or a Beat Maker take), with genre vocal presets, stacked takes, a master bus and WAV export.
 - **Player** plays your songs back with audio-reactive visualizers.
 - **Stem Lab** turns AI-generated songs into stems that real musicians can rehearse with.
+- **Workstation (49-key board, sound bank, arpeggiator, style band) and Live Mode** is the garage rehearsal screen: your songs as a setlist, your part muted, count-in before each song, section loop for drilling, and live bass/mic monitoring through the app while the band plays.
 
 ## Beat Maker
 
@@ -53,7 +54,7 @@ Fret is Riffmancer's mascot: a skull-bot roadie with a guitar-headstock crest wh
 
 Fret's built-in brain runs entirely in the browser and needs no account or key. On the **Create** screen, Fret is also the producer: give it a prompt and it generates a whole song, which you can then take into the Studio or the Player. To let Fret answer open-ended questions too, set `ANTHROPIC_API_KEY` on the server (for example in the Vercel project's environment variables). The `frontend/api/chat.ts` function then answers questions the built-in brain doesn't know, using Claude. Without the key, nothing leaves the browser.
 
-The site opens on a landing page (`#/`), with the Beat Maker at `#/beats`, the Studio at `#/studio` and the Stem Lab at `#/stems`.
+The site opens on a landing page (`#/`), with the Beat Maker at `#/beats`, the Studio at `#/studio`, the Stem Lab at `#/stems` and Live Mode at `#/live`. See [docs/LIVE.md](docs/LIVE.md) for the rehearsal workflow.
 
 ## Create and Player
 
@@ -76,6 +77,8 @@ Import an instrumental, arm a vocal track, put on headphones and hit Record (or 
 - Audition vocals, drums, bass, and other on one synchronized Web Audio transport
 - Mute, multi-solo, change volume, seek, and switch safely between original and stems
 - Download each WAV or all four stems as a ZIP
+- Transcribe bass/vocals/other stems to editable MIDI with Basic Pitch (optional backend extra: `pip install -e '.[transcription]'`), with per-note timing and confidence preserved
+- Send a transcribed bassline into the Beat Maker as an imported pattern with estimated key/progression (labeled as an estimate)
 
 ## Prerequisites
 
