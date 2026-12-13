@@ -2,7 +2,7 @@ import * as Tone from 'tone'
 import type { DrumVoice, KitPatch, SynthPatch } from '../genres'
 import { Conductor, quantizeStep, type BandSong, type Tick } from '../conductor'
 import { DrumKit } from './DrumKit'
-import { SynthChannel } from './SynthChannel'
+import { LIFT_GAIN, SynthChannel } from './SynthChannel'
 
 import type { MixPart, SynthPart } from './types'
 
@@ -101,6 +101,7 @@ export class AudioEngine<T extends Ticker = Conductor> {
   private step(time: number) {
     const tick = this.conductor.tick() as TickOf<T>
     const stepSeconds = Tone.Time('16n').toSeconds()
+    if ('lift' in tick) for (const part of ['bass', 'chords', 'lead'] as const) this.channels[part].setLift(Boolean(tick.lift), time, LIFT_GAIN[part])
     for (const event of tick.events) {
       if (event.part === 'drums') this.bandKit.hit(event.voice, time, event.velocity)
       else {

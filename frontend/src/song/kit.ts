@@ -252,7 +252,12 @@ export function applySongKit(song: SongSpec, options: { seed: number; dials?: Pa
     const bass = designPatch('plucked vaporbass', song.sounds.bass, 'bass')?.patch
     const lead = designPatch('clean guitar', song.sounds.lead, 'lead')?.patch
     const chords = designPatch('dark pad', song.sounds.chords, 'chords')?.patch
-    sounds = { bass: bass ?? song.sounds.bass, lead: lead ? { ...lead, name: 'Clean guitar answer' } : song.sounds.lead, chords: chords ?? song.sounds.chords }
+    // A compressed bass that sits forward, and a guitar answer through a filtered (dub) delay.
+    sounds = {
+      bass: bass ? { ...bass, compress: 0.45 } : song.sounds.bass,
+      lead: lead ? { ...lead, name: 'Clean guitar answer', compress: 0.3, delay: Math.max(lead.delay, 0.3), delayTone: 0.3 } : song.sounds.lead,
+      chords: chords ?? song.sounds.chords,
+    }
   }
   const { riff: _riff, ...rest } = song
   return { ...rest, sections, sounds, lines: { bass: hook, lead: answer }, songKit: kit }

@@ -1,3 +1,4 @@
+import { isMine, mySampleBytes } from './mySamples'
 import type { DrumVoice } from '../beatmaker/genres'
 import type { SampleRef } from '../song/samples'
 
@@ -41,6 +42,7 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
 
 /** The MP3 bytes of a sample, fetched once per page load. */
 export function sampleBytes(url: string): Promise<ArrayBuffer> {
+  if (isMine(url)) return mySampleBytes(url)
   let pending = buffers.get(url)
   if (!pending) {
     pending = fetchBytes(url)

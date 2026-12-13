@@ -1,5 +1,5 @@
 import { getGenre, GENRES } from '../beatmaker/genres'
-import { kitReply } from './kitBrain'
+import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
 import { DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types'
 import { themeReply } from '../theme/themes'
@@ -47,6 +47,8 @@ export interface SongReply {
   listen?: { genre?: string; fx?: boolean }
   /** Pack the song for BandLab (MIDI, stems, notes). */
   bandlab?: boolean
+  /** true: open the sampler; a target: move the last sampler sound there. */
+  sampler?: boolean | SamplerTarget
   /** Belongs in the Riff Lab (record or clean up a riff, tabs, notes): open it and pass the request on. */
   riffLab?: boolean
 }
@@ -170,7 +172,7 @@ function capitalize(sentence: string) {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 
-export function respondSong(input: string, song: SongSpec | undefined): SongReply {
+export function respondSong(input: string, song: SongSpec | undefined, options?: { hasSound?: boolean }): SongReply {
   const text = normalize(input)
   const reply = (body: string, extra: Partial<SongReply> = {}): SongReply => ({ text: body, edits: [], unknown: false, mood: 'ready', ...extra })
 
@@ -200,8 +202,8 @@ export function respondSong(input: string, song: SongSpec | undefined): SongRepl
   const look = themeReply(text)
   if (look) return reply(look.text, { theme: look.theme })
 
-  const kit = kitReply(text, song, findGenre(text))
-  if (kit) return reply(kit.text, { edits: kit.edits, bandlab: kit.bandlab, play: kit.edits.length ? { type: 'play' } : undefined, mood: kit.bandlab ? 'ready' : 'rocking' })
+  const kit = kitReply(text, song, findGenre(text), options?.hasSound)
+  if (kit) return reply(kit.text, { edits: kit.edits, bandlab: kit.bandlab, sampler: kit.sampler, play: kit.edits.length ? { type: 'play' } : undefined, mood: kit.bandlab ? 'ready' : 'rocking' })
 
   // Vocals: presets for this song, described vocal sounds, and sending the song to the Studio.
   if (COPY_VOCAL.test(text)) {
@@ -249,7 +251,10 @@ export function respondSong(input: string, song: SongSpec | undefined): SongRepl
   const genreAsked = findGenre(text)
   const styleAsked = findStyle(soundText(text))
   const target = findTarget(text, song)
-  const soundRequests = parseSoundRequests(soundText(text))
+  // "The guitar" is the chords part, unless the song's guitar plays the lead (the song kit's answer).
+  const leadGuitar = song && /guitar/i.test(song.sounds.lead.name) && !/guitar/i.test(song.sounds.chords.name)
+  const soundRequests = parseSoundRequests(soundText(text)).map((request) =>
+    leadGuitar && request.part === 'chords' && /\bguitars?\b/.test(request.text) && !/\b(chords?|rhythm|strum|power chords?)\b/.test(request.text) ? { ...request, part: 'lead' as const } : request)
 
   // Brand-new song.
   const surprise = /\b(surprise me|anything|whatever|random)\b/.test(text)
@@ -364,11 +369,14 @@ export function respondSong(input: string, song: SongSpec | undefined): SongRepl
     const first = song.sections.find((section, index) => (target.section ? index === target.section - 1 : section.kind === target.kind))
     if (first) edits.push({ type: 'set_bars', bars: Math.max(1, Math.floor(first.bars / 2)), ...target })
   }
+  if (/\b(no|remove|take off|drop|without|kill)\b.*\blift\b|\bunlift\b/.test(text)) edits.push({ type: 'set_lift', on: false, ...target })
+  else if (/\blift\b|\bopen (it|the chorus|the last chorus) up\b|\bbigger (last|final) chorus\b/.test(text)) edits.push({ type: 'set_lift', on: true, ...target })
   if (/\b(add|put|throw in|more)\b.*\bfills?\b/.test(text)) edits.push({ type: 'set_fill', on: true, ...target })
   else if (/\b(no|remove|without|kill)\b.*\bfills?\b/.test(text)) edits.push({ type: 'set_fill', on: false, ...target })
 
   for (const part of partsIn(text)) {
-    if (edits.some((edit) => edit.type === 'regenerate' || edit.type === 'tone' || (edit.type === 'design_sound' && edit.part === part))) {
+    const soundFor = (name: string) => edits.some((edit) => edit.type === 'design_sound' && edit.part === name)
+    if (edits.some((edit) => edit.type === 'regenerate' || edit.type === 'tone') || soundFor(part) || (leadGuitar && part === 'chords' && soundFor('lead'))) {
       if (/\b(bring in|add|put in)\b/.test(text)) edits.push({ type: 'parts', part, on: true, ...target })
       continue
     }

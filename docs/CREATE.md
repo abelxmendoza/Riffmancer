@@ -41,3 +41,19 @@ Describe it like Suno: "shoegaze song with fuzzy wide guitars and a deep sub bas
 - `theme/themes.ts` has six themes, one per genre (ids match the Player's visualizer themes). `theme/store.ts` saves the choice and writes the colours as CSS variables on `<html>`; Tailwind's `bg-primary`, `text-foreground/60` and so on read them, so every screen follows.
 - "Match my song" (on by default) switches the theme when the Create song or Studio session changes genre. Fret understands "blood moon theme", "make it look punk" and "match my song".
 - The skull artwork is recoloured per theme with a CSS filter (`.emblem`); Blood Moon uses an SVG colour matrix in `index.html`.
+
+## Song kit and Send to BandLab
+
+- `song/kit.ts` writes the kit: a two-bar bass hook and a guitar answer as `PartLine`s (notes with step, length, scale degree and velocity), drum patterns A–D, and the 32-bar form. The dials (fills, octaves, rests, accents) shape the seeded randomness. `assistant/kitBrain.ts` holds Fret's wording.
+- `song/export/` builds the BandLab zip: `midi.ts` (song, per part, patterns, README), `render.ts` (one offline render per part with the player's own instruments), `bandlab.ts` (the zip).
+- Tone.Offline swaps Tone's global audio context while it renders. Engine code that builds nodes per note must pass its own `context`, or it breaks the live player and the render.
+
+## Chorus lifts, compressor and filtered delay
+
+- A section with `lift` opens the instruments' filters, adds reverb and brings the parts up (the lead 2.5 dB) through `SynthChannel.setLift`, called from the conductor tick in both the live engine and the stem render. The song kit lifts its final chorus; Fret understands "lift the last chorus".
+- Every instrument has `compress` (0–1) and `delayTone` (0 dark dub echo to 1 bright) in its patch. The echoes run on a send through a filter.
+
+## Sampler
+
+- `song/sampler.ts` finds hits, trims them, guesses the drum, and hears pitch. A loop is sliced into a kit, one hit goes on the drum it sounds like, a pitched note becomes an instrument (`use_my_sound`, a Tone.Sampler pitched from the note it was recorded at).
+- Sounds are stored as WAV in this browser's IndexedDB (`services/mySamples.ts`) and referenced from the song as `mine:<id>`. They don't travel to other browsers.

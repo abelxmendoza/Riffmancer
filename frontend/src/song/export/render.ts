@@ -1,6 +1,6 @@
 import * as Tone from 'tone'
 import { DrumKit } from '../../beatmaker/engine/DrumKit'
-import { SynthChannel } from '../../beatmaker/engine/SynthChannel'
+import { LIFT_GAIN, SynthChannel } from '../../beatmaker/engine/SynthChannel'
 import type { DrumVoice } from '../../beatmaker/genres'
 import { SongConductor } from '../player'
 import { totalBars, type SongSpec } from '../spec'
@@ -18,6 +18,7 @@ export async function renderPart(song: SongSpec, part: MidiPart, samples: Partia
   const seconds = (bars * 4 * 60) / song.bpm + tail
   const rendered = await Tone.Offline(async ({ transport, destination }) => {
     const volume = new Tone.Volume(Tone.gainToDb(Math.max(1e-4, song.levels[part] ?? 1))).connect(destination)
+    let lift: (on: boolean, time: number) => void = () => undefined
     let play: (event: ReturnType<SongConductor['tick']>['events'][number], time: number) => void
     if (part === 'drums') {
       const kit = new DrumKit()
@@ -30,6 +31,7 @@ export async function renderPart(song: SongSpec, part: MidiPart, samples: Partia
       const channel = new SynthChannel(song.sounds[part], VOICES[part])
       channel.output.connect(volume)
       await channel.loaded()
+      lift = (on, time) => channel.setLift(on, time, LIFT_GAIN[part])
       const stepSeconds = 60 / song.bpm / 4
       play = (event, time) => {
         if (event.part !== part) return
@@ -45,7 +47,9 @@ export async function renderPart(song: SongSpec, part: MidiPart, samples: Partia
     let left = bars * 16
     const id = transport.scheduleRepeat((time) => {
       if (left-- <= 0) { transport.clear(id); return }
-      for (const event of conductor.tick().events) play(event, time)
+      const tick = conductor.tick()
+      lift(tick.lift, time)
+      for (const event of tick.events) play(event, time)
     }, '16n', 0)
     transport.start(0)
   }, seconds, 2, 44100)

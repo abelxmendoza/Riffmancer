@@ -6,6 +6,7 @@ import { askSongLive, probeSongLive } from '../../assistant/liveSong'
 import type { LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME } from '../../assistant/persona'
 import { describeOutcome, genreButtons, respondSong, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
+import type { SamplerTarget } from '../../assistant/kitBrain'
 import type { DrumVoice } from '../../beatmaker/genres/types'
 import { sampleLabel, type SampleRef } from '../../song/samples'
 import { SamplesUnavailable, searchSamples } from '../../services/freesound'
@@ -272,7 +273,7 @@ export function CreateScreen() {
       addBot('🎹 Opened Play along under the hood. Play your MIDI keyboard, the screen keys, or the computer keys A to \', with the song\'s own sounds, locked to its key. Hit play on the song first to jam over it.')
       return
     }
-    const reply = respondSong(text, base)
+    const reply = respondSong(text, base, { hasSound: Boolean(lastSound.current) })
 
     if (reply.unknown && live === 'live') {
       const pendingId = addBot('Thinking…', { pending: true })
@@ -319,6 +320,13 @@ export function CreateScreen() {
       return
     }
 
+    if (reply.sampler) {
+      if (reply.text) addBot(reply.text)
+      if (reply.sampler === true) openAddAudio('sound')
+      else void placeSoundRef.current(reply.sampler)
+      return
+    }
+
     if (reply.bandlab) {
       addBot(reply.text)
       if (base) void sendToBandlabRef.current()
@@ -352,6 +360,7 @@ export function CreateScreen() {
   }, [busy, live, player, runEdits, runPlay, singOver, findSamples])
 
   const sendToBandlabRef = useRef<() => Promise<void>>(async () => undefined)
+  const placeSoundRef = useRef<(wants?: SamplerTarget) => Promise<void>>(async () => undefined)
   const sendRef = useRef(send)
   sendRef.current = send
   // Requests typed on other pages arrive here already in the chat.
@@ -428,6 +437,73 @@ export function CreateScreen() {
   }, [exporting, player])
 
   sendToBandlabRef.current = sendToBandlab
+
+  // The sampler: the last sound brought in, so "make it the snare" can move it.
+  const lastSound = useRef<{ mono: Float32Array; sampleRate: number; label: string } | undefined>(undefined)
+  const placeSound = useCallback(async (wants?: SamplerTarget) => {
+    const sound = lastSound.current
+    if (!sound) { addBot('Bring a sound in first: say "sampler" or use + Add audio.'); return }
+    const pendingId = addBot(`🥁 Cutting ${sound.label} into the sampler…`, { pending: true })
+    try {
+      const [{ planSampler, cutHit }, { saveMySample }, { default: toWav }] = await Promise.all([import('../../song/sampler'), import('../../services/mySamples'), import('audiobuffer-to-wav')])
+      const drumWish = wants && !['bass', 'chords', 'lead'].includes(wants) ? (wants as DrumVoice) : undefined
+      const plan = planSampler(sound.mono, sound.sampleRate, drumWish ?? (wants ? 'instrument' : undefined))
+      if (!plan) { resolveMessage(pendingId, "I couldn't find a clear sound in that. Try a closer, louder recording with a little silence around it."); return }
+      const save = async (data: Float32Array) => {
+        const buffer = new AudioBuffer({ numberOfChannels: 1, length: data.length, sampleRate: sound.sampleRate })
+        buffer.copyToChannel(data as Float32Array<ArrayBuffer>, 0)
+        return saveMySample(toWav(buffer))
+      }
+      const name = sound.label.replace(/^(your |the )/i, '').replace(/["“”]/g, '').slice(0, 40) || 'Your sound'
+      let base = currentVersion(historyRef.current)?.song
+      let made = ''
+      if (!base) {
+        base = runEdits([{ type: 'new_song', genre: 'post-punk' }, { type: 'song_kit', fresh: true }], undefined).song
+        made = base ? `There was no song yet, so I wrote a post punk song kit to hear it in, "${base.title}". ` : ''
+      }
+      const edits: SongEdit[] = []
+      let said = ''
+      if (plan.kind === 'instrument') {
+        const data = cutHit(sound.mono, sound.sampleRate, plan.hit)
+        const part = wants === 'bass' || wants === 'chords' || wants === 'lead' ? wants : plan.midi < 48 ? 'bass' : 'lead'
+        edits.push({ type: 'use_my_sound', part, sample: await save(data), root: Math.max(24, Math.min(96, plan.midi)), name })
+        said = `It has a pitch (about MIDI note ${plan.midi}), so it now plays the ${part === 'chords' ? 'chords' : part} on every note, pitched up and down from there.`
+      } else {
+        const hits = plan.kind === 'kit' ? plan.hits : [{ voice: plan.voice, hit: plan.hit }]
+        for (const { voice, hit } of hits) {
+          const data = cutHit(sound.mono, sound.sampleRate, hit)
+          const url = await save(data)
+          edits.push({ type: 'set_sample', voice, sample: { source: 'mine', id: Date.now(), name: hits.length > 1 ? `${name} (${sampleLabel(voice)})` : name, author: 'you', license: 'Yours', licenseUrl: '', page: '', url, duration: data.length / sound.sampleRate } })
+        }
+        said = plan.kind === 'kit'
+          ? `I sliced it at each hit and kept one of each kind: ${hits.map(({ voice }) => sampleLabel(voice)).join(', ')}.`
+          : `It sounds like a ${sampleLabel(plan.voice)}, so it's on the ${sampleLabel(plan.voice)} now.`
+      }
+      const result = runEdits(edits, base)
+      if (!result.song) { resolveMessage(pendingId, result.text || "I couldn't put that sound in the song."); return }
+      resolveMessage(pendingId, `🥁 ${made}${said} It's saved in this browser only. Say "make it the snare", "put it on the bass" or "undo" to move it.`)
+      setFlash('rocking')
+      runPlay({ type: 'play' }, result.song)
+    } catch (reason) {
+      resolveMessage(pendingId, `I couldn't use that sound: ${reason instanceof Error ? reason.message : 'unknown problem'}.`)
+    }
+  }, [runEdits, runPlay])
+
+  const takeSound = useCallback(async (audio: Blob, label: string) => {
+    try {
+      const clip = await decodeClip(await audio.arrayBuffer())
+      const mono = new Float32Array(Math.min(clip.channels[0].length, clip.sampleRate * 30))
+      for (const channel of clip.channels) for (let i = 0; i < mono.length; i++) mono[i] += channel[i] / clip.channels.length
+      lastSound.current = { mono, sampleRate: clip.sampleRate, label }
+      await placeSound()
+    } catch {
+      addBot("I couldn't read that audio. Try a WAV, MP3 or M4A, or record it again.")
+    }
+  }, [placeSound])
+  const takeSoundRef = useRef(takeSound)
+  takeSoundRef.current = takeSound
+  useEffect(() => registerAudioHandler('sound', (handOff) => void takeSoundRef.current(handOff.audio, handOff.label)), [])
+  placeSoundRef.current = placeSound
   const handEdit = useCallback((edit: SongEdit, note: string) => {
     const base = currentVersion(historyRef.current)?.song
     if (!base) return

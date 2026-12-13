@@ -103,6 +103,9 @@ const DESCRIBERS: Describer[] = [
   { word: 'blended', pattern: /\b(parallel|blend(ed)?( distortion| drive)?|keep the (low end|bottom)|clean low end)\b/, patch: (p) => ({ driveMix: 0.5, drive: Math.max(p.drive, 0.35) }) },
   { word: 'clean', pattern: /\b(clean(er)?|pure|pristine|polished|hi-?fi)\b/, patch: () => ({ drive: 0, driveType: undefined, driveMix: undefined }), kit: () => ({ drive: 0 }) },
   { word: 'spacey', pattern: /\b(spac(e|ey|y|ier)|dream(y|ier)?|ethereal|wash(ed|y)?|ambient|cavern(ous)?|reverb(y)?|wet(ter)?|haunting|atmospheric|shoegaz(e|ey))\b/, patch: (p) => ({ reverb: clamp(p.reverb + 0.35), delay: clamp(p.delay + 0.15) }), kit: (k) => ({ room: clamp(k.room + 0.3) }) },
+  { word: 'compressed', pattern: /\b(compress(ed|ion|or)?|squash(ed|y)?|glued?|even(ed)? out|sits? (up )?front)\b/, patch: (p) => ({ compress: clamp((p.compress ?? 0) + 0.5) }), kit: (k) => ({ kickPunch: clamp(k.kickPunch + 0.1) }) },
+  { word: 'dub echo', pattern: /\b(dub (echo|delay)|filtered (echo|delay)|dark (echo|delay)|tape (echo|delay)|lo-?fi (echo|delay)|warm (echo|delay))\b/, patch: (p) => ({ delay: clamp(Math.max(p.delay, 0.25) + 0.15), delayTone: 0.15 }) },
+  { word: 'bright echo', pattern: /\b(bright|crisp|clear|digital|shimmer(y|ing)?) (echo|delay)s?\b/, patch: (p) => ({ delay: clamp(Math.max(p.delay, 0.2) + 0.1), delayTone: 0.95 }) },
   { word: 'echoey', pattern: /\b(echo(ey|y|es)?|delay(ed)?|dub(by)?|bouncing)\b/, patch: (p) => ({ delay: clamp(p.delay + 0.35) }) },
   { word: 'dry', pattern: /\b(dry|tight(er)?|close|in your face|upfront)\b/, patch: () => ({ reverb: 0.03, delay: 0 }), kit: (k) => ({ room: 0.03, kickDecay: Math.max(0.15, k.kickDecay * 0.75), snareDecay: Math.max(0.08, k.snareDecay * 0.8) }) },
   { word: 'wide', pattern: /\b(wide(r)?|lush(er)?|chorus(ed|y)|detuned|stereo|shimmer(y|ing)?|wobbl(y|ier)|warbl(y|ing)|wonky|seasick)\b/, patch: (p) => ({ chorus: clamp(p.chorus + 0.4), spread: Math.max(p.spread, 30) }) },
@@ -257,7 +260,7 @@ export function soundWords(): string[] {
 export const PATCH_RANGES: Partial<Record<keyof SynthPatch, [number, number]>> = {
   spread: [0, 60], octave: [-2, 2], attack: [0.001, 2], decay: [0.01, 3], sustain: [0, 1], release: [0.01, 4],
   cutoff: [100, 16000], resonance: [0.1, 20], filterEnv: [0, 6], filterDecay: [0.01, 2],
-  drive: [0, 1], driveTone: [0, 1], driveMix: [0, 1], chorus: [0, 1], delay: [0, 1], reverb: [0, 1], glide: [0, 0.5], volume: [-30, 0],
+  drive: [0, 1], driveTone: [0, 1], driveMix: [0, 1], chorus: [0, 1], compress: [0, 1], delay: [0, 1], delayTone: [0, 1], reverb: [0, 1], glide: [0, 0.5], volume: [-30, 0],
 }
 
 export const KIT_RANGES: Record<Exclude<keyof KitPatch, 'set'>, [number, number]> = {

@@ -121,3 +121,55 @@ describe('asking Fret', () => {
     expect(respondSong('send it to bandlab', kitted).bandlab).toBe(true)
   })
 })
+
+describe('kit effects and lift', () => {
+  it('gives the kit a compressed bass, a filtered-delay guitar and a lifted final chorus', async () => {
+    const { applyEdits, emptySong } = await import('./edit')
+    const { song } = applyEdits(emptySong(), [{ type: 'new_song', genre: 'post-punk' }, { type: 'song_kit', fresh: true }])
+    expect(song.sounds.bass.compress).toBeGreaterThan(0)
+    expect(song.sounds.lead.delayTone).toBeLessThan(0.5)
+    expect(song.sections.at(-1)?.lift).toBe(true)
+  })
+
+  it('lifts the last chorus by default and can take it off', async () => {
+    const { applyEdits, emptySong } = await import('./edit')
+    const base = applyEdits(emptySong(), [{ type: 'new_song', genre: 'punk' }]).song
+    const lifted = applyEdits(base, [{ type: 'set_lift', on: true }]).song
+    const last = lifted.sections.map((section) => section.kind).lastIndexOf('chorus')
+    expect(lifted.sections[last].lift).toBe(true)
+    expect(lifted.sections.filter((section) => section.lift)).toHaveLength(1)
+    expect(applyEdits(lifted, [{ type: 'set_lift', on: false }]).song.sections.some((section) => section.lift)).toBe(false)
+  })
+
+  it('marks lifted sections on the conductor tick', async () => {
+    const { SongConductor } = await import('./player')
+    const { applyEdits, emptySong } = await import('./edit')
+    const { song } = applyEdits(emptySong(), [{ type: 'new_song', genre: 'post-punk' }, { type: 'song_kit', fresh: true }])
+    const conductor = new SongConductor(() => song)
+    const lifts = Array.from({ length: 32 * 16 }, () => conductor.tick().lift)
+    expect(lifts.slice(0, 16).some(Boolean)).toBe(false)
+    expect(lifts.at(-1)).toBe(true)
+  })
+})
+
+describe('Fret words for the new effects', () => {
+  it('understands lifts, compression and dub echo', async () => {
+    const { respondSong } = await import('../assistant/songBrain')
+    const { applyEdits, emptySong } = await import('./edit')
+    const base = applyEdits(emptySong(), [{ type: 'new_song', genre: 'post-punk' }]).song
+    expect(respondSong('lift the last chorus', base).edits.some((edit) => edit.type === 'set_lift')).toBe(true)
+    const { designPatch } = await import('./sound')
+    expect(designPatch('compressed guitar with a dub echo', base.sounds.lead, 'lead')?.patch.compress).toBeGreaterThan(0)
+    expect(designPatch('compressed guitar with a dub echo', base.sounds.lead, 'lead')?.patch.delayTone).toBeLessThan(0.5)
+  })
+})
+
+describe('the guitar in a song kit', () => {
+  it('sends "the guitar" to the guitar answer on the lead', async () => {
+    const { applyEdits, emptySong } = await import('./edit')
+    const { song } = applyEdits(emptySong(), [{ type: 'new_song', genre: 'post-punk' }, { type: 'song_kit', fresh: true }])
+    const reply = respondSong('make the guitar compressed with a dub echo', song)
+    expect(reply.edits.find((edit) => edit.type === 'design_sound')).toMatchObject({ part: 'lead' })
+    expect(reply.edits.some((edit) => edit.type === 'parts')).toBe(false)
+  })
+})

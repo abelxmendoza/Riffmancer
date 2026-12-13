@@ -67,6 +67,12 @@ export const SONG_TOOLS: ToolDefinition[] = [
   { name: 'move_section', description: 'Move a section to a new position.', input_schema: { type: 'object', properties: { section, to: { type: 'integer', minimum: 1 } }, required: ['section', 'to'] } },
   { name: 'set_bars', description: 'Set how many bars target sections last (1–32).', input_schema: { type: 'object', properties: { bars: { type: 'integer', minimum: 1, maximum: 32 }, ...target }, required: ['bars'] } },
   { name: 'set_fill', description: 'Turn the drum fill at the end of target sections on or off.', input_schema: { type: 'object', properties: { on: { type: 'boolean' }, ...target }, required: ['on'] } },
+  { name: 'set_lift', description: 'Chorus lift on or off for target sections (default: the last chorus): filters open, reverb grows, the guitar and lead come up 2-3 dB, a written melody plays an octave up.', input_schema: { type: 'object', properties: { on: { type: 'boolean' }, ...target }, required: ['on'] } },
+  {
+    name: 'song_kit',
+    description: 'Song kit: a two-bar plucked-bass hook, four related drum patterns (A verse, B chorus, C breakdown, D fill), a sparse clean-guitar answer and a 32-bar form (intro, verse, chorus, breakdown, final lifted chorus). piece rewrites one part of an existing kit; dials (0-100) set the randomness.',
+    input_schema: { type: 'object', properties: { piece: { type: 'string', enum: ['hook', 'answer', 'drums', 'all'] }, fresh: { type: 'boolean', description: 'Start a new kit and its sounds' }, dials: { type: 'object', properties: { fills: { type: 'integer', minimum: 0, maximum: 100 }, octaves: { type: 'integer', minimum: 0, maximum: 100 }, rests: { type: 'integer', minimum: 0, maximum: 100 }, accents: { type: 'integer', minimum: 0, maximum: 100 } }, additionalProperties: false } } },
+  },
   { name: 'set_progression', description: 'Set the chords as scale degrees 1–7, one per bar, repeating (e.g. [1, 6, 3, 7]).', input_schema: { type: 'object', properties: { progression: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 }, minItems: 1, maxItems: 8 }, ...target }, required: ['progression'] } },
   {
     name: 'set_drums',

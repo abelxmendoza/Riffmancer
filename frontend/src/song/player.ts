@@ -9,6 +9,8 @@ export interface SongTick extends Tick {
   barInSection: number
   /** True on the step where the song wrapped back to the start (or the looped section restarted). */
   wrapped: boolean
+  /** The section is a lifted chorus: the instruments open up (see SynthChannel.setLift). */
+  lift: boolean
 }
 
 const ENERGY_VELOCITY = { 1: 0.72, 2: 0.88, 3: 1 } as const
@@ -137,7 +139,7 @@ export class SongConductor {
     const scale = ENERGY_VELOCITY[section.energy]
     const scaled = events.map((event) => ({ ...event, velocity: Math.min(1, event.velocity * scale) }))
 
-    const tick: SongTick = { step: this.step, bar: this.bar, degree, fill, events: scaled, sectionIndex: index, barInSection, wrapped }
+    const tick: SongTick = { step: this.step, bar: this.bar, degree, fill, events: scaled, sectionIndex: index, barInSection, wrapped, lift: Boolean(section.lift) }
     this.step += 1
     if (this.step >= STEPS) {
       this.step = 0

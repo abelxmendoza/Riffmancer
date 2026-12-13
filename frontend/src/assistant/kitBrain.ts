@@ -1,3 +1,4 @@
+import type { DrumVoice } from '../beatmaker/genres/types'
 import type { SongEdit } from '../song/edit'
 import type { KitPiece } from '../song/kit'
 import { KIT_DIALS, type KitDials, type SongSpec } from '../song/spec'
@@ -38,9 +39,32 @@ export function parseDials(text: string, current: KitDials): Partial<KitDials> |
   return Object.keys(dials).length ? dials : undefined
 }
 
-export interface KitReply { text: string; edits: SongEdit[]; bandlab?: boolean }
+/** Where the player wants their sampler sound: a drum, or a part to play it pitched. */
+export type SamplerTarget = DrumVoice | 'bass' | 'chords' | 'lead'
 
-export function kitReply(text: string, song: SongSpec | undefined, genre?: string): KitReply | undefined {
+export const SAMPLER = /\bsampler\b|\b(record|sample|upload|use|add)\b.{0,20}\b(my own|my|a) (sound|hit|sample|noise|drum hit)s?\b|\bslice (a|my|the) (loop|beat|break)\b|\bchop (a|my|the|up) (loop|beat|break|sample)\b/
+
+const SAMPLER_TARGETS: [SamplerTarget, RegExp][] = [
+  ['kick', /\bkick\b/], ['snare', /\bsnare\b/], ['clap', /\bclap\b/], ['rim', /\brim(shot)?\b/],
+  ['closedHat', /\b(closed )?hi-?hats?\b|\bhats?\b/], ['openHat', /\bopen hi-?hat\b/], ['crash', /\bcrash\b|\bcymbal\b/], ['ride', /\bride\b/],
+  ['tomLow', /\b(floor |low )?toms?\b/], ['bass', /\bbass\b/], ['lead', /\b(lead|melody|guitar|instrument)\b/], ['chords', /\bchords?\b|\bpad\b/],
+]
+
+/** "make it the snare", "put my sound on the lead": moves the last sampler sound. */
+export function samplerTarget(text: string): SamplerTarget | undefined {
+  if (!/\b(make|use|put|play|move|try)\b.{0,25}\b(it|that|this|my (sound|sample|hit)|the (sound|sample|hit))\b/.test(text)) return undefined
+  const open = /\bopen hi-?hat\b/.test(text)
+  if (open) return 'openHat'
+  for (const [target, pattern] of SAMPLER_TARGETS) if (pattern.test(text)) return target
+  return undefined
+}
+
+export interface KitReply { text: string; edits: SongEdit[]; bandlab?: boolean; sampler?: boolean | SamplerTarget }
+
+export function kitReply(text: string, song: SongSpec | undefined, genre?: string, hasSound = false): KitReply | undefined {
+  const target = hasSound ? samplerTarget(text) : undefined
+  if (target) return { text: '', edits: [], sampler: target }
+  if (SAMPLER.test(text)) return { text: '🎛️ Sampler: record or upload a sound. One drum hit goes on the drum it sounds like, a loop gets sliced into a kit, and a note with a pitch becomes an instrument you can play on every note.', edits: [], sampler: true }
   if (BANDLAB.test(text)) return { text: '📦 Packing it for BandLab: song MIDI, the drum patterns, MIDI per part, a WAV per part and a mix, with a note on the tempo and key. Drag the files into BandLab Studio.', edits: [], bandlab: true }
   if (SONG_KIT.test(text)) {
     const edits: SongEdit[] = genre && genre !== song?.genreId ? [{ type: 'new_song', genre }, { type: 'song_kit', fresh: true }] : [{ type: 'song_kit', fresh: true }]

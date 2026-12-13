@@ -49,6 +49,7 @@ export type SongEdit =
   | { type: 'move_section'; section: number; to: number }
   | ({ type: 'set_bars'; bars: number } & Target)
   | ({ type: 'set_fill'; on: boolean } & Target)
+  | ({ type: 'set_lift'; on: boolean } & Target)
   | ({ type: 'set_progression'; progression: number[] } & Target)
   | ({ type: 'set_drums'; drums: DrumPatternText } & Target)
   | ({ type: 'set_bass'; pattern: string } & Target)
@@ -59,6 +60,8 @@ export type SongEdit =
   | { type: 'design_sound'; part: SoundPart; description?: string; settings?: Record<string, unknown> }
   /** Puts a real recorded hit on one drum, or takes it off (no sample) to go back to the synth drum. */
   | { type: 'set_sample'; voice: DrumVoice; sample?: SampleRef }
+  /** Plays one of the player's own sampler sounds as an instrument, pitched from the note it was recorded at. */
+  | { type: 'use_my_sound'; part: 'bass' | 'chords' | 'lead'; sample: string; root: number; name?: string }
   /** A totally different song in the same genre or style: new sounds, tempo, key, parts and shape. */
   | { type: 'next_song' }
   | { type: 'song_kit'; piece?: KitPiece; dials?: Partial<KitDials>; fresh?: boolean }
@@ -335,6 +338,15 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
     }
     case 'set_fill':
       return { song: mapSections(song, edit, (section) => ({ ...section, fill: Boolean(edit.on) })), summary: `${edit.on ? 'added a drum fill at the end of' : 'took the fill out of'} ${targetName(song, edit)}` }
+    case 'set_lift': {
+      // No target: the last chorus, where a lift usually goes.
+      const where: Target = edit.section !== undefined || edit.kind ? edit : (() => {
+        const last = song.sections.map((section) => section.kind).lastIndexOf('chorus')
+        return last >= 0 ? { section: last + 1 } : {}
+      })()
+      if (!where.section && !where.kind && edit.on) fail('there is no chorus to lift; say which section')
+      return { song: mapSections(song, { ...edit, ...where }, (section) => ({ ...section, lift: Boolean(edit.on) || undefined })), summary: edit.on ? `lifted ${targetName(song, where)}: the filters open, the reverb grows, the guitar comes up and the written melody jumps an octave` : `took the lift off ${targetName(song, where)}` }
+    }
     case 'set_progression': {
       if (!Array.isArray(edit.progression) || edit.progression.length < 1 || edit.progression.length > 8) fail('a progression is 1–8 scale degrees')
       return { song: mapSections(song, edit, (section) => ({ ...section, progression: edit.progression.map(Number) })), summary: `set the chords in ${targetName(song, edit)} to ${edit.progression.join('-')}` }
@@ -392,6 +404,7 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const sample = validSample(edit.sample)
       if (!sample) fail('that sample is not a Freesound preview I can load')
       samples[edit.voice] = sample
+      if (sample!.source === 'mine') return { song: { ...song, samples }, summary: `put your sound "${sample!.name}" on the ${label}` }
       return { song: { ...song, samples }, summary: `put a real ${label} on: "${sample!.name}" by ${sample!.author} (${sample!.license})` }
     }
     case 'next_song':
@@ -431,6 +444,17 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const patch = instrumentPatch(id)
       if (!patch) fail(`I don't have an instrument called "${edit.instrument}"`)
       return { song: { ...song, sounds: { ...song.sounds, [edit.part]: patch! } }, summary: `put the ${partName} on ${getInstrument(id)!.name.toLowerCase()}` }
+    }
+    case 'use_my_sound': {
+      if (!['bass', 'chords', 'lead'].includes(edit.part)) fail(`unknown part "${edit.part}"`)
+      if (!/^mine:[a-z0-9-]{1,40}$/.test(String(edit.sample))) fail('that is not one of your sounds')
+      const root = Math.round(Number(edit.root))
+      if (!(root >= 24 && root <= 96)) fail('the sound needs a note between C1 and C7')
+      const name = String(edit.name ?? 'Your sound').slice(0, 60)
+      const current = song.sounds[edit.part]
+      const patch = { ...current, name, sample: edit.sample, sampleRoot: root, attack: 0.002, release: 0.4, cutoff: Math.max(current.cutoff, 3000), drive: 0, driveType: undefined, octave: 0 }
+      const partName = edit.part === 'lead' ? 'lead' : edit.part
+      return { song: { ...song, sounds: { ...song.sounds, [edit.part]: patch } }, summary: `put your sound "${name}" on the ${partName}, pitched to play every note` }
     }
     case 'set_riff': {
       if (!edit.riff) {
