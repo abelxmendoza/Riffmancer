@@ -10,7 +10,19 @@ const STARTS: { route: Route; icon: string; title: string; body: string }[] = [
   { route: 'studio', icon: '🎤', title: 'Record vocals', body: 'Sing over your instrumental with vocal presets for your genre, then export the mix.' },
 ]
 
-/** Home: what Riffmancer is, and three ways to start. */
+/** What else it can do, each with where it lives (and an optional ask for Fret). */
+const FEATURES: { route: Route; icon: string; title: string; body: string; prompt?: string }[] = [
+  { route: 'create', icon: '🎧', title: 'Make one like a song you love', body: 'Upload or record a song. Fret hears its tempo, key and sound and writes a brand-new one in that spirit.' },
+  { route: 'create', icon: '📦', title: 'Song kit to BandLab', body: 'A bass hook, drum patterns, a guitar answer and a 32-bar form. One click zips the MIDI and stems for BandLab.', prompt: 'Make a song kit' },
+  { route: 'create', icon: '🥁', title: 'Any sound becomes an instrument', body: 'Record a clap, a loop or one note and play it as your drums, bass or lead.' },
+  { route: 'create', icon: '🎚️', title: 'Copy a sound you love', body: 'Fret estimates a song\'s distortion, chorus, echo and room, and its vocal effects for your own voice.' },
+  { route: 'studio', icon: '✍️', title: 'Lyrics that land on the beat', body: 'A stress check for every line, rhymes from settled to open, and inspiration from any artist, album or song.' },
+  { route: 'studio', icon: '🎤', title: 'Karaoke with a singing guide', body: 'Your lyrics follow the beat, with suggested notes, held words and effects for every line.' },
+  { route: 'player', icon: '🔪', title: 'Split songs into stems', body: 'Vocals, drums, bass and the rest, with the local Riffmancer server running.' },
+  { route: 'player', icon: '🌀', title: 'Play it back with visuals', body: 'A music player with MilkDrop and genre-colored visualizers.' },
+]
+
+/** Home: what Riffmancer is, three ways to start, and what else it does. */
 export function Landing() {
   return (
     <div className="space-y-12 pb-16">
@@ -21,7 +33,7 @@ export function Landing() {
             <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl">
               Raise riffs<br />from the <span className="text-primary">dead.</span>
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-8 text-foreground/70">Make songs, riffs and vocals by just asking. No production skills needed.</p>
+            <p className="mt-5 max-w-xl text-lg leading-8 text-foreground/70">Make songs, riffs, lyrics and vocals by just asking, then take them to BandLab. No production skills needed.</p>
           </div>
           <img src="/riffmancer-emblem.webp" width={480} height={480} alt="Riffmancer skull emblem made of musical notation" className="emblem order-first mx-auto w-full max-w-[480px] rounded-3xl lg:order-none shadow-[0_0_80px_color-mix(in_oklab,var(--color-primary)_18%,transparent)]" />
         </div>
@@ -31,6 +43,19 @@ export function Landing() {
               <span className="text-3xl" aria-hidden="true">{start.icon}</span>
               <span className="mt-2 block font-display text-xl font-black uppercase">{start.title} →</span>
               <span className={`mt-1 block text-sm leading-6 ${index === 0 ? 'text-background/80' : 'text-foreground/60'}`}>{start.body}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="features-title">
+        <h2 id="features-title" className={SECTION_LABEL}>What else it does</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {FEATURES.map((feature) => (
+            <a key={feature.title} href={hrefFor(feature.route)} onClick={feature.prompt ? () => dispatchSongPrompt(feature.prompt!) : undefined} className="rounded-3xl border border-foreground/10 bg-surface p-4 transition hover:border-primary hover:bg-primary/5">
+              <span className="text-2xl" aria-hidden="true">{feature.icon}</span>
+              <span className="mt-1 block font-black text-foreground">{feature.title}</span>
+              <span className="mt-1 block text-sm leading-6 text-foreground/60">{feature.body}</span>
             </a>
           ))}
         </div>
@@ -50,7 +75,7 @@ export function Landing() {
       <section aria-labelledby="meet-fret" className="grid items-center gap-6 rounded-[2rem] border border-foreground/10 bg-surface px-6 py-8 sm:px-10 md:grid-cols-[minmax(0,1fr)_220px]">
         <div>
           <h2 id="meet-fret" className="font-display text-2xl font-black uppercase text-foreground">Fret does the knob-turning</h2>
-          <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Fret is on every page and remembers your conversation. Say "make a dark post punk song", "tab my riff in drop D" or "make my vocals sound like this song". Got audio? Hit <strong className="text-foreground">+ Add audio</strong> and Fret asks what to do with it.</p>
+          <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Fret is on every page and remembers your conversation. Say "make a dark post punk song", "tab my riff in drop D", "check my stresses", "lyric inspiration from Joy Division" or "send it to BandLab". Fret can even take the wheel and drive the app while you watch. Got audio? Hit <strong className="text-foreground">+ Add audio</strong> and Fret asks what to do with it.</p>
           <button type="button" onClick={openAssistant} className="btn-outline mt-4">Ask Fret</button>
         </div>
         <FretBot pose="full" mood="rocking" size={200} title="Fret, Riffmancer's skull-bot roadie, headbanging and throwing the horns" className="mx-auto drop-shadow-[0_24px_40px_rgba(0,0,0,0.55)]" />
