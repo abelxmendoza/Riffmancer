@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DRUM_VOICES, GENRES, allPatches } from '.'
+import { DRUM_VOICES, GENRES, allPatches, variationLibraryFor } from '.'
+import { validateVariationLibrary } from '../arrangement/validation'
 
 const DRUM_CHARS = /^[Xxo.]{16}$/
 const BASS_CHARS = /^[Rr3578.-]{16}$/
@@ -38,5 +39,14 @@ describe('genre registry', () => {
     const names = allPatches().map((patch) => patch.name)
     expect(new Set(names).size).toBe(names.length)
     for (const genre of GENRES) expect(names).toContain(genre.sounds.lead.name)
+  })
+
+  it('normalizes every legacy genre into a structurally valid variation library', () => {
+    for (const genre of GENRES) {
+      const normalized = { ...genre, variations: variationLibraryFor(genre) }
+      expect(validateVariationLibrary(normalized), genre.name).toEqual([])
+      expect(normalized.variations.progressions).toHaveLength(1)
+      expect(normalized.variations.structures).toHaveLength(1)
+    }
   })
 })

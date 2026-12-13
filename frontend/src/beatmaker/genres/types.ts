@@ -1,4 +1,7 @@
 import type { ChordVoicing, ScaleName } from '../theory'
+import type { GenreVariationLibrary } from '../arrangement/types'
+
+export type { GenreVariationLibrary } from '../arrangement/types'
 
 export const DRUM_VOICES = ['kick', 'snare', 'clap', 'rim', 'closedHat', 'openHat', 'ride', 'crash', 'tomHigh', 'tomLow'] as const
 export type DrumVoice = (typeof DRUM_VOICES)[number]
@@ -87,6 +90,8 @@ export interface GenreDefinition {
   bass: string
   /** Chord rhythm, 16 characters. `X` accent, `x` hit, `m` palm-muted chug, `-` hold, `.` rest. */
   chords: string
-  sounds: { bass: SynthPatch; chords: SynthPatch; lead: SynthPatch; kit: KitPatch }
+  sounds: { bass: SynthPatch; chords: SynthPatch; lead: SynthPatch; riff?: SynthPatch; kit: KitPatch }
+  /** Optional rich arrangement data. Legacy genres are normalized at runtime. */
+  variations?: GenreVariationLibrary
   tips: string[]
 }
