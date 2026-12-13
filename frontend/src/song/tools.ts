@@ -1,3 +1,4 @@
+import { DRIVE_TYPES } from '../audio/drive'
 import { DRUM_VOICES, GENRES } from '../beatmaker/genres'
 import { SCALES } from '../beatmaker/theory'
 import { SYNTH_TWEAKS } from '../beatmaker/tweak'
@@ -89,6 +90,7 @@ export const SONG_TOOLS: ToolDefinition[] = [
           description: 'Optional exact numbers, applied after the description. Synth parts: wave (sine, triangle, sawtooth, square, fatsawtooth, fatsquare, fattriangle) and these ranges; drums: the kit ranges.',
           properties: {
             wave: { type: 'string', enum: ['sine', 'triangle', 'sawtooth', 'square', 'fatsawtooth', 'fatsquare', 'fattriangle'] },
+            driveType: { type: 'string', enum: [...DRIVE_TYPES], description: 'Distortion flavour: overdrive (warm amp), distortion (hard), fuzz (buzzy), tape (soft), bitcrush (8-bit). Set drive above 0 too.' },
             ...Object.fromEntries(Object.entries({ ...PATCH_RANGES, ...KIT_RANGES }).map(([key, [minimum, maximum]]) => [key, { type: 'number', minimum, maximum }])),
           },
           additionalProperties: false,

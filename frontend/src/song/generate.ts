@@ -68,6 +68,12 @@ const LEAD_RHYTHMS: Record<string, string[]> = {
 const GENERIC_RHYTHMS = ['n---n---n-n-n---', 'n-n-n---n-n-n---']
 
 export const BASS_VARIANTS = ['R-------R-------', 'R.R.R.R.R.R.R.R.', 'R..R..R.R..R..R.', 'R-5-R-5-R-5-8-5-', 'R.r.R.r.5.r.R.r.']
+
+/** Post punk bass carries the tune: busy eighths that climb to the octave and walk back down. */
+export const POST_PUNK_BASS = ['R.r.8.r.5.r.8.5.', 'R.8.R.8.5.8.3.5.', 'R-R.8.7.5-5.3.5.', '8.5.R.5.8.5.7.5.', 'R.R.3.5.8.8.7.5.', 'R.5.8.5.R.5.7.8.']
+
+/** The bass lines to pick from when Fret writes a new one for this genre. */
+export const bassVariantsFor = (genreId: string) => (genreId === 'post-punk' ? POST_PUNK_BASS : BASS_VARIANTS)
 export const CHORD_VARIANTS = ['X---------------', 'X-x-X-x-X-x-X-x-', 'X..X..X.X..X..X.', 'X---X---X---X---', 'x.x.x.x.x.x.x.x.']
 
 const TITLE_WORDS = {

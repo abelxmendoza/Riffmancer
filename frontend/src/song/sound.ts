@@ -1,4 +1,5 @@
 import type { SynthPart } from '../beatmaker/engine/types'
+import { isDriveType } from '../audio/drive'
 import { DEFAULT_KIT, DEFAULT_PATCH, type KitPatch, type SynthPatch } from '../beatmaker/genres'
 import { getInstrument, isDrumSet, namedInstrument, type RealInstrument } from './instruments'
 
@@ -28,12 +29,13 @@ interface Instrument {
  */
 const INSTRUMENTS: Instrument[] = [
   // Bass.
+  { name: 'post punk bass', family: /post punk bass|bass guitar|pick/i, part: 'bass', pattern: /\bpost[ -]?punk bass\b|\b(melodic|lead|chorus(ed|y)?|high|hooky) bass\b|\bbass up the neck\b|\bbass (as|like) a lead\b/, patch: { sample: 'electric_bass_pick', wave: 'triangle', octave: 0, attack: 0.003, decay: 0.35, sustain: 0.55, release: 0.15, cutoff: 2600, filterEnv: 1.8, filterDecay: 0.1, drive: 0.35, driveType: 'overdrive', driveTone: 0.7, driveMix: 0.55, chorus: 0.45, delay: 0.12, reverb: 0.12, volume: -7 } },
   { name: '808 bass', family: /808/i, part: 'bass', pattern: /\b808s?\b(?! (drums?|kit|kick|snare))/, patch: { wave: 'sine', octave: -1, attack: 0.002, decay: 1.2, sustain: 0.7, release: 0.5, cutoff: 900, filterEnv: 0, drive: 0.2, glide: 0.06, reverb: 0, volume: -5 } },
   { name: 'sub bass', family: /\bsub\b|808/i, part: 'bass', pattern: /\bsub(\s|-)?bass\b|\bsubs\b/, patch: { wave: 'sine', octave: -1, sustain: 0.95, release: 0.2, cutoff: 700, filterEnv: 0, reverb: 0, volume: -5 } },
   { name: 'reese bass', family: /reese/i, part: 'bass', pattern: /\breese\b|\bgrowl(y|ing)? bass\b|\bneuro bass\b/, patch: { wave: 'fatsawtooth', spread: 35, octave: -1, cutoff: 700, resonance: 3, filterEnv: 0.8, sustain: 0.9, drive: 0.45, chorus: 0.3, reverb: 0.05, volume: -9 } },
   { name: 'wobble bass', part: 'bass', pattern: /\bwobbl(e|y) bass\b|\bdubstep bass\b/, patch: { wave: 'sawtooth', octave: -1, cutoff: 500, resonance: 9, filterEnv: 3, filterDecay: 0.3, drive: 0.5, sustain: 0.8, volume: -9 } },
   { name: 'acid bass', part: 'bass', pattern: /\bacid\b|\b303\b|\bsquelch(y)?\b/, patch: { wave: 'sawtooth', cutoff: 380, resonance: 13, filterEnv: 4, filterDecay: 0.15, decay: 0.15, sustain: 0.35, drive: 0.35, glide: 0.06, volume: -11 } },
-  { name: 'fuzz bass', family: /fuzz|distorted/i, part: 'bass', pattern: /\b(fuzz|fuzzy|distorted|overdriven|dirty|gritty) bass\b/, patch: { wave: 'square', octave: -1, cutoff: 1500, filterEnv: 0.8, sustain: 0.8, drive: 0.7, reverb: 0.05, volume: -10 } },
+  { name: 'fuzz bass', family: /fuzz|distorted/i, part: 'bass', pattern: /\b(fuzz|fuzzy|distorted|overdriven|dirty|gritty) bass\b/, patch: { wave: 'square', octave: -1, cutoff: 1500, filterEnv: 0.8, sustain: 0.8, drive: 0.7, driveType: 'fuzz', driveMix: 0.75, reverb: 0.05, volume: -10 } },
   { name: 'slap bass', family: /bass guitar|slap/i, part: 'bass', pattern: /\bslap(ped|py)? bass\b|\bfunk(y)? bass\b/, patch: { sample: 'slap_bass_1', wave: 'triangle', octave: -1, attack: 0.003, decay: 0.3, sustain: 0.4, release: 0.12, cutoff: 2200, filterEnv: 2, filterDecay: 0.1, drive: 0.1, reverb: 0.04, volume: -7 } },
   { name: 'picked bass', family: /bass guitar|pick/i, part: 'bass', pattern: /\bpick(ed)? bass\b|\bpunk bass\b/, patch: { sample: 'electric_bass_pick', wave: 'triangle', octave: -1, attack: 0.003, decay: 0.3, sustain: 0.5, release: 0.12, cutoff: 2000, filterEnv: 1.8, filterDecay: 0.1, drive: 0.3, reverb: 0.04, volume: -7 } },
   { name: 'fretless bass', family: /bass guitar|fretless/i, part: 'bass', pattern: /\bfretless\b/, patch: { sample: 'fretless_bass', wave: 'sine', octave: -1, attack: 0.01, decay: 0.5, sustain: 0.6, release: 0.2, cutoff: 1400, filterEnv: 0.6, glide: 0.04, reverb: 0.1, volume: -7 } },
@@ -92,8 +94,13 @@ const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, v
 const DESCRIBERS: Describer[] = [
   { word: 'dark', pattern: /\b(dark(er)?|murk(y|ier)|muffled|warm(er)?|mellow(er)?|round(er)?|deep(er)?|smooth(er)?)\b/, patch: (p) => ({ cutoff: Math.max(200, p.cutoff * 0.55) }), kit: (k) => ({ snareBrightness: Math.max(1500, k.snareBrightness * 0.65), kickPitch: Math.max(24, k.kickPitch - 4) }) },
   { word: 'bright', pattern: /\b(bright(er)?|crisp(y|er|ier)?|sparkl(y|ier|ing)|air(y|ier)|shin(y|ier)|glass(y|ier)|cutting|sharp(er)?)\b/, patch: (p) => ({ cutoff: Math.min(14000, p.cutoff * 1.8) }), kit: (k) => ({ snareBrightness: Math.min(9000, k.snareBrightness * 1.4), hatDecay: Math.max(0.02, k.hatDecay * 0.8) }) },
-  { word: 'distorted', pattern: /\b(distort(ed|ion)?|fuzz(y|ier|ed)?|gritt?(y|ier)|dirt(y|ier)|crunch(y|ier)?|saturated|overdriven|raw(er)?|nast(y|ier)|filth(y|ier)|blown[ -]?out|growl(y|ier|ing)?)\b/, patch: (p) => ({ drive: clamp(Math.max(p.drive, 0.35) + 0.3) }), kit: (k) => ({ drive: clamp(k.drive + 0.35) }) },
-  { word: 'clean', pattern: /\b(clean(er)?|pure|pristine|polished|hi-?fi)\b/, patch: () => ({ drive: 0 }), kit: () => ({ drive: 0 }) },
+  { word: 'fuzzy', pattern: /\b(fuzz(y|ier|ed)?|blown[ -]?out|muff|buzz(y|saw))\b/, patch: (p) => ({ drive: clamp(Math.max(p.drive, 0.4) + 0.3), driveType: 'fuzz' }), kit: (k) => ({ drive: clamp(k.drive + 0.35) }) },
+  { word: 'overdriven', pattern: /\b(overdriv(en|e)|crunch(y|ier)?|driven|tube|valve|amp(ed)?[ -]up|warm drive)\b/, patch: (p) => ({ drive: clamp(Math.max(p.drive, 0.3) + 0.2), driveType: 'overdrive' }), kit: (k) => ({ drive: clamp(k.drive + 0.25) }) },
+  { word: 'saturated', pattern: /\b(saturat(ed|ion)|tape)\b/, patch: (p) => ({ drive: clamp(Math.max(p.drive, 0.3) + 0.15), driveType: 'tape' }), kit: (k) => ({ drive: clamp(k.drive + 0.2) }) },
+  { word: 'bitcrushed', pattern: /\b(bit-?crush(ed|er)?|8-?bit|crushed|chiptune|decimated|glitch(y|ed)?)\b/, patch: (p) => ({ drive: clamp(Math.max(p.drive, 0.4) + 0.2), driveType: 'bitcrush' }), kit: (k) => ({ drive: clamp(k.drive + 0.3) }) },
+  { word: 'distorted', pattern: /\b(distort(ed|ion)?|gritt?(y|ier)|dirt(y|ier)|raw(er)?|nast(y|ier)|filth(y|ier)|growl(y|ier|ing)?)\b/, patch: (p) => ({ drive: clamp(Math.max(p.drive, 0.35) + 0.3), driveType: p.driveType ?? 'distortion' }), kit: (k) => ({ drive: clamp(k.drive + 0.35) }) },
+  { word: 'blended', pattern: /\b(parallel|blend(ed)?( distortion| drive)?|keep the (low end|bottom)|clean low end)\b/, patch: (p) => ({ driveMix: 0.5, drive: Math.max(p.drive, 0.35) }) },
+  { word: 'clean', pattern: /\b(clean(er)?|pure|pristine|polished|hi-?fi)\b/, patch: () => ({ drive: 0, driveType: undefined, driveMix: undefined }), kit: () => ({ drive: 0 }) },
   { word: 'spacey', pattern: /\b(spac(e|ey|y|ier)|dream(y|ier)?|ethereal|wash(ed|y)?|ambient|cavern(ous)?|reverb(y)?|wet(ter)?|haunting|atmospheric|shoegaz(e|ey))\b/, patch: (p) => ({ reverb: clamp(p.reverb + 0.35), delay: clamp(p.delay + 0.15) }), kit: (k) => ({ room: clamp(k.room + 0.3) }) },
   { word: 'echoey', pattern: /\b(echo(ey|y|es)?|delay(ed)?|dub(by)?|bouncing)\b/, patch: (p) => ({ delay: clamp(p.delay + 0.35) }) },
   { word: 'dry', pattern: /\b(dry|tight(er)?|close|in your face|upfront)\b/, patch: () => ({ reverb: 0.03, delay: 0 }), kit: (k) => ({ room: 0.03, kickDecay: Math.max(0.15, k.kickDecay * 0.75), snareDecay: Math.max(0.08, k.snareDecay * 0.8) }) },
@@ -249,7 +256,7 @@ export function soundWords(): string[] {
 export const PATCH_RANGES: Partial<Record<keyof SynthPatch, [number, number]>> = {
   spread: [0, 60], octave: [-2, 2], attack: [0.001, 2], decay: [0.01, 3], sustain: [0, 1], release: [0.01, 4],
   cutoff: [100, 16000], resonance: [0.1, 20], filterEnv: [0, 6], filterDecay: [0.01, 2],
-  drive: [0, 1], chorus: [0, 1], delay: [0, 1], reverb: [0, 1], glide: [0, 0.5], volume: [-30, 0],
+  drive: [0, 1], driveTone: [0, 1], driveMix: [0, 1], chorus: [0, 1], delay: [0, 1], reverb: [0, 1], glide: [0, 0.5], volume: [-30, 0],
 }
 
 export const KIT_RANGES: Record<Exclude<keyof KitPatch, 'set'>, [number, number]> = {
@@ -264,6 +271,7 @@ export function applyPatchSettings(patch: SynthPatch, settings: Record<string, u
   const next = { ...patch }
   for (const [key, value] of Object.entries(settings)) {
     if (key === 'wave' && WAVES.includes(value as SynthPatch['wave'])) next.wave = value as SynthPatch['wave']
+    if (key === 'driveType' && isDriveType(value)) next.driveType = value
     // A recorded instrument by id; "synth" or an empty value goes back to the synthesizer.
     if (key === 'sample') {
       if (typeof value === 'string' && getInstrument(value)) next.sample = value

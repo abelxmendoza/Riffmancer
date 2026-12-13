@@ -1,4 +1,5 @@
 import * as Tone from 'tone'
+import { DriveStage } from '../../beatmaker/engine/DriveStage'
 import { delaySeconds, type MasterChain, type VocalChain } from '../presets'
 
 /**
@@ -19,7 +20,7 @@ export class VocalChainNode {
   private readonly midBell = new Tone.Filter({ type: 'peaking', frequency: 1500, Q: 0.9, gain: 0 })
   private readonly comp = new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.01, release: 0.15, knee: 6 })
   private readonly deesser = new Tone.MultibandCompressor({ lowFrequency: 200, highFrequency: 5500, low: { ratio: 1, threshold: 0 }, mid: { ratio: 1, threshold: 0 }, high: { ratio: 1, threshold: 0 } })
-  private readonly drive = new Tone.Distortion({ distortion: 0, wet: 0, oversample: '2x' })
+  private readonly drive = new DriveStage()
   private readonly dry = new Tone.Gain(1)
   private readonly octave = new Tone.PitchShift({ pitch: -12, windowSize: 0.08 })
   private readonly octaveGain = new Tone.Gain(0)
@@ -37,11 +38,11 @@ export class VocalChainNode {
   private reverbPreDelay = 0.02
 
   constructor(chain: VocalChain, bpm: number) {
-    this.input.chain(this.gate, this.lowCut, this.highCut, this.eq, this.midBell, this.comp, this.deesser, this.drive)
-    this.drive.connect(this.dry)
-    this.drive.chain(this.octave, this.octaveGain)
-    this.drive.chain(this.doubleLeft, this.doubleLeftPan, this.doubleGain)
-    this.drive.chain(this.doubleRight, this.doubleRightPan, this.doubleGain)
+    this.input.chain(this.gate, this.lowCut, this.highCut, this.eq, this.midBell, this.comp, this.deesser, this.drive.input)
+    this.drive.output.connect(this.dry)
+    this.drive.output.chain(this.octave, this.octaveGain)
+    this.drive.output.chain(this.doubleLeft, this.doubleLeftPan, this.doubleGain)
+    this.drive.output.chain(this.doubleRight, this.doubleRightPan, this.doubleGain)
     this.dry.connect(this.sum)
     this.octaveGain.connect(this.sum)
     this.doubleGain.connect(this.sum)
@@ -68,8 +69,8 @@ export class VocalChainNode {
     this.comp.release.value = chain.compRelease
     this.deesser.high.threshold.value = -6 - 34 * chain.deess
     this.deesser.high.ratio.value = 1 + 11 * chain.deess
-    this.drive.distortion = chain.drive
-    this.drive.wet.value = chain.drive > 0 ? chain.driveMix : 0
+    // Vocals keep their top end under the grit; the type picks the character.
+    this.drive.set({ amount: chain.drive, type: chain.driveType, tone: 0.85, mix: chain.driveMix })
     this.octaveGain.gain.value = chain.octaveDown * 0.8
     this.doubleGain.gain.value = chain.doubler * 0.7
     this.chorus.wet.value = chain.chorus * 0.7

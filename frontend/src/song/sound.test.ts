@@ -14,13 +14,13 @@ describe('sound descriptions', () => {
     const requests = parseSoundRequests('fuzzy wide guitars and a deep gliding 808, glassy bells on top, roomy drums')
     expect(requests.map((request) => request.part).sort()).toEqual(['bass', 'chords', 'drums', 'lead'])
     expect(requests.find((request) => request.part === 'bass')?.instrument).toBe('808 bass')
-    expect(requests.find((request) => request.part === 'chords')?.words).toEqual(expect.arrayContaining(['distorted', 'wide']))
+    expect(requests.find((request) => request.part === 'chords')?.words).toEqual(expect.arrayContaining(['fuzzy', 'wide']))
   })
 
   it('sticks describing words to the instrument before them', () => {
     const [request] = parseSoundRequests('guitars that are fuzzy and wide')
     expect(request.part).toBe('chords')
-    expect(request.words).toEqual(expect.arrayContaining(['distorted', 'wide']))
+    expect(request.words).toEqual(expect.arrayContaining(['fuzzy', 'wide']))
   })
 
   it('tells sound talk from arrangement talk', () => {

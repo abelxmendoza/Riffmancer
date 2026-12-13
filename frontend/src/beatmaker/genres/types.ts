@@ -1,3 +1,4 @@
+import type { DriveType } from '../../audio/drive'
 import type { ChordVoicing, ScaleName } from '../theory'
 
 export const DRUM_VOICES = ['kick', 'snare', 'clap', 'rim', 'closedHat', 'openHat', 'ride', 'crash', 'tomHigh', 'tomLow'] as const
@@ -53,6 +54,12 @@ export interface SynthPatch {
   volume: number
   /** A recorded instrument (song/instruments.ts id) that plays instead of the oscillators. */
   sample?: string
+  /** Distortion flavour for the drive amount (default: distortion). */
+  driveType?: DriveType
+  /** 0 dark to 1 fizzy: the tone knob after the distortion. Default 0.75. */
+  driveTone?: number
+  /** 0–1 blend of distorted and clean signal (1 = all distorted). Default 1. */
+  driveMix?: number
 }
 
 export interface KitPatch {

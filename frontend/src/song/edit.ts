@@ -3,7 +3,7 @@ import { allPatches, DRUM_LABELS, DRUM_VOICES, getGenre, GENRES, type DrumPatter
 import { NOTE_NAMES, SCALE_LABELS, SCALES, type ScaleName } from '../beatmaker/theory'
 import { SYNTH_TWEAKS, tweakPatch, type SynthTweak } from '../beatmaker/tweak'
 import {
-  BASS_VARIANTS, buildSection, CHORD_VARIANTS, clampTempo, calmDrums, doubleTimeDrums, drumsForSection, generateLead, generateSong,
+  bassVariantsFor, buildSection, CHORD_VARIANTS, clampTempo, calmDrums, doubleTimeDrums, drumsForSection, generateLead, generateSong,
   halfTimeDrums, progressionPool, pumpDrums, sectionId, songMaterial, STRUCTURES, varyDrums, type StructureItem,
 } from './generate'
 import { nextSeed, pick, seededRandom, type Random } from './random'
@@ -248,7 +248,7 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const next = mapSections(seeded, edit, (section) => {
         const changed = { ...section }
         if (what === 'drums' || what === 'all') changed.drums = varyDrums(drumsForSection(genre, section.kind, section.energy, random), random, 0.22)
-        if (what === 'bass' || what === 'all') changed.bass = pick(random, BASS_VARIANTS.filter((pattern) => pattern !== section.bass))
+        if (what === 'bass' || what === 'all') changed.bass = pick(random, bassVariantsFor(genre.id).filter((pattern) => pattern !== section.bass))
         if (what === 'chords' || what === 'all') changed.chords = pick(random, CHORD_VARIANTS.filter((pattern) => pattern !== section.chords))
         if (what === 'lead' || what === 'all') changed.lead = lead
         if (what === 'progression' || what === 'all') changed.progression = [...pick(random, pool.filter((option) => option.join() !== section.progression.join()))]

@@ -34,7 +34,8 @@ export const postPunk: GenreDefinition = {
   bass: 'R.r.8.r.5.r.8.5.',
   chords: 'X-------x-------',
   sounds: {
-    bass: patch('Post-punk pick bass', { wave: 'sawtooth', octave: 0, cutoff: 1800, filterEnv: 1.2, decay: 0.25, sustain: 0.5, release: 0.15, drive: 0.25, chorus: 0.4, reverb: 0.1, volume: -8 }),
+    // Picked bass guitar played up the neck, carrying the melody: bright, chorused, with a blended overdrive so the low end stays solid.
+    bass: patch('Post punk bass', { sample: 'electric_bass_pick', wave: 'sawtooth', octave: 0, attack: 0.003, decay: 0.35, sustain: 0.55, release: 0.15, cutoff: 2600, filterEnv: 1.8, filterDecay: 0.1, drive: 0.35, driveType: 'overdrive', driveTone: 0.7, driveMix: 0.55, chorus: 0.45, delay: 0.12, reverb: 0.12, volume: -7 }),
     chords: patch('Cold chorus guitar', { wave: 'fattriangle', spread: 18, attack: 0.004, decay: 0.8, sustain: 0.35, release: 0.6, cutoff: 3200, filterEnv: 0.8, chorus: 0.85, delay: 0.3, reverb: 0.4, volume: -14 }),
     lead: patch('Cold wave synth', { wave: 'square', cutoff: 2600, filterEnv: 0.6, decay: 0.3, sustain: 0.5, chorus: 0.5, delay: 0.35, reverb: 0.4, volume: -14 }),
     kit: kit({ kickPitch: 34, kickDecay: 0.35, snareTone: 0.35, snareDecay: 0.2, snareBrightness: 3500, hatDecay: 0.04, room: 0.35 }),

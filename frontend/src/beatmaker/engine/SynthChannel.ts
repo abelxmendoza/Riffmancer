@@ -2,6 +2,7 @@ import * as Tone from 'tone'
 import type { SynthPatch } from '../genres'
 import { midiToFrequency } from '../theory'
 import { getInstrument, instrumentSource } from '../../song/instruments'
+import { DriveStage } from './DriveStage'
 
 /**
  * One polyphonic synthesizer with its own effect rack:
@@ -9,9 +10,16 @@ import { getInstrument, instrumentSource } from '../../song/instruments'
  * Used for the bass, the chord instrument, and the playable lead synth.
  * A patch with `sample` plays a recorded instrument (Tone.Sampler) through the same rack instead.
  */
+/** A patch's distortion pedal settings. Recordings already carry grit, so they get less (scale). */
+export function driveSettings(patch: SynthPatch, scale: number) {
+  // A chosen distortion type is a deliberate pedal, so it keeps most of its bite on recordings too.
+  const amount = patch.drive * (patch.driveType ? Math.max(scale, 0.75) : scale)
+  return { amount: scale < 1 && patch.drive <= 0.15 && !patch.driveType ? 0 : amount, type: patch.driveType, tone: patch.driveTone, mix: patch.driveMix }
+}
+
 export class SynthChannel {
   readonly synth: Tone.PolySynth<Tone.MonoSynth>
-  private readonly drive = new Tone.Distortion({ distortion: 0, oversample: '2x', wet: 0 })
+  private readonly drive = new DriveStage()
   private readonly cabinet = new Tone.Filter({ type: 'lowpass', frequency: 7000, rolloff: -24 })
   private readonly chorus = new Tone.Chorus({ frequency: 1.2, delayTime: 3.5, depth: 0.7, spread: 180, wet: 0 }).start()
   private readonly delay = new Tone.FeedbackDelay({ delayTime: '8n.', feedback: 0.3, wet: 0 })
@@ -29,8 +37,9 @@ export class SynthChannel {
   constructor(patch: SynthPatch, voices = 8) {
     this.patch = patch
     this.synth = new Tone.PolySynth(Tone.MonoSynth, { maxPolyphony: voices } as never)
-    this.synth.chain(this.drive, this.cabinet, this.chorus, this.delay, this.reverb, this.output)
-    this.sampleTone.connect(this.drive)
+    this.synth.connect(this.drive.input)
+    this.drive.output.chain(this.cabinet, this.chorus, this.delay, this.reverb, this.output)
+    this.sampleTone.connect(this.drive.input)
     this.applyPatch(patch)
   }
 
@@ -55,8 +64,7 @@ export class SynthChannel {
       },
       portamento: patch.glide,
     } as never)
-    this.drive.distortion = patch.drive
-    this.drive.wet.value = patch.drive > 0 ? 1 : 0
+    this.drive.set(driveSettings(patch, 1))
     this.cabinet.frequency.value = patch.drive > 0.4 ? 5200 : 12000
     this.chorus.wet.value = patch.chorus
     this.delay.wet.value = patch.delay * 0.6
@@ -106,8 +114,7 @@ export class SynthChannel {
       // so the same number opens the tone filter much wider. "Darker" still darkens it.
       this.sampleTone.frequency.value = Math.max(400, Math.min(18000, patch.cutoff * 4))
       // Recordings like the distorted guitar already carry their own grit: add less on top.
-      this.drive.distortion = patch.drive * 0.45
-      this.drive.wet.value = patch.drive > 0.15 ? 1 : 0
+      this.drive.set(driveSettings(patch, 0.45))
     }
   }
 

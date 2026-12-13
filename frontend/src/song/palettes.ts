@@ -13,7 +13,7 @@ export type Palette = Record<SoundPart, string[]>
 
 export const PALETTES: Record<string, Palette> = {
   'post-punk': {
-    bass: ['picked bass, punchy', 'picked bass, bright, wide', 'bass guitar, dark', 'fuzz bass', 'synth bass, dark', 'fretless bass, spacey'],
+    bass: ['post punk bass', 'post punk bass, fuzzy', 'picked bass, punchy', 'post punk bass, dark, echoey', 'bass guitar, dark', 'fuzz bass', 'synth bass, dark', 'fretless bass, spacey'],
     chords: ['clean guitar, wide, echoey', 'clean guitar, spacey, dark', 'distorted guitar, thin', 'synth strings, dark', 'organ, thin', 'pad, dark, spacey', 'acoustic guitar, echoey'],
     lead: ['clean guitar, echoey', 'bells, spacey', 'saw lead, dark', 'violin, spacey', 'electric piano, echoey', 'synth strings, high'],
     drums: ['live drums, dry, punchy', 'drum machine, roomy', 'live drums, roomy', 'drum machine, thin', '808 drums, dry'],

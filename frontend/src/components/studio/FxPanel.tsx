@@ -1,4 +1,5 @@
 import { GENRES } from '../../beatmaker/genres'
+import { DRIVE_LABELS, DRIVE_TYPES, type DriveType } from '../../audio/drive'
 import { allVocalPresets, DELAY_LABELS, getVocalPreset, MASTER_PRESETS, VOCAL_PRESETS, type DelayTime, type MasterChain, type VocalChain } from '../../studio/presets'
 import type { StudioProject, Track } from '../../studio/project'
 import type { VocalMatch } from '../../studio/analysis/vocalMatch'
@@ -94,6 +95,12 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
           <Group title="Grit">
             <Slider label="Drive" value={chain.drive} min={0} max={1} display={pct(chain.drive)} onChange={(drive) => onChange({ drive, driveMix: chain.driveMix || 0.3 })} />
             <Slider label="Drive blend" value={chain.driveMix} min={0} max={1} display={pct(chain.driveMix)} onChange={(driveMix) => onChange({ driveMix })} />
+            <label className="block">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Distortion type</span>
+              <select value={chain.driveType ?? 'distortion'} onChange={(event) => onChange({ driveType: event.target.value as DriveType, drive: chain.drive || 0.3, driveMix: chain.driveMix || 0.3 })} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground" aria-label="Distortion type">
+                {DRIVE_TYPES.map((type) => <option key={type} value={type}>{DRIVE_LABELS[type]}</option>)}
+              </select>
+            </label>
             <Slider label="Octave down" value={chain.octaveDown} min={0} max={1} display={pct(chain.octaveDown)} onChange={(octaveDown) => onChange({ octaveDown })} hint="Adds weight to screams and growls" />
           </Group>
           <Group title="Width">

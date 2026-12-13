@@ -1,3 +1,4 @@
+import type { DriveType } from '../audio/drive'
 /**
  * Vocal and master chain presets for the Studio. Pure data: the audio engine turns a chain into
  * Tone.js effects, and the tests check every preset stays in range.
@@ -32,6 +33,8 @@ export interface VocalChain {
   /** Saturation / distortion amount and how much of it is blended in, 0–1. */
   drive: number
   driveMix: number
+  /** Distortion flavour (default: distortion). */
+  driveType?: DriveType
   /** Octave-down layer for screams and gutturals, 0–1. */
   octaveDown: number
   /** Automatic double-tracking, 0–1. */
