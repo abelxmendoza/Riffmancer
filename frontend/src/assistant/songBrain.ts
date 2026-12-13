@@ -43,10 +43,13 @@ export interface SongReply {
   /** Search Freesound for real drum hits and put the best one on each drum (next: the next result). */
   samples?: { voices: DrumVoice[]; description: string; next?: boolean }
   /** Open the listener: upload or record a song and make a new one like it (genre: the player's pick). */
-  listen?: { genre?: string }
+  listen?: { genre?: string; fx?: boolean }
   /** Belongs in the Riff Lab (record or clean up a riff, tabs, notes): open it and pass the request on. */
   riffLab?: boolean
 }
+
+/** "Copy the guitar tone from this song", "mimic effects from other songs": the instruments, not the voice. */
+export const COPY_FX = /^(?!.*\b(vocals?|voice|singer|singing)\b).*\b(copy|match|steal|clone|grab|recreate|borrow|mimic|use|get|take)\b.{0,50}\b(effects?|fx|tones?|sound|distortion|pedals?|chorus|reverb|delay)\b.{0,50}\b(songs?|tracks?|records?|tunes?|bands?)\b/
 
 /** "Make something like a song I like", "record the radio", "listen to this song". */
 export const LISTEN = /\b(record|upload|listen to|hear|analy[sz]e|drop in|import)\b.{0,30}\b(a |the |this |that |my |some )?(song|track|tune|radio|record|beat|instrumental|mp3|file)\b|\b(something|one|a song|a track|a beat|an instrumental|a tune|music)( that sounds| that's)? (just )?like (a |the |this |that |my |some )?(song|track|tune|record|beat|one|radio)\b|\bsounds? like (this|that) (song|track)\b/
@@ -197,6 +200,9 @@ export function respondSong(input: string, song: SongSpec | undefined): SongRepl
   // Vocals: presets for this song, described vocal sounds, and sending the song to the Studio.
   if (COPY_VOCAL.test(text)) {
     return reply(`🎯 Opening the Studio: upload the song you like or play it near your mic, and I'll estimate its vocal effects and save them as a preset for your voice. It's an estimate, so trust your ears.`, { studio: [{ type: 'matchReference' }] })
+  }
+  if (COPY_FX.test(text)) {
+    return reply(`🎛️ Upload the song, or play it near your mic (20 to 30 seconds is plenty). I'll listen to its guitars, bass and drums and estimate their distortion, chorus, echo and room, then put those effects on ${song ? 'your song' : 'a new song like it'}. Only the effects carry over, never the notes. If the Riffmancer server runs on your computer, I'll also split it into stems for a closer listen.`, { listen: { fx: true }, mood: 'thinking' })
   }
   if (song?.riff && /\b(take|remove|drop|lose|get rid of)\b.{0,15}\bmy riff\b|\bwithout my riff\b/.test(text)) {
     return reply('Took your riff out. The written part is back.', { edits: [{ type: 'set_riff' }] })

@@ -15,6 +15,7 @@ type Stage =
 
 const PURPOSES: { id: AudioPurpose; title: string; text: string; reply: (label: string) => string }[] = [
   { id: 'like', title: '🎧 Make a song like it', text: "I'll hear its tempo, key and sound and write a brand-new song in that spirit.", reply: (label) => `🎧 Got ${label}. Writing a new song in that spirit on Create.` },
+  { id: 'fx', title: '🎛️ Copy the instrument sound', text: 'Estimate the distortion, chorus, echo and room on its guitars, bass and drums, and put them on your song.', reply: (label) => `🎛️ Got ${label}. Listening to its instrument effects on Create.` },
   { id: 'tabs', title: '🎸 Notes and tabs', text: 'Turn playing or humming into notes and tabs you can clean up, improve and build on.', reply: (label) => `🎸 Got ${label}. Working out the notes and tabs in the Riff Lab.` },
   { id: 'karaoke', title: '🎙️ Sing over it (karaoke)', text: 'Mute the vocals, show your lyrics karaoke-style, and record yourself over it in the Studio.', reply: (label) => `🎙️ Got ${label}. Muting its vocals in the Studio so you can sing over it.` },
   { id: 'vocal', title: '🎤 Copy the vocal sound', text: 'Estimate the reverb, echo, tone and grit on the voice and make it a preset for yours.', reply: (label) => `🎤 Got ${label}. Copying its vocal sound in the Studio.` },
@@ -23,6 +24,7 @@ const PURPOSES: { id: AudioPurpose; title: string; text: string; reply: (label: 
 
 const PROMPT: Record<AudioPurpose, string> = {
   like: 'Upload a song you love, or play it near your mic (the radio, your phone, a speaker).',
+  fx: 'Upload a song whose guitar, bass or drum sound you like, or play it near your mic.',
   tabs: 'Upload a recording, or play your riff into the mic: guitar, bass, keys, humming, anything.',
   vocal: 'Upload a song whose vocal sound you like, or play it near your mic.',
   stems: 'Upload a finished song to split into vocals, drums, bass and the rest.',

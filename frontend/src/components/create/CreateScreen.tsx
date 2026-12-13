@@ -34,6 +34,18 @@ const DESCRIBE_IDEAS = [
 
 const QUICK_ASKS = ['Something totally different', 'Heavier', 'Faster', 'Live acoustic drums', 'Distorted guitars', 'Picked bass guitar', 'Make the lead a sax', 'Piano chords', 'Deep 808 bass', 'Real recorded drums', 'Another chorus', 'What instruments do you have?']
 
+/** Decodes audio to raw samples (at most two channels). */
+async function decodeClip(bytes: ArrayBuffer): Promise<{ sampleRate: number; channels: Float32Array[] }> {
+  const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+  const context = new AudioContextClass()
+  try {
+    const buffer = await context.decodeAudioData(bytes)
+    return { sampleRate: buffer.sampleRate, channels: Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index).slice()) }
+  } finally {
+    void context.close()
+  }
+}
+
 /** The main screen: talk to Fret, Fret writes and edits the song. Manual controls live under the hood. */
 export function CreateScreen() {
   const [history, setHistory] = useState<SongHistory>(loadHistory)
@@ -189,6 +201,62 @@ export function CreateScreen() {
     resolveMessage(pendingId, body)
   }, [player, runEdits, runPlay])
 
+  /**
+   * Listens to a song's instruments and puts their effects (distortion, chorus, echo, room) on
+   * the current song. A quick read of the mix lands first; when the local server runs, Demucs
+   * stems follow for a closer listen.
+   */
+  const copyFx = useCallback(async (audio: Blob, label: string, fileName?: string) => {
+    const pendingId = addBot(`🎛️ Listening to the instruments in ${label}…`, { pending: true })
+    setBusy(true)
+    setFlash('thinking')
+    const describe = (lines: string[]) => lines.map((line) => `• ${line}`).join('\n')
+    let stemsWorth = false
+    try {
+      const [{ analyzeInstrumentFx }, bytes] = await Promise.all([import('../../song/fxMatch'), audio.arrayBuffer()])
+      const mix = await decodeClip(bytes)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      let base = currentVersion(historyRef.current)?.song
+      let made = ''
+      if (!base) {
+        // Nothing to put the sound on yet: write a song in its spirit first.
+        const [{ analyzeSong }, { songLike }] = await Promise.all([import('../../song/listen'), import('../../song/like')])
+        const like = songLike(analyzeSong(mix), seededRandom(newSeed()))
+        base = runEdits([like.edit], undefined).song
+        made = base ? `There was no song yet, so I wrote a new ${getGenre(base.genreId).name} one in its spirit, "${base.title}". ` : ''
+      }
+      const match = analyzeInstrumentFx(mix, {}, base?.bpm)
+      const result = runEdits(match.edits, base)
+      resolveMessage(pendingId, `🎛️ ${made}Here's what I heard on the instruments:\n${describe(match.summary)}\nPut those effects on ${made ? 'it' : 'your song'}. Your notes stayed the same, only the sound changed. These are estimates from the full mix, so trust your ears: say "less distortion", "more chorus on the guitars" or "undo".`)
+      setFlash('rocking')
+      if (result.song) runPlay({ type: 'play' }, result.song)
+      stemsWorth = Boolean(fileName)
+    } catch (reason) {
+      resolveMessage(pendingId, reason instanceof Error && /short/.test(reason.message) ? reason.message : "I couldn't read that audio. Try an MP3, WAV or M4A, or record it playing for 20 seconds.")
+      setFlash('confused')
+    } finally {
+      setBusy(false)
+    }
+    if (!stemsWorth || !fileName) return
+    // A closer listen with each instrument on its own, when Demucs runs on this computer.
+    const { serverAvailable, splitWithServer } = await import('../../studio/vocalSplit')
+    if (!(await serverAvailable())) return
+    const stemId = addBot('🎚️ The Riffmancer server is running, so I\'m also splitting it into stems for a closer listen. That takes a few minutes; keep working meanwhile.', { pending: true })
+    try {
+      const stems = await splitWithServer(new File([audio], fileName, { type: audio.type }), () => undefined)
+      const [{ analyzeInstrumentFx }, mix, bass, other, drums] = await Promise.all([
+        import('../../song/fxMatch'), audio.arrayBuffer().then(decodeClip), decodeClip(stems.bass), decodeClip(stems.other), decodeClip(stems.drums),
+      ])
+      const base = currentVersion(historyRef.current)?.song
+      const match = analyzeInstrumentFx(mix, { bass, other, drums }, base?.bpm)
+      const result = runEdits(match.edits, base)
+      resolveMessage(stemId, `🎚️ Listened again with each instrument on its own:\n${describe(match.summary)}\nUpdated your song with these. Say "undo" to go back to the first guess.`)
+      if (result.song && !player.playing) runPlay({ type: 'play' }, result.song)
+    } catch (reason) {
+      resolveMessage(stemId, `The stem split didn't work (${reason instanceof Error ? reason.message : 'unknown problem'}), so the first guess stays.`)
+    }
+  }, [player, runEdits, runPlay])
+
   /** Handles a request. echo adds it to the chat first (buttons); typed messages are already there. */
   const send = useCallback(async (raw: string, echo = true) => {
     const text = raw.trim()
@@ -244,7 +312,7 @@ export function CreateScreen() {
     if (reply.listen) {
       listenGenre.current = reply.listen.genre
       addBot(reply.text)
-      openAddAudio('like')
+      openAddAudio(reply.listen.fx ? 'fx' : 'like')
       setFlash(reply.mood)
       return
     }
@@ -281,6 +349,9 @@ export function CreateScreen() {
   const makeLikeRef = useRef(makeLike)
   makeLikeRef.current = makeLike
   useEffect(() => registerAudioHandler('like', (handOff) => void makeLikeRef.current(handOff.audio, handOff.label)), [])
+  const copyFxRef = useRef(copyFx)
+  copyFxRef.current = copyFx
+  useEffect(() => registerAudioHandler('fx', (handOff) => void copyFxRef.current(handOff.audio, handOff.label, handOff.fileName)), [])
 
   // A riff from the Riff Lab: a new song in its tempo and key, with the riff looping on top.
   const fromRiff = useCallback((request: SongRiffRequest) => {
