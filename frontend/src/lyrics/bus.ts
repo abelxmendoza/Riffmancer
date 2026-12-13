@@ -2,7 +2,12 @@
  * Lyrics requests from anywhere ("rhymes for fire", "help with my lyrics", "karaoke") go to the
  * Studio's lyrics panel; held until the Studio opens.
  */
-export const LYRICS_REQUEST = /\b(lyrics?|lyric sheet|rhymes? (for|with)|what rhymes|karaoke|sing along|metaphors? for|similes? for|imagery|songwrit\w*|write (a |my )?(verse|hook|bars)|syllables?|stress(es)? (check|marks?)|check (my |the )?(stress(es)?|prosody)|my stresses|prosody|(rhyme|rhyming) (types?|kinds?)|(types?|kinds?) of rhymes?|(kind|type) of rhyme|(do|does)\b.*\brhymes?)\b/
+import { INSPIRATION_REQUEST, parseInspirationAsk, type InspirationAsk } from './inspiration'
+
+export const LYRICS_REQUEST_BASE = /\b(lyrics?|lyric sheet|rhymes? (for|with)|what rhymes|karaoke|sing along|metaphors? for|similes? for|imagery|songwrit\w*|write (a |my )?(verse|hook|bars)|syllables?|stress(es)? (check|marks?)|check (my |the )?(stress(es)?|prosody)|my stresses|prosody|(rhyme|rhyming) (types?|kinds?)|(types?|kinds?) of rhymes?|(kind|type) of rhyme|(do|does)\b.*\brhymes?)\b/
+
+/** Anything for the Lyrics panel, including lyric inspiration from other artists. */
+export const LYRICS_REQUEST = { test: (text: string) => LYRICS_REQUEST_BASE.test(text) || INSPIRATION_REQUEST.test(text) }
 
 type Handler = (text: string) => void
 let handler: Handler | undefined
@@ -29,6 +34,7 @@ export type LyricsAsk =
   | { kind: 'pair'; a: string; b: string }
   | { kind: 'rhymeTypes' }
   | { kind: 'stress' }
+  | { kind: 'inspire'; ask: InspirationAsk }
   | { kind: 'karaoke' }
   | { kind: 'beat' }
   | { kind: 'metaphor'; feeling: string }
@@ -36,6 +42,10 @@ export type LyricsAsk =
 
 export function parseLyricsAsk(text: string): LyricsAsk {
   const lower = text.toLowerCase().trim()
+  if (INSPIRATION_REQUEST.test(lower)) {
+    const ask = parseInspirationAsk(text)
+    if (ask) return { kind: 'inspire', ask }
+  }
   const pair = lower.match(/\b(?:do(?:es)?|is)\s+["“']?([a-z']+)["”']?\s+(?:and|&|with)\s+["“']?([a-z']+)["”']?\s+(?:rhyme|a rhyme)/) ?? lower.match(/(?:kind|type) of rhyme (?:is|are)\s+["“']?([a-z']+)["”']?\s+(?:and|&|with)\s+["“']?([a-z']+)/)
   if (pair) return { kind: 'pair', a: pair[1], b: pair[2] }
   if (/(rhyme|rhyming) (types?|kinds?)|(types?|kinds?) of rhymes?/.test(lower)) return { kind: 'rhymeTypes' }

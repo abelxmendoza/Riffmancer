@@ -5,6 +5,7 @@ import { getGenre } from '../../beatmaker/genres'
 import { autoTimes, lineAt, type LyricsReport } from '../../lyrics/analyze'
 import { FEELINGS, findFeeling, hookIdeas, metaphors, shapeFor, TECHNIQUES, type FeelingBank } from '../../lyrics/brainstorm'
 import { parseLyricsAsk } from '../../lyrics/bus'
+import { fetchInspiration, parseInspirationAsk, studySummary, type InspirationAsk, type InspirationStudy } from '../../lyrics/inspiration'
 import { askCoach, probeCoach } from '../../lyrics/coach'
 import { beatLabel, stressMarks, type LineStress } from '../../lyrics/prosody'
 import { findRhymes, RHYME_TYPES, rhymesByType, rhymeType, type Dict, type RhymeGroup, type RhymeResults } from '../../lyrics/words'
@@ -133,6 +134,25 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
 
   useEffect(() => { void probeCoach().then(setLive) }, [])
 
+  // ---- Inspiration from other artists (studied on the server, lyrics never shown) ----
+  const [inspireText, setInspireText] = useState('')
+  const [inspiration, setInspiration] = useState<{ state: 'idle' | 'busy' | 'done' | 'error'; study?: InspirationStudy; error?: string; label?: string }>({ state: 'idle' })
+  const inspire = async (ask: InspirationAsk, fromFret = false) => {
+    const label = ask.album ? `${ask.artists.join(' & ')} – ${ask.album}` : ask.songs.length ? `${ask.songs.join(', ')}${ask.artists.length ? ` by ${ask.artists.join(' & ')}` : ''}` : ask.artists.join(', ')
+    setTab('ideas')
+    setInspiration({ state: 'busy', label })
+    if (fromFret) addBot(`📚 Reading ${label} with Firecrawl. A whole album takes up to a minute. I'll study themes, images and rhyme, and never copy their lines.`)
+    try {
+      const study = await fetchInspiration(ask)
+      setInspiration({ state: 'done', study, label })
+      if (fromFret) { const summary = studySummary(study); addBot(summary.text, { list: [...summary.list, ...study.prompts.slice(0, 2).map((prompt) => `✍️ ${prompt}`)] }) }
+    } catch (reason) {
+      const error = reason instanceof Error ? reason.message : 'The lookup failed.'
+      setInspiration({ state: 'error', error, label })
+      if (fromFret) addBot(`I couldn't read ${label}: ${error}`)
+    }
+  }
+
   const [listening, setListening] = useState<{ state: 'idle' | 'busy' | 'error'; text?: string }>({ state: 'idle' })
   const [plan, setPlan] = useState<PlanSection[]>()
   const setGuide = (changes: Partial<LyricsGuideSettings>) => onChange({ ...lyrics, guide: { ...guide, ...changes } })
@@ -243,6 +263,8 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
       if (!report.lines.length) addBot('Write or paste some lyrics in the Lyrics panel first, then I can check where the stresses land.')
       else if (!flagged.length) addBot(`🎯 Stress check: all ${report.lines.length} lines can sit with their stressed syllables on the beat. The dots under each line show it (● stressed, · weak, ↗ a pickup before the beat, numbers are the beat).`)
       else addBot(`🎯 Stress check: ${flagged.length} of ${report.lines.length} lines need a look. Stressed syllables belong on beats, and lines sung to the same melody need the same number of them:`, { list: flagged.slice(0, 6).map((line) => `“${line.text}”: ${line.prosody.issues[0]}`) })
+    } else if (ask.kind === 'inspire') {
+      void inspire(ask.ask, true)
     } else if (ask.kind === 'metaphor') {
       const bank = findFeeling(ask.feeling) ?? FEELINGS[0]
       setFeeling(bank)
@@ -404,6 +426,31 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
               <input value={hookLine || report.hook || ''} onChange={(event) => setHookLine(event.target.value)} onKeyDown={(event) => event.stopPropagation()} placeholder="your strongest line" className="mt-1 w-full rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none" />
               <ul className="mt-2 list-disc pl-4 text-foreground/75">{hookIdeas(hookLine || report.hook || '').map((idea) => <li key={idea}>{idea}</li>)}</ul>
             </div>
+            <form className="rounded-2xl border border-foreground/10 p-3 text-xs" onSubmit={(event) => { event.preventDefault(); const ask = parseInspirationAsk(`inspiration from ${inspireText}`); if (ask) void inspire(ask) }}>
+              <label htmlFor="inspire-ask" className="font-black text-foreground">Inspiration from artists</label>
+              <p className="text-[11px] text-foreground/50">An artist, several artists, an album (“Closer album by Joy Division”) or songs (“Disorder and Shadowplay by Joy Division”). I study their themes and craft; their lyrics are never shown or copied.</p>
+              <div className="mt-1 flex gap-2">
+                <input id="inspire-ask" value={inspireText} onChange={(event) => setInspireText(event.target.value)} onKeyDown={(event) => event.stopPropagation()} placeholder="Joy Division, Interpol and The Cure" className="min-w-0 flex-1 rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none" />
+                <button type="submit" disabled={inspiration.state === 'busy' || !inspireText.trim()} className="btn-primary btn-sm">{inspiration.state === 'busy' ? 'Reading…' : 'Study'}</button>
+              </div>
+              {inspiration.state === 'busy' && <p className="mt-2 text-foreground/60">Reading {inspiration.label}… an album can take up to a minute.</p>}
+              {inspiration.state === 'error' && <p role="alert" className="mt-2 text-amber-300/90">{inspiration.error}</p>}
+              {inspiration.state === 'done' && inspiration.study && (() => {
+                const study = inspiration.study
+                const summary = studySummary(study)
+                return (
+                  <div className="mt-2 space-y-1.5 leading-5" data-testid="inspiration">
+                    <p className="text-foreground/80">{summary.text}</p>
+                    <ul className="list-disc pl-4 text-foreground/70">{summary.list.map((item) => <li key={item}>{item}</li>)}</ul>
+                    {study.prompts.length > 0 && <><p className="font-black text-foreground">Try this</p><ul className="list-disc pl-4 text-foreground/75">{study.prompts.map((prompt) => <li key={prompt}>{prompt}</li>)}</ul></>}
+                    <details><summary className="cursor-pointer text-foreground/60">Songs read ({study.songs.length}){study.missing.length ? `, not found: ${study.missing.length}` : ''}</summary>
+                      <ul className="mt-1 space-y-0.5 text-foreground/60">{study.songs.map((song) => <li key={song.url}><a href={song.url} target="_blank" rel="noreferrer" className="underline decoration-dotted hover:text-primary">{song.title}</a> <span className="text-foreground/40">({song.artist}) · {song.lines} lines · {song.syllablesPerLine} syl/line · {song.scheme}{song.themes.length ? ` · ${song.themes.join(', ').toLowerCase()}` : ''}</span></li>)}</ul>
+                      {study.missing.length > 0 && <p className="mt-1 text-foreground/45">Couldn't read: {study.missing.join(', ')}</p>}
+                    </details>
+                  </div>
+                )
+              })()}
+            </form>
             <form className="rounded-2xl border border-secondary/40 bg-secondary/5 p-3 text-xs" onSubmit={(event) => { event.preventDefault(); void askTheCoach(question) }}>
               <label htmlFor="coach-ask" className="font-black text-secondary">Ask the coach {live ? '(live AI)' : '(offline tips)'}</label>
               <div className="mt-1 flex gap-2">

@@ -64,7 +64,7 @@ export const CLICHES = [
 
 /** Abstract feeling words (they tell) versus concrete sensory words (they show). */
 const ABSTRACT = new Set(['love', 'pain', 'hate', 'sad', 'sadness', 'happy', 'happiness', 'lonely', 'loneliness', 'fear', 'hope', 'despair', 'anger', 'angry', 'emotion', 'emotions', 'feel', 'feeling', 'feelings', 'soul', 'heart', 'life', 'forever', 'everything', 'nothing', 'truth', 'freedom', 'darkness', 'misery', 'sorrow', 'grief', 'joy', 'beauty', 'passion', 'desire', 'faith', 'destiny', 'fate', 'dream', 'dreams', 'memory', 'memories', 'hurt', 'broken', 'lost'])
-const SENSORY = /\b(red|blue|black|white|grey|gray|gold|silver|neon|rust|smoke|ash|glass|chrome|concrete|asphalt|rain|snow|frost|salt|blood|bone|teeth|skin|hands?|fingers?|mouth|lips|eyes|hair|breath|sweat|cigarettes?|coffee|whiskey|beer|wine|bottle|kitchen|street|streetlights?|bus|train|car|engine|radio|tv|phone|screen|window|door|mirror|bed|sheets|floor|ceiling|stairs|roof|parking|motel|bar|club|basement|church|river|ocean|sea|beach|sand|desert|highway|bridge|city|sirens?|thunder|static|hum|buzz|scream|whisper|knock|crack|shatter|burn|freeze|bleed|drip|rot|rust|stink|smell|taste|bitter|sour|sweet|cold|hot|wet|sharp|heavy|velvet|leather|denim|paper|ink|candle|match|lighter|flame|ember|moon|sun|stars?|clouds?|fog|dust|dirt|mud|grass|trees?|leaves|flowers?|roses?|thorns?|knife|gun|chain|wire|needle|pill|ghost|shadow|ceiling fan|tile|keys)\b/
+export const SENSORY = /\b(red|blue|black|white|grey|gray|gold|silver|neon|rust|smoke|ash|glass|chrome|concrete|asphalt|rain|snow|frost|salt|blood|bone|teeth|skin|hands?|fingers?|mouth|lips|eyes|hair|breath|sweat|cigarettes?|coffee|whiskey|beer|wine|bottle|kitchen|street|streetlights?|bus|train|car|engine|radio|tv|phone|screen|window|door|mirror|bed|sheets|floor|ceiling|stairs|roof|parking|motel|bar|club|basement|church|river|ocean|sea|beach|sand|desert|highway|bridge|city|sirens?|thunder|static|hum|buzz|scream|whisper|knock|crack|shatter|burn|freeze|bleed|drip|rot|rust|stink|smell|taste|bitter|sour|sweet|cold|hot|wet|sharp|heavy|velvet|leather|denim|paper|ink|candle|match|lighter|flame|ember|moon|sun|stars?|clouds?|fog|dust|dirt|mud|grass|trees?|leaves|flowers?|roses?|thorns?|knife|gun|chain|wire|needle|pill|ghost|shadow|ceiling fan|tile|keys)\b/
 
 export interface LineReport extends LyricLine {
   syllables: number
@@ -100,7 +100,7 @@ export interface LyricsReport {
   tips: string[]
 }
 
-const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'but', 'i', 'you', 'me', 'my', 'your', 'we', 'it', 'is', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'be', 'am', 'are', 'was', 'that', 'this', 'so', 'just', 'oh', 'yeah', 'im', "i'm", 'all', 'up', 'down', 'like', 'dont', "don't", 'no', 'not', 'do', 'its', "it's", 'when', 'what', 'if', 'out', 'can', 'get', 'got', 'now', 'they', 'he', 'she', 'his', 'her', 'our', 'us', 'from', 'as', 'by', 'will', 'cause', 'gonna', 'wanna'])
+export const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'but', 'i', 'you', 'me', 'my', 'your', 'we', 'it', 'is', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'be', 'am', 'are', 'was', 'that', 'this', 'so', 'just', 'oh', 'yeah', 'im', "i'm", 'all', 'up', 'down', 'like', 'dont', "don't", 'no', 'not', 'do', 'its', "it's", 'when', 'what', 'if', 'out', 'can', 'get', 'got', 'now', 'they', 'he', 'she', 'his', 'her', 'our', 'us', 'from', 'as', 'by', 'will', 'cause', 'gonna', 'wanna'])
 
 const norm = (line: string) => line.toLowerCase().replace(/[^a-z' ]/g, '').replace(/\s+/g, ' ').trim()
 
