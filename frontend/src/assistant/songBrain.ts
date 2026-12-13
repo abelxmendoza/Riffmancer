@@ -1,4 +1,5 @@
 import { getGenre, GENRES } from '../beatmaker/genres'
+import { kitReply } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
 import { DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types'
 import { themeReply } from '../theme/themes'
@@ -44,6 +45,8 @@ export interface SongReply {
   samples?: { voices: DrumVoice[]; description: string; next?: boolean }
   /** Open the listener: upload or record a song and make a new one like it (genre: the player's pick). */
   listen?: { genre?: string; fx?: boolean }
+  /** Pack the song for BandLab (MIDI, stems, notes). */
+  bandlab?: boolean
   /** Belongs in the Riff Lab (record or clean up a riff, tabs, notes): open it and pass the request on. */
   riffLab?: boolean
 }
@@ -196,6 +199,9 @@ export function respondSong(input: string, song: SongSpec | undefined): SongRepl
 
   const look = themeReply(text)
   if (look) return reply(look.text, { theme: look.theme })
+
+  const kit = kitReply(text, song, findGenre(text))
+  if (kit) return reply(kit.text, { edits: kit.edits, bandlab: kit.bandlab, play: kit.edits.length ? { type: 'play' } : undefined, mood: kit.bandlab ? 'ready' : 'rocking' })
 
   // Vocals: presets for this song, described vocal sounds, and sending the song to the Studio.
   if (COPY_VOCAL.test(text)) {

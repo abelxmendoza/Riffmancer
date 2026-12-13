@@ -9,6 +9,8 @@ import {
 import { nextSeed, pick, seededRandom, type Random } from './random'
 import { applyKitSettings, applyPatchSettings, designKit, designPatch, instrumentPatch, SOUND_PARTS, type SoundPart } from './sound'
 import { DRUM_SETS, getInstrument, isDrumSet } from './instruments'
+import { applySongKit, type KitPiece } from './kit'
+import type { KitDials } from './spec'
 import { pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
 import { getStyle, type Style } from './styles'
 import { validSample, type SampleRef } from './samples'
@@ -59,6 +61,7 @@ export type SongEdit =
   | { type: 'set_sample'; voice: DrumVoice; sample?: SampleRef }
   /** A totally different song in the same genre or style: new sounds, tempo, key, parts and shape. */
   | { type: 'next_song' }
+  | { type: 'song_kit'; piece?: KitPiece; dials?: Partial<KitDials>; fresh?: boolean }
   /** Plays a part on a recorded instrument by id (song/instruments.ts), a drum set id, or 'synth' to go back. */
   | { type: 'set_instrument'; part: SoundPart; instrument: string }
   /** Loops the person's own riff (from the Riff Lab) in place of the lead or bass; no riff takes it out. */
@@ -255,7 +258,8 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
         return changed
       })
       const words: Record<RegenerateWhat, string> = { drums: 'new drums', bass: 'a new bass line', chords: 'a new chord rhythm', lead: 'a new melody', progression: 'new chords', all: 'a fresh take' }
-      return { song: next, summary: `wrote ${words[what]} for ${targetName(song, edit)}` }
+      const dropped = what === 'bass' ? dropLine(next, 'bass') : what === 'lead' ? dropLine(next, 'lead') : what === 'all' ? dropLine(dropLine(next, 'bass'), 'lead') : next
+      return { song: dropped, summary: `wrote ${words[what]} for ${targetName(song, edit)}` }
     }
     case 'energy': {
       const up = edit.direction === 'up'
@@ -340,11 +344,11 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       return { song: mapSections(song, edit, (section) => ({ ...section, drums: { ...edit.drums } })), summary: `rewrote the drums in ${targetName(song, edit)}` }
     }
     case 'set_bass':
-      return { song: mapSections(song, edit, (section) => ({ ...section, bass: String(edit.pattern) })), summary: `rewrote the bass line in ${targetName(song, edit)}` }
+      return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, bass: String(edit.pattern) })), 'bass'), summary: `rewrote the bass line in ${targetName(song, edit)}` }
     case 'set_chords':
       return { song: mapSections(song, edit, (section) => ({ ...section, chords: String(edit.pattern) })), summary: `changed the chord rhythm in ${targetName(song, edit)}` }
     case 'set_lead':
-      return { song: mapSections(song, edit, (section) => ({ ...section, lead: String(edit.pattern), parts: { ...section.parts, lead: true } })), summary: `wrote a melody for ${targetName(song, edit)}` }
+      return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, lead: String(edit.pattern), parts: { ...section.parts, lead: true } })), 'lead'), summary: `wrote a melody for ${targetName(song, edit)}` }
     case 'set_sound': {
       if (!SYNTH_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}"`)
       const wanted = String(edit.preset).toLowerCase()
@@ -392,6 +396,17 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
     }
     case 'next_song':
       return nextSong(song)
+    case 'song_kit': {
+      const piece = edit.piece ?? 'all'
+      if (!['hook', 'answer', 'drums', 'all'].includes(piece)) fail(`can't rewrite "${piece}" (try hook, answer, drums or all)`)
+      const fresh = Boolean(edit.fresh || !song.songKit)
+      const onlyDials = !fresh && piece === 'all' && edit.dials && Object.keys(edit.dials).length > 0
+      // Same seed for a dial change (the kit just gets looser or tighter); a new one otherwise.
+      const seed = onlyDials ? song.songKit!.seed : nextSeed(song.songKit?.seed ?? song.seed)
+      const next = applySongKit(song, { seed, dials: edit.dials, piece: fresh ? 'all' : piece, fresh })
+      const words: Record<KitPiece, string> = { hook: 'wrote a new bass hook (and a guitar answer to fit it)', answer: 'wrote a new guitar answer', drums: 'wrote new drum patterns A to D', all: onlyDials ? 'reworked the kit with the new dials' : 'wrote a new song kit' }
+      return { song: { ...next, seed: nextSeed(song.seed) }, summary: fresh ? 'wrote a song kit: a two-bar bass hook, drum patterns A to D, a guitar answer and a 32-bar form' : words[piece] }
+    }
     case 'set_instrument': {
       const id = String(edit.instrument ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
       if (!SOUND_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}"`)
@@ -445,6 +460,13 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
     default:
       return fail(`unknown change "${(edit as { type?: string }).type}"`)
   }
+}
+
+/** A written line goes when that part is rewritten as a pattern. */
+function dropLine(song: SongSpec, part: 'bass' | 'lead'): SongSpec {
+  if (!song.lines?.[part]) return song
+  const { [part]: _gone, ...lines } = song.lines
+  return { ...song, lines }
 }
 
 /**

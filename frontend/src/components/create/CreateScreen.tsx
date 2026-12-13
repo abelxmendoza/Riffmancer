@@ -20,6 +20,7 @@ import { FretChat } from '../assistant/FretChat'
 import { addBot, addUser, historyForLive, resolveMessage } from '../../assistant/fretChat'
 import { openAddAudio, registerAudioHandler } from '../audio/addAudioBus'
 import { SongCard } from './SongCard'
+import { SongKitPanel } from './SongKitPanel'
 import { UnderTheHood, type HoodTab } from './UnderTheHood'
 import { useSongPlayer } from './useSongPlayer'
 import { getGenre } from '../../beatmaker/genres'
@@ -32,7 +33,7 @@ const DESCRIBE_IDEAS = [
   'Doom song with huge fuzz guitars',
 ]
 
-const QUICK_ASKS = ['Something totally different', 'Heavier', 'Faster', 'Live acoustic drums', 'Distorted guitars', 'Picked bass guitar', 'Make the lead a sax', 'Piano chords', 'Deep 808 bass', 'Real recorded drums', 'Another chorus', 'What instruments do you have?']
+const QUICK_ASKS = ['Song kit', 'Something totally different', 'Heavier', 'Faster', 'Live acoustic drums', 'Distorted guitars', 'Picked bass guitar', 'Make the lead a sax', 'Piano chords', 'Deep 808 bass', 'Real recorded drums', 'Another chorus', 'What instruments do you have?']
 
 /** Decodes audio to raw samples (at most two channels). */
 async function decodeClip(bytes: ArrayBuffer): Promise<{ sampleRate: number; channels: Float32Array[] }> {
@@ -60,6 +61,7 @@ export function CreateScreen() {
   /** The genre asked for with "make one like a song" (e.g. "…as punk"), used when the audio arrives. */
   const listenGenre = useRef<string | undefined>(undefined)
   const [selected, setSelected] = useState<number>()
+  const [exporting, setExporting] = useState<string>()
   const draftRef = useRef<((text: string) => void) | undefined>(undefined)
   const player = useSongPlayer(song)
 
@@ -317,6 +319,13 @@ export function CreateScreen() {
       return
     }
 
+    if (reply.bandlab) {
+      addBot(reply.text)
+      if (base) void sendToBandlabRef.current()
+      else addBot('Make a song first, then I can pack it for BandLab.')
+      return
+    }
+
     if (reply.samples && base) {
       await findSamples(reply.samples, base)
       return
@@ -342,6 +351,7 @@ export function CreateScreen() {
     runPlay(reply.play, result.song ?? base)
   }, [busy, live, player, runEdits, runPlay, singOver, findSamples])
 
+  const sendToBandlabRef = useRef<() => Promise<void>>(async () => undefined)
   const sendRef = useRef(send)
   sendRef.current = send
   // Requests typed on other pages arrive here already in the chat.
@@ -372,6 +382,52 @@ export function CreateScreen() {
   fromRiffRef.current = fromRiff
   useEffect(() => registerSongRiffHandler((request) => fromRiffRef.current(request)), [])
 
+  /** Song kit buttons and dials: apply, say what changed, keep the music going. */
+  const kitEdit = useCallback((edit: SongEdit) => {
+    const base = currentVersion(historyRef.current)?.song
+    if (!base) return
+    const result = runEdits([edit], base)
+    if (result.text) addBot(`🧰 ${result.text}`)
+    if (result.song && !player.playing) runPlay({ type: 'play' }, result.song)
+  }, [player.playing, runEdits, runPlay])
+
+  /** Packs the song for BandLab: MIDI, drum patterns, a WAV per part and a mix, in one zip. */
+  const sendToBandlab = useCallback(async () => {
+    const base = currentVersion(historyRef.current)?.song
+    if (!base || exporting) return
+    setExporting('Packing…')
+    // Rendering swaps Tone's audio context for a while; the live song would fight it.
+    if (player.playing) player.stop()
+    const pendingId = addBot('📦 Packing the song for BandLab…', { pending: true })
+    try {
+      const [{ bandlabZip, bandlabFileName }, { validSample }, { sampleBytes }] = await Promise.all([import('../../song/export/bandlab'), import('../../song/samples'), import('../../services/freesound')])
+      // Real drum hits from Freesound go into the stems too.
+      const samples: Partial<Record<DrumVoice, AudioBuffer>> = {}
+      const context = new AudioContext()
+      try {
+        for (const [voice, sample] of Object.entries(base.samples ?? {})) {
+          const url = validSample(sample)?.url
+          if (url) samples[voice as DrumVoice] = await context.decodeAudioData(await sampleBytes(url)).catch(() => undefined as unknown as AudioBuffer)
+        }
+      } finally {
+        void context.close()
+      }
+      const zip = await bandlabZip(base, { samples, onStage: (text) => setExporting(text) })
+      const url = URL.createObjectURL(zip)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = bandlabFileName(base)
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000)
+      resolveMessage(pendingId, `📦 Downloaded ${bandlabFileName(base)}: song.mid (a track per part${base.songKit ? ', drum patterns A to D in drum-patterns.mid' : ''}), MIDI per part, a WAV per part, mix.wav and a README. In BandLab Studio set ${base.bpm} BPM, then drag the files in. Swap in BandLab's own instruments on the MIDI tracks, or keep Riffmancer's sound with the WAVs.`)
+    } catch (reason) {
+      resolveMessage(pendingId, `Couldn't pack it: ${reason instanceof Error ? reason.message : 'unknown problem'}.`)
+    } finally {
+      setExporting(undefined)
+    }
+  }, [exporting, player])
+
+  sendToBandlabRef.current = sendToBandlab
   const handEdit = useCallback((edit: SongEdit, note: string) => {
     const base = currentVersion(historyRef.current)?.song
     if (!base) return
@@ -417,6 +473,7 @@ export function CreateScreen() {
             onSingOver={() => { if (player.bouncing) player.stop(); else { addBot(`🎤 Recording "${song.title}" into the Studio. It plays through once, then the Studio opens with a vocal preset that fits.`); void singOver(song) } }}
           />
           {player.error && <p role="alert" className="alert-error">{player.error}</p>}
+          {song.songKit && <SongKitPanel song={song} busy={busy} exporting={exporting} onPiece={(piece) => kitEdit({ type: 'song_kit', piece })} onDials={(dials) => kitEdit({ type: 'song_kit', dials })} onBandlab={() => void sendToBandlab()} />}
         </>
       ) : (
         <section className="flex flex-col items-center rounded-3xl border border-foreground/10 bg-surface px-5 py-10 text-center">
@@ -429,7 +486,8 @@ export function CreateScreen() {
             ))}
             <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 transition hover:border-primary hover:bg-primary hover:text-background">Surprise me</button>
           </div>
-          <button type="button" onClick={() => openAddAudio('like')} className="mt-4 rounded-full border border-secondary/60 px-4 py-2 text-sm font-black text-secondary hover:bg-secondary hover:text-background">🎧 Make one like a song you love</button>
+          <button type="button" onClick={() => void send('Make me a post punk song kit')} className="mt-4 rounded-full border border-primary/50 px-4 py-2 text-sm font-black text-primary hover:bg-primary hover:text-background">🧰 Song kit: hook, drum patterns A–D, guitar answer</button>
+          <button type="button" onClick={() => openAddAudio('like')} className="mt-2 rounded-full border border-secondary/60 px-4 py-2 text-sm font-black text-secondary hover:bg-secondary hover:text-background">🎧 Make one like a song you love</button>
           <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">Or describe it in your own words</p>
           <div className="mt-2 flex max-w-xl flex-wrap justify-center gap-2">
             {DESCRIBE_IDEAS.map((idea) => (

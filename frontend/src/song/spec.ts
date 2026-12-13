@@ -56,6 +56,41 @@ export interface Section {
   parts: SectionParts
   /** Play the genre's drum fill on the last bar. */
   fill: boolean
+  /** This section's own fill bar (song kit pattern D), used instead of the genre's fill. */
+  fillDrums?: DrumPatternText
+  /** Final-chorus lift: the written melody line plays an octave up. */
+  lift?: boolean
+}
+
+/**
+ * A part written as notes with their own length and loudness (the song kit's bass hook and
+ * guitar answer). Degrees count scale steps up from the current chord's root (0 root, 2 third,
+ * 4 fifth, 7 octave; negative goes below), so the line follows the chords.
+ */
+export interface LineNote { step: number; length: number; degree: number; velocity: number }
+export interface PartLine {
+  /** Loop length in 16th steps (whole bars). */
+  steps: number
+  notes: LineNote[]
+  /** What it is, for the song card ("Bass hook"). */
+  name?: string
+}
+export type LinePart = 'bass' | 'lead'
+
+export const KIT_PATTERNS = ['A', 'B', 'C', 'D'] as const
+export type KitPatternName = (typeof KIT_PATTERNS)[number]
+export const KIT_PATTERN_USE: Record<KitPatternName, string> = { A: 'verse', B: 'chorus', C: 'breakdown', D: 'fill' }
+
+/** How loose the song kit is, each 0–100. */
+export interface KitDials { fills: number; octaves: number; rests: number; accents: number }
+export const KIT_DIALS: (keyof KitDials)[] = ['fills', 'octaves', 'rests', 'accents']
+export const DEFAULT_DIALS: KitDials = { fills: 40, octaves: 30, rests: 30, accents: 50 }
+
+/** The song kit's settings, kept so any piece can be rewritten and the result brought back. */
+export interface SongKit {
+  seed: number
+  dials: KitDials
+  patterns: Record<KitPatternName, DrumPatternText>
 }
 
 /** A riff the person played (Riff Lab), looped in place of one part's written pattern. */
@@ -68,6 +103,14 @@ export interface SongRiff {
 }
 
 export const MAX_RIFF_STEPS = 128
+
+export function lineProblems(line: PartLine): string[] {
+  const problems: string[] = []
+  if (!Number.isInteger(line.steps) || line.steps < STEPS_PER_BAR || line.steps > MAX_RIFF_STEPS || line.steps % STEPS_PER_BAR) problems.push(`a line is 1–${MAX_RIFF_STEPS / STEPS_PER_BAR} whole bars`)
+  if (!Array.isArray(line.notes) || !line.notes.length || line.notes.length > 512) problems.push('a line needs notes')
+  else if (line.notes.some((note) => !Number.isInteger(note.step) || note.step < 0 || note.step >= line.steps || !Number.isInteger(note.length) || note.length < 1 || note.length > line.steps || !Number.isInteger(note.degree) || note.degree < -14 || note.degree > 21 || !(note.velocity > 0 && note.velocity <= 1))) problems.push('line notes must sit on the grid, in range')
+  return problems
+}
 
 export function riffProblems(riff: SongRiff): string[] {
   const problems: string[] = []
@@ -96,6 +139,10 @@ export interface SongSpec {
   levels: Record<MixPart, number>
   /** The person's own riff from the Riff Lab, played in place of the lead or bass pattern. */
   riff?: SongRiff
+  /** Parts written as notes (the song kit), played instead of the section patterns for that part. */
+  lines?: Partial<Record<LinePart, PartLine>>
+  /** Set when the song was written as a song kit. */
+  songKit?: SongKit
   /** Seed for the next random choice, so "surprise me" is repeatable in tests. */
   seed: number
 }
@@ -175,6 +222,7 @@ export function songProblems(song: SongSpec): string[] {
   if (!Number.isInteger(song.root) || song.root < 0 || song.root > 11) problems.push('key root must be 0–11')
   song.sections.forEach((section, index) => sectionProblems(section).forEach((problem) => problems.push(`section ${index + 1}: ${problem}`)))
   if (song.riff) riffProblems(song.riff).forEach((problem) => problems.push(problem))
+  for (const [part, line] of Object.entries(song.lines ?? {})) lineProblems(line).forEach((problem) => problems.push(`${part} line: ${problem}`))
   return problems
 }
 

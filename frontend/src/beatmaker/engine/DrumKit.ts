@@ -119,8 +119,11 @@ export class DrumKit {
   private playSample(voice: DrumVoice, buffer: Tone.ToneAudioBuffer, time: number, velocity: number) {
     // Hats choke each other like on a real kit.
     if (voice === 'closedHat') this.openHat.triggerRelease(time)
-    const source = new Tone.ToneBufferSource({ url: buffer, fadeOut: 0.01 })
-    const gain = new Tone.Gain(velocity * velocity).connect(this.sampleGain)
+    // Built in this kit's own context: while a song renders offline the global context is the
+    // offline one, and the live kit must not make nodes there.
+    const context = this.sampleGain.context
+    const source = new Tone.ToneBufferSource({ context, url: buffer, fadeOut: 0.01 })
+    const gain = new Tone.Gain({ context, gain: velocity * velocity }).connect(this.sampleGain)
     source.connect(gain)
     source.onended = () => { source.dispose(); gain.dispose() }
     source.start(time, 0, Math.min(buffer.duration, voice === 'crash' || voice === 'ride' ? 4 : 2))
