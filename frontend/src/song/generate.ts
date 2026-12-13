@@ -35,6 +35,15 @@ export const STRUCTURES: Record<string, StructureItem[]> = {
     { kind: 'build', bars: 8 }, { kind: 'drop', bars: 16 }, { kind: 'outro', bars: 8 },
   ],
   reggaeton: POP_FORM,
+  darkwave: POP_FORM,
+  ebm: [
+    { kind: 'intro', bars: 4 }, { kind: 'verse', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'verse', bars: 8 },
+    { kind: 'chorus', bars: 8 }, { kind: 'break', bars: 4 }, { kind: 'chorus', bars: 8 }, { kind: 'outro', bars: 4 },
+  ],
+  darksynth: [
+    { kind: 'intro', bars: 4 }, { kind: 'verse', bars: 8 }, { kind: 'build', bars: 4 }, { kind: 'chorus', bars: 8 },
+    { kind: 'verse', bars: 8 }, { kind: 'build', bars: 4 }, { kind: 'chorus', bars: 8 }, { kind: 'outro', bars: 4 },
+  ],
   house: [
     { kind: 'intro', bars: 8 }, { kind: 'build', bars: 8 }, { kind: 'drop', bars: 16 }, { kind: 'break', bars: 8 },
     { kind: 'drop', bars: 16 }, { kind: 'outro', bars: 8 },
@@ -48,6 +57,9 @@ const PROGRESSIONS: Record<string, number[][]> = {
   punk: [[1, 5, 6, 4], [1, 4, 1, 5], [6, 4, 1, 5], [4, 5, 1, 1]],
   'drum-and-bass': [[1, 1, 6, 7], [6, 7, 1, 1], [1, 4, 6, 5], [1, 6, 3, 7]],
   reggaeton: [[6, 4, 1, 5], [1, 7, 6, 7], [1, 5, 6, 4], [1, 6, 4, 5]],
+  darkwave: [[1, 7, 6, 7], [1, 6, 4, 5], [6, 4, 1, 5], [1, 3, 6, 7]],
+  ebm: [[1, 1, 1, 7], [1, 7, 6, 7], [1, 1, 6, 5], [6, 7, 1, 1]],
+  darksynth: [[1, 6, 3, 7], [1, 7, 6, 5], [6, 4, 1, 5], [1, 1, 6, 7]],
 }
 
 const GENERIC_PROGRESSIONS = [[1, 6, 4, 5], [1, 4, 6, 5], [6, 4, 1, 5], [1, 5, 6, 4]]
@@ -63,6 +75,9 @@ const LEAD_RHYTHMS: Record<string, string[]> = {
   punk: ['n-n-n-n-n-n-n---', 'n---n-n-n---n---', 'n-n-n---n-n-n---'],
   'drum-and-bass': ['n-------n---n---', 'n-----------n---', 'n---n-------n---'],
   reggaeton: ['n..n..n.n..n..n.', 'n--n--n-n--n--n-', '...n..n....n..n.'],
+  darkwave: ['n-------n---n---', 'n---n---n-------', 'n-----n-n-------'],
+  ebm: ['n.n.n.n.n.n.n.n.', 'nnn.nnn.nnn.n...', 'n---n---n---n---'],
+  darksynth: ['n-------n-------', 'n---n---n---n---', 'n-----n-n---n---'],
 }
 
 const GENERIC_RHYTHMS = ['n---n---n-n-n---', 'n-n-n---n-n-n---']
@@ -191,7 +206,7 @@ export function drumsForSection(genre: GenreDefinition, kind: SectionKind, energ
       break
     case 'chorus':
     case 'drop':
-      drums = pumpDrums(genre.id === 'drum-and-bass' || genre.id === 'house' ? main : alt)
+      drums = pumpDrums(genre.id === 'drum-and-bass' || genre.id === 'house' || genre.id === 'ebm' ? main : alt)
       break
     case 'bridge':
       drums = genre.id === 'punk' || genre.id === 'reggaeton' ? varyDrums(alt, random, 0.2) : halfTimeDrums(main)

@@ -10,6 +10,8 @@ export interface BandSong {
   grids: Record<Variation, DrumGrid>
   variation: Variation
   progression: number[]
+  /** Imported bassline pattern; falls back to the genre bass when absent. */
+  bassPattern?: string
   root: number
   scale: ScaleName
   parts: { drums: boolean; bass: boolean; chords: boolean }
@@ -79,7 +81,7 @@ export class Conductor {
     const events = eventsForStep({
       step: this.step,
       grid,
-      bass: song.genre.bass,
+      bass: song.bassPattern ?? song.genre.bass,
       chords: song.genre.chords,
       voicing: song.genre.voicing,
       harmony: { root: song.root, scale: song.scale, degree },

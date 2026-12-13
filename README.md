@@ -1,17 +1,44 @@
 # Riffmancer
 
-Riffmancer is a local-first music workstation with four pages, and Fret, a chat assistant, on all of them:
+**The music workstation for people who have taste but not theory.**
+
+Professional DAWs assume you already know music. AI song generators
+solve that by taking the music away from you — type a prompt, get a
+finished song you didn't write, can't edit, and can't perform.
+Riffmancer is the middle path: pick a genre, press play, and a backing
+band starts. Play anything on your MIDI keyboard — there are no wrong
+notes, because every key snaps to the song. You're jamming with a band
+that follows you, not programming a spreadsheet.
+
+Fret, the in-app producer, runs the band from plain language ("make a
+metal beat at 165 bpm", "make the synth darker") or generates a whole
+song from a description. Studio records your vocals over the
+instrumental with genre vocal chains. Stem Lab pulls any song —
+including AI-generated ones — apart into vocals, drums, bass, and
+other, so real musicians can rehearse with it: it turns AI output back
+into human music.
+
+Local-first by design: everything runs in your browser and on your
+machine, no uploads, no accounts. Genre-native: built for actual
+scenes — post punk, metal, punk, drum & bass, reggaeton, boom bap,
+house — not generic pop presets. Every drum is synthesized, so there
+are no sample packs and no sample licenses.
+
+Riffmancer is a local-first music workstation with six pages, and Fret, a chat assistant, on all of them:
 
 - **Create** writes a whole song from a request in any genre or style, then changes anything you ask. "Under the hood" has the manual controls, plus **Play along** for jamming on a MIDI keyboard with the song's own sounds (this was the Beat Maker described below).
 - **Riff Lab** turns your playing, humming or a song into notes and tabs, cleans it up, and suggests variations and next parts.
 - **Studio** records your vocals over an instrumental, with genre vocal presets, stacked takes, a master bus and WAV export.
 - **Player** plays your songs with visuals, and has **Split into stems** (the old Stem Lab) when the local Python server is running.
 
+- **Live** is the garage rehearsal screen: your songs as a setlist, your part muted, a count-in before each song, section loops for drilling, and live bass or mic monitoring while the band plays. See [docs/LIVE.md](docs/LIVE.md).
+- **Keys** is a virtual workstation: a 49-key board, sound bank, arpeggiator and style band.
+
 **+ Add audio** in the nav takes an upload or a recording and asks what to do with it: make a song like it, notes and tabs, copy the vocal sound, or split into stems.
 
 ## Beat Maker
 
-- Genre presets for **post punk, metal, punk, drum & bass, and reggaeton**, plus boom bap and house. Each preset includes drums, a bass line, a chord rhythm, a chord progression, a key, and its own sounds.
+- Genre presets for **post punk, metal, punk, drum & bass, reggaeton, darkwave, EBM, and darksynth**, plus boom bap and house. Each preset includes drums, a bass line, a chord rhythm, a chord progression, a key, and its own sounds.
 - **Band mode.** Keys below the split play chords, and the drums and bass follow you. Keys above the split play the synthesizer.
 - **No wrong notes.** Synth notes snap to the song's key, and each chord key always gives a chord that fits.
 - **Drum pads.** Use the on-screen pads, or switch the keyboard to drum mode. MIDI channel 10 always plays drums, and GM drum notes are supported.
@@ -28,7 +55,7 @@ MIDI uses the browser's Web MIDI API (Chrome, Edge, Opera, and Firefox after a p
 
 Fret is Riffmancer's mascot: a skull-bot roadie with a guitar-headstock crest who lives in the chat bar at the bottom of every page. Type what you want in plain words, such as "make a metal beat at 165 bpm", "faster", "add a fill", "key of D minor", "make the synth darker", or "how do I play chords?", and Fret runs the band for you.
 
-Fret's built-in brain runs entirely in the browser and needs no account or key. To let Fret answer open-ended questions too, set `ANTHROPIC_API_KEY` on the server (for example in the Vercel project's environment variables). The `frontend/api/chat.ts` function then answers questions the built-in brain doesn't know, using Claude. Without the key, nothing leaves the browser.
+Fret's built-in brain runs entirely in the browser and needs no account or key. On the **Create** screen, Fret is also the producer: give it a prompt and it generates a whole song, which you can then take into the Studio or the Player. To let Fret answer open-ended questions too, set `ANTHROPIC_API_KEY` on the server (for example in the Vercel project's environment variables). The `frontend/api/chat.ts` function then answers questions the built-in brain doesn't know, using Claude. Without the key, nothing leaves the browser.
 
 Real instruments ship with the app: 30 recorded instruments (bass guitars, guitars, piano, organs, strings, brass, sax, flute, choir, mallets) from the FluidR3 General MIDI soundfont via [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts) (MIT) in `frontend/public/instruments`, and two recorded drum kits in `frontend/public/drums` (an acoustic kit from VCSL, CC0, and a TR-808). Every other General MIDI instrument (banjo, harp, tuba…) loads from the soundfont site when asked for. Credits are in each folder's `CREDITS.txt`. The **Next** button on the song card writes a totally different song in the same genre: new parts, a new band from the genre's palette, another tempo, key and song shape.
 
@@ -38,7 +65,7 @@ Say "take the wheel: make a metal song, then sing over it" (or "do it for me", "
 
 Real recorded drum hits come from [Freesound](https://freesound.org). Make a free API key at https://freesound.org/apiv2/apply and set it as `FREESOUND_API_KEY` in the same place. The key stays on the server: `frontend/api/sounds.ts` does the searching and the browser only gets sound previews, each with its licence and credit. Without the key, Fret says sample search is off and the synth drums keep playing.
 
-The site opens on a landing page (`#/`), with Create at `#/create`, the Riff Lab at `#/riff`, the Studio at `#/studio` and the Player at `#/player`. Old `#/beats` and `#/stems` links go to Create and the Player.
+The site opens on a landing page (`#/`), with Create at `#/create`, the Riff Lab at `#/riff`, the Studio at `#/studio` the Player at `#/player`, Live at `#/live` and Keys at `#/workstation`. Old `#/beats` and `#/stems` links go to Create and the Player.
 
 ## Studio
 
@@ -65,6 +92,8 @@ Start the backend (below) and run the frontend with `npm run dev`; the Player th
 - Audition vocals, drums, bass, and other on one synchronized Web Audio transport
 - Mute, multi-solo, change volume, seek, and switch safely between original and stems
 - Download each WAV or all four stems as a ZIP
+- Transcribe bass/vocals/other stems to editable MIDI with Basic Pitch (optional backend extra: `pip install -e '.[transcription]'`), with per-note timing and confidence preserved
+- Send a transcribed bassline into the Beat Maker as an imported pattern with estimated key/progression (labeled as an estimate)
 
 ## Prerequisites
 

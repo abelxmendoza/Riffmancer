@@ -1,4 +1,6 @@
+import { useRef, useState } from 'react'
 import { allPatches, type SynthPatch, type SynthWave } from '../../beatmaker/genres'
+import { convertXpf } from '../../beatmaker/xpfImport'
 import type { SynthPart } from '../../beatmaker/engine/types'
 import { Slider } from './Slider'
 import { DRIVE_LABELS, DRIVE_TYPES, type DriveType } from '../../audio/drive'
@@ -26,7 +28,25 @@ const seconds = (value: number) => (value < 1 ? `${Math.round(value * 1000)} ms`
 const percent = (value: number) => `${Math.round(value * 100)}%`
 
 export function SynthPanel({ part, patches, onPart, onChange }: SynthPanelProps) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [importNotes, setImportNotes] = useState<string[]>([])
+  const [importError, setImportError] = useState('')
   const current = patches[part]
+
+  async function importPreset(file: File) {
+    setImportError('')
+    setImportNotes([])
+    try {
+      const result = convertXpf(await file.text(), file.name)
+      onChange(part, result.patch)
+      setImportNotes([
+        `Imported "${result.patch.name}" (${result.instrument}) onto ${PART_LABELS[part]}.`,
+        ...result.unmapped.map((note) => `Hand-tune: ${note}`),
+      ])
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : 'That file could not be read as an LMMS preset.')
+    }
+  }
   const presets = allPatches()
   const set = (changes: Partial<SynthPatch>) => onChange(part, { ...current, ...changes })
   // Cutoff uses a logarithmic slider so the musical range gets most of the travel.
@@ -61,6 +81,35 @@ export function SynthPanel({ part, patches, onPart, onChange }: SynthPanelProps)
             {WAVES.map((wave) => <option key={wave.value} value={wave.value}>{wave.label}</option>)}
           </select>
         </label>
+      </div>
+      <div className="mt-4 rounded-xl border border-foreground/10 bg-foreground/5 p-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => fileRef.current?.click()} className="rounded-full bg-primary px-4 py-2 text-sm font-black text-background">
+            Import preset (.xpf)
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xpf"
+            className="hidden"
+            aria-label="Import LMMS preset file"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) void importPreset(file)
+              event.target.value = ''
+            }}
+          />
+          <p className="max-w-md text-xs leading-5 text-foreground/55">
+            LMMS presets from lmms.io/lsp convert in your browser — nothing uploads. Licenses vary
+            (CC0 and CC-BY): check the preset's page before shipping converted sounds in a release.
+          </p>
+        </div>
+        {importError && <p className="mt-2 text-sm font-bold text-red-400">{importError}</p>}
+        {importNotes.length > 0 && (
+          <ul className="mt-2 grid gap-1 text-xs leading-5 text-foreground/65">
+            {importNotes.map((note) => <li key={note}>{note}</li>)}
+          </ul>
+        )}
       </div>
       <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3 md:grid-cols-4">
         {(() => {

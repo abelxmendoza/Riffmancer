@@ -5,9 +5,10 @@
 Riffmancer's workspaces:
 
 - **Create** (`#/create`, the main screen) is where people make songs by talking to Fret. Fret writes a whole song (sections, drums, chords, bass, melody) and edits it on request; every manual control sits in the closed "Under the hood" drawer. Keep this screen uncluttered: new abilities go through Fret first.
-- The **Beat Maker** (shown as "Jam" in the nav) helps people without production knowledge make beats and instrumentals with a MIDI keyboard. Keep it guided and genre-driven: it should not grow into a full DAW timeline. The main genres are post punk, metal, punk, drum & bass, and reggaeton.
+- The **Beat Maker** (shown as "Jam" in the nav) helps people without production knowledge make beats and instrumentals with a MIDI keyboard. Keep it guided and genre-driven: it should not grow into a full DAW timeline. The main genres are post punk, metal, punk, drum & bass, reggaeton, darkwave, EBM, and darksynth.
 - The **Studio** is where the multitrack timeline lives: record vocals over an imported instrumental, apply genre vocal chains, mix and export. It runs in the browser (Tone.js, Web Audio) with no backend.
 - The **Stem Lab** turns generated songs into editable, verifiable rehearsal material for human musicians.
+- **Live Mode** (`#/live`) is the garage rehearsal screen: setlist of separated songs, the player's stem muted, count-in, click, section loop, big type. Setlist/loop/count-in logic lives in `frontend/src/live/setlist.ts` (audio-free, tested); playback in `live/engine/`; Fret drives it through `LiveAction`s in `live/bus.ts`, parsed in `assistant/engine.ts`.
 
 ## Engineering rules
 
@@ -35,3 +36,6 @@ Riffmancer's workspaces:
 - Frontend tests: `cd frontend && npm test -- --run`
 - Frontend dev: `cd frontend && npm run dev`
 - Frontend build: `cd frontend && npm run build`
+
+- Effects rack: parameters audio-free in `frontend/src/fx/params.ts`; Tone.js nodes only in `frontend/src/fx/engine/`. Faust WASM was rejected (34 MB compiler, no toolchain); the params interface is the swap seam.
+- Virtual Workstation (`#/workstation`): presets/arp/command schema audio-free in `frontend/src/workstation/`; engine in `workstation/engine/` reuses Beat Maker AudioEngine/conductor — do not duplicate band logic. External AI control is localhost-only, off by default (`RIFFMANCER_AI_CONTROL=1`), frontend polls only with Abel's toggle on; see docs/AI_CONTROL.md.

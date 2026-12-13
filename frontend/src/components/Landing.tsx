@@ -33,7 +33,8 @@ export function Landing() {
             <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl">
               Raise riffs<br />from the <span className="text-primary">dead.</span>
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-8 text-foreground/70">Make songs, riffs, lyrics and vocals by just asking, then take them to BandLab. No production skills needed.</p>
+            <p className="mt-5 font-display text-lg font-black uppercase tracking-wide text-foreground/80 sm:text-xl">Make heavy beats. Skip the theory.</p>
+            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">The music workstation for people who have taste but not theory. Make songs, riffs, lyrics and vocals by just asking, rehearse with your band in Live mode, then take it to BandLab. Local-first, in your browser.</p>
           </div>
           <img src="/riffmancer-emblem.webp" width={480} height={480} alt="Riffmancer skull emblem made of musical notation" className="emblem order-first mx-auto w-full max-w-[480px] rounded-3xl lg:order-none shadow-[0_0_80px_color-mix(in_oklab,var(--color-primary)_18%,transparent)]" />
         </div>

@@ -80,8 +80,8 @@ describe('Suno-style requests', () => {
   })
 
   it('says so when it does not know a genre, and still makes something', () => {
-    const reply = respondSong('make a polka song', song)
-    expect(reply.text).toMatch(/don't know "polka"/)
+    const reply = respondSong('make a zydeco song', song)
+    expect(reply.text).toMatch(/don't know "zydeco"/)
     expect(reply.unknown).toBe(true)
     expect(reply.edits[0].type).toBe('new_song')
   })

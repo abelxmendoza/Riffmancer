@@ -3,6 +3,7 @@ import { getSeparation, startSeparation } from '../services/api'
 import type { Project, SeparationJob } from '../types'
 import { MixerIcon } from './Icons'
 import { StemMixer } from './StemMixer'
+import { TranscriptionPanel } from './TranscriptionPanel'
 import { WaveformPlayer } from './WaveformPlayer'
 
 /** autoStart begins splitting as soon as the song is in (when it came from "Split into stems"). */
@@ -91,6 +92,7 @@ export function SeparationWorkspace({ project, autoStart = false }: { project: P
       ) : null}
 
       {completed && mode === 'stems' && job ? <StemMixer projectId={project.id} job={job} /> : <WaveformPlayer project={project} />}
+      {completed && <TranscriptionPanel projectId={project.id} projectTitle={project.title} />}
     </div>
   )
 }

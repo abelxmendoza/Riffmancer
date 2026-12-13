@@ -40,7 +40,9 @@ MIDI channel 10 always plays drums, whatever the mode is.
 2. Add it to `GENRES` in `genres/index.ts`. Set `primary: true` to show it as a big card.
 3. Run `npm test -- --run`. The registry tests check pattern lengths, characters, and tempo ranges.
 
-The new genre's sounds automatically appear as synthesizer presets.
+The new genre's sounds automatically appear as synthesizer presets. Current genres: post punk, metal, punk, drum & bass, reggaeton, darkwave, EBM, and darksynth (primary), plus boom bap and house.
+
+To start from an LMMS community preset instead of a blank patch, download the `.xpf` from lmms.io/lsp and run `python3 tools/xpf-convert.py --ts preset.xpf`. It maps oscillator, envelope, filter, and effect hints onto a `patch(...)` line and flags what needs hand-tuning. Check the preset's license on its page before shipping converted parameters.
 
 ## Fret commands
 

@@ -29,6 +29,11 @@ const PRESET_WORDS: [RegExp, string][] = [
   [/\bliquid\b|\bdiva\b/, 'dnb-liquid'],
   [/\bmc\b|\bhype\b|\bspitting\b/, 'dnb-mc'],
   [/\bbaritone\b|\bdeep\b/, 'post-punk-baritone'],
+  [/\bbatcave\b|\bgoth\b/, 'darkwave-lead'],
+  [/\bwhisper\b/, 'darkwave-whisper'],
+  [/\bfactory\b|\bshout\b/, 'ebm-shout'],
+  [/\brobot\b|\bmachine\b/, 'ebm-robot'],
+  [/\bneon\b|\bdread\b/, 'darksynth-lead'],
   [/\bharmon(y|ies)\b/, 'harmony-pad'],
   [/\bnatural\b|\bno effects\b|\bplain\b/, 'natural'],
 ]

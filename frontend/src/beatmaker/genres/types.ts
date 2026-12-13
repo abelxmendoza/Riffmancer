@@ -45,6 +45,8 @@ export interface SynthPatch {
   filterDecay: number
   /** 0–1 amounts for the effect rack. */
   drive: number
+  /** 0-1 acid ladder amount (fx rack); absent = off. */
+  acid?: number
   chorus: number
   delay: number
   reverb: number

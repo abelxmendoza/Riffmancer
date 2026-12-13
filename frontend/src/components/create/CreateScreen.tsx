@@ -1,5 +1,7 @@
 import { PAGE_TITLE } from '../ui/PlayButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { takePendingBassImport } from '../../beatmaker/midiImport'
+import { NOTE_NAMES } from '../../beatmaker/theory'
 import { dispatchRiffPrompt, dispatchStudio, publishBeatStatus, registerSongPromptHandler, registerSongRiffHandler, type SongRiffRequest, type StudioAction } from '../../assistant/bus'
 import type { Mood } from '../../assistant/engine'
 import { askSongLive, probeSongLive } from '../../assistant/liveSong'
@@ -390,6 +392,16 @@ export function CreateScreen() {
   const fromRiffRef = useRef(fromRiff)
   fromRiffRef.current = fromRiff
   useEffect(() => registerSongRiffHandler((request) => fromRiffRef.current(request)), [])
+
+  // A bassline transcribed from a stem in the Player arrives here (it used to open the old Jam page).
+  useEffect(() => {
+    const pending = takePendingBassImport()
+    if (!pending) return
+    const edits: SongEdit[] = [{ type: 'set_tempo', bpm: Math.round(pending.bpm) }, { type: 'set_key', root: pending.root, scale: pending.scale }, { type: 'set_bass', pattern: pending.pattern }]
+    if (pending.progression.length) edits.push({ type: 'set_progression', progression: pending.progression })
+    const result = runEdits(edits, currentVersion(historyRef.current)?.song)
+    addBot(`🎸 The bassline from "${pending.sourceTitle}" (${pending.stem}) is now the bass of ${result.song ? `"${result.song.title}"` : 'this song'}: ${pending.pattern}, in ${NOTE_NAMES[pending.root]} ${pending.scale}. It's an estimate, so trust your ears. Say "new bass line" to go back.`)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Song kit buttons and dials: apply, say what changed, keep the music going. */
   const kitEdit = useCallback((edit: SongEdit) => {

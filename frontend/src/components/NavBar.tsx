@@ -11,6 +11,8 @@ const LINKS: { route: Route; label: string }[] = [
   { route: 'riff', label: 'Riff Lab' },
   { route: 'studio', label: 'Studio' },
   { route: 'player', label: 'Player' },
+  { route: 'live', label: 'Live' },
+  { route: 'workstation', label: 'Keys' },
 ]
 
 export function NavBar({ route }: { route: Route }) {

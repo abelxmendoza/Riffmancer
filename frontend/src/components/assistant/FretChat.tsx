@@ -4,6 +4,8 @@ import { dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, 
 import { chipsFor, respond, type Mood } from '../../assistant/engine'
 import { addBot, addUser, clearMessages, historyForLive, resolveMessage, useFretMessages, type FretMessage } from '../../assistant/fretChat'
 import { dispatchPlayer } from '../../player/bus'
+import { dispatchLive } from '../../live/bus'
+import { dispatchWorkstation } from '../../workstation/bus'
 import { askLive, probeLive, type LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME, GREETING } from '../../assistant/persona'
 import { getGenre } from '../../beatmaker/genres'
@@ -195,6 +197,8 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     if (reply.navigate && reply.navigate !== route) window.location.hash = hrefFor(reply.navigate === 'stems' ? 'player' : reply.navigate)
     for (const action of reply.studioActions ?? []) dispatchStudio(action)
     for (const action of reply.playerActions ?? []) dispatchPlayer(action)
+    for (const action of reply.liveActions ?? []) dispatchLive(action)
+    for (const action of reply.workstationActions ?? []) dispatchWorkstation(action)
     if (reply.theme) applyThemeRequest(reply.theme)
     addBot(reply.text)
     setFlash({ mood: reply.mood, until: Date.now() + (reply.mood === 'confused' ? 3000 : 2400) })

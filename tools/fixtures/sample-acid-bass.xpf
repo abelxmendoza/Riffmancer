@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!DOCTYPE lmms-project>
+<!-- Hand-written test fixture in the LMMS .xpf format (not a third-party preset). -->
+<lmms-project type="instrumenttracksettings" version="20" creator="Riffmancer tests">
+  <head/>
+  <instrumenttracksettings name="Sample Acid Bass">
+    <instrumenttrack vol="100" basenote="69">
+      <instrument name="tripleoscillator">
+        <tripleoscillator vol0="80" wavetype0="2" coarse0="-12" finel0="-6" finer0="-6"
+                          vol1="70" wavetype1="2" coarse1="-12" finel1="6" finer1="6"
+                          vol2="0" wavetype2="2" coarse2="0" finel2="0" finer2="0"/>
+      </instrument>
+      <eldata fcut="600" fres="0.8" ftype="0" fwet="1"/>
+      <elvol amt="1" att="0.002" dec="0.18" sustain="0.35" rel="0.1" hold="0"/>
+      <elcut amt="0.9" att="0" dec="0.14" sustain="0.5" rel="0.1" hold="0"/>
+      <elres amt="0" att="0" dec="0.5" sustain="0.5" rel="0.1" hold="0"/>
+      <fxchain>
+        <effect name="distortion"/>
+        <effect name="delay"/>
+      </fxchain>
+    </instrumenttrack>
+  </instrumenttracksettings>
+</lmms-project>

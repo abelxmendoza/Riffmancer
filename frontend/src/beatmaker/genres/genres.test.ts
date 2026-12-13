@@ -8,7 +8,7 @@ const CHORD_CHARS = /^[Xxm.-]{16}$/
 describe('genre registry', () => {
   it('has the five main genres', () => {
     const primary = GENRES.filter((genre) => genre.primary).map((genre) => genre.id)
-    expect(primary).toEqual(expect.arrayContaining(['post-punk', 'metal', 'punk', 'drum-and-bass', 'reggaeton']))
+    expect(primary).toEqual(expect.arrayContaining(['post-punk', 'metal', 'punk', 'drum-and-bass', 'reggaeton', 'darkwave', 'ebm', 'darksynth']))
   })
 
   it('uses unique ids', () => {

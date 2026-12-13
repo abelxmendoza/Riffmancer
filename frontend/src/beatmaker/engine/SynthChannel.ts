@@ -4,6 +4,8 @@ import { midiToFrequency } from '../theory'
 import { getInstrument, instrumentSource } from '../../song/instruments'
 import { isMine, mySampleBytes } from '../../services/mySamples'
 import { DriveStage } from './DriveStage'
+import { AcidLadder } from '../../fx/engine/nodes'
+import { ACID_EBM, ACID_OFF } from '../../fx/params'
 
 /**
  * One polyphonic synthesizer with its own effect rack:
@@ -31,6 +33,7 @@ export function delayToneHz(tone = 0.6) {
 
 export class SynthChannel {
   readonly synth: Tone.PolySynth<Tone.MonoSynth>
+  private readonly acid = new AcidLadder(ACID_OFF)
   private readonly drive = new DriveStage()
   private readonly cabinet = new Tone.Filter({ type: 'lowpass', frequency: 7000, rolloff: -24 })
   private readonly chorus = new Tone.Chorus({ frequency: 1.2, delayTime: 3.5, depth: 0.7, spread: 180, wet: 0 }).start()
@@ -56,7 +59,8 @@ export class SynthChannel {
   constructor(patch: SynthPatch, voices = 8) {
     this.patch = patch
     this.synth = new Tone.PolySynth(Tone.MonoSynth, { maxPolyphony: voices } as never)
-    this.synth.connect(this.drive.input)
+    this.synth.connect(this.acid.input)
+    this.acid.output.connect(this.drive.input)
     this.drive.output.chain(this.cabinet, this.chorus, this.compressor, this.makeup, this.reverb, this.liftGain, this.output)
     this.makeup.chain(this.delay, this.delayHigh, this.delayLow, this.delaySend, this.reverb)
     this.sampleTone.connect(this.drive.input)
@@ -84,6 +88,7 @@ export class SynthChannel {
       },
       portamento: patch.glide,
     } as never)
+    this.acid.apply(patch.acid ? { ...ACID_EBM, amount: patch.acid } : ACID_OFF)
     this.drive.set(driveSettings(patch, 1))
     this.cabinet.frequency.value = Math.min(16000, (patch.drive > 0.4 ? 5200 : 12000) * (this.lifted ? LIFT.open : 1))
     this.chorus.wet.value = patch.chorus
@@ -238,6 +243,7 @@ export class SynthChannel {
     this.sampler?.dispose()
     this.pendingSampler?.dispose()
     this.sampleTone.dispose()
+    this.acid.dispose()
     for (const node of [this.drive, this.cabinet, this.chorus, this.compressor, this.makeup, this.delay, this.delayHigh, this.delayLow, this.delaySend, this.reverb, this.liftGain, this.output]) node.dispose()
   }
 }

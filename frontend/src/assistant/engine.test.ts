@@ -14,6 +14,22 @@ describe('assistant brain', () => {
     expect(findGenre('dnb vibes')).toBe('drum-and-bass')
     expect(findGenre('dembow')).toBe('reggaeton')
     expect(findGenre('thrash it')).toBe('metal')
+    expect(findGenre('make a darkwave beat')).toBe('darkwave')
+    expect(findGenre('goth club bangers')).toBe('darkwave')
+    expect(findGenre('phonk drift beat')).toBe('phonk')
+    expect(findGenre('norteno with tuba')).toBe('norteno')
+    expect(findGenre('shoegaze guitar wall')).toBe('shoegaze')
+    expect(findGenre('ebm stomp')).toBe('ebm')
+    expect(findGenre('industrial please')).toBe('ebm')
+    expect(findGenre('darksynth chase scene')).toBe('darksynth')
+    expect(findGenre('synthwave')).toBe('darksynth')
+    expect(findGenre('cold wave')).toBe('post-punk')
+  })
+
+  it('loads darkwave and plays when asked', () => {
+    const result = respond('make a darkwave beat', ctx)
+    expect(result.actions).toEqual([{ type: 'genre', id: 'darkwave' }, { type: 'play' }])
+    expect(result.unknown).toBe(false)
   })
 
   it('reads keys without mistaking ordinary words', () => {
@@ -134,5 +150,35 @@ describe('player commands', () => {
     const reply = respond('make a metal beat', onPlayer)
     expect(reply.playerActions).toBeUndefined()
     expect(reply.navigate).toBe('beats')
+  })
+})
+
+describe('live mode brain', () => {
+  const onLive = { route: 'live' as const, beat }
+
+  it('drives the rehearsal when Live Mode is open', () => {
+    expect(respond('play', onLive).liveActions).toEqual([{ type: 'play' }])
+    expect(respond('count me in', onLive).liveActions).toEqual([{ type: 'play' }])
+    expect(respond('pause', onLive).liveActions).toEqual([{ type: 'pause' }])
+    expect(respond('next song', onLive).liveActions).toEqual([{ type: 'next' }])
+    expect(respond('loop this section', onLive).liveActions).toEqual([{ type: 'loop', on: undefined }])
+    expect(respond('loop off', onLive).liveActions).toEqual([{ type: 'loop', on: false }])
+    expect(respond('click on', onLive).liveActions).toEqual([{ type: 'click', on: true }])
+    expect(respond('count in 8', onLive).liveActions).toEqual([{ type: 'countIn', beats: 8 }])
+    expect(respond('mute the bass', onLive).liveActions).toEqual([{ type: 'muteStem', stem: 'bass', muted: true }])
+    expect(respond("i'll play bass", onLive).liveActions).toEqual([{ type: 'muteStem', stem: 'bass', muted: true }])
+    expect(respond('bring back the vocals', onLive).liveActions).toEqual([{ type: 'muteStem', stem: 'vocals', muted: false }])
+  })
+
+  it('navigates to Live Mode and still sends beat requests to the Beat Maker', () => {
+    expect(respond('open live mode', { ...ctx, route: 'home' }).navigate).toBe('live')
+    expect(respond('take me to rehearsal', { ...ctx, route: 'home' }).navigate).toBe('live')
+    const reply = respond('make a darkwave beat', onLive)
+    expect(reply.liveActions).toBeUndefined()
+    expect(reply.navigate).toBe('beats')
+  })
+
+  it('offers live chips on the live route', () => {
+    expect(chipsFor('live', beat)).toContain('Loop this section')
   })
 })

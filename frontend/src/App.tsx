@@ -8,6 +8,8 @@ import { Studio } from './components/studio/Studio'
 import { Player } from './components/player/Player'
 import { CreateScreen } from './components/create/CreateScreen'
 import { RiffLab } from './components/riff/RiffLab'
+import { LiveMode } from './components/live/LiveMode'
+import { Workstation } from './components/workstation/Workstation'
 
 /** Four places: Create (songs), Riff Lab (your playing), Studio (vocals), Player (listen and split). One Fret everywhere. */
 export default function App() {
@@ -22,6 +24,8 @@ export default function App() {
         {route === 'riff' && <RiffLab />}
         {route === 'studio' && <Studio />}
         {route === 'player' && <Player />}
+        {route === 'live' && <LiveMode />}
+        {route === 'workstation' && <Workstation />}
       </div>
       {!docked && <FretChat route={route} />}
       <AddAudio />
