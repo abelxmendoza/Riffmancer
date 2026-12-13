@@ -10,6 +10,8 @@ import { CreateScreen } from './components/create/CreateScreen'
 import { RiffLab } from './components/riff/RiffLab'
 import { LiveMode } from './components/live/LiveMode'
 import { Workstation } from './components/workstation/Workstation'
+import { BuildBanner } from './components/BuildBanner'
+import { BuildStatus } from './components/BuildStatus'
 
 /** Four places: Create (songs), Riff Lab (your playing), Studio (vocals), Player (listen and split). One Fret everywhere. */
 export default function App() {
@@ -18,6 +20,7 @@ export default function App() {
   return (
     <div className="grain min-h-screen text-foreground">
       <NavBar route={route} />
+      <BuildBanner onStatusPage={route === 'status'} />
       <div key={route} className={`page-enter mx-auto max-w-[1500px] p-4 sm:p-6 ${docked ? 'pb-10' : 'pb-32 sm:pb-32'}`}>
         {route === 'home' && <Landing />}
         {route === 'create' && <CreateScreen />}
@@ -26,6 +29,7 @@ export default function App() {
         {route === 'player' && <Player />}
         {route === 'live' && <LiveMode />}
         {route === 'workstation' && <Workstation />}
+        {route === 'status' && <BuildStatus />}
       </div>
       {!docked && <FretChat route={route} />}
       <AddAudio />

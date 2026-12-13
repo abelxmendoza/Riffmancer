@@ -1,3 +1,4 @@
+import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
 import { GENRES, getGenre } from '../beatmaker/genres'
 import { NOTE_NAMES, SCALE_LABELS, type ScaleName } from '../beatmaker/theory'
 import type { Route } from '../lib/route'
@@ -268,6 +269,8 @@ export function respond(input: string, context: EngineContext): Reply {
     return reply(`Hey! I'm ${ASSISTANT_NAME}. What are we making today: post punk, metal, punk, drum & bass or reggaeton?`)
   }
   if (/^(thanks|thank you|thx|ty|cheers|nice|awesome|sick|rad)\b/.test(text)) return reply('🤘 Anytime. Keep it loud.')
+
+  if (STATUS_REQUEST.test(text)) return reply(statusSummary(), { navigate: 'status' })
 
   const genreAsked = findGenre(text)
   if (genreAsked && /\b(what is|what's|tell me about|describe|explain)\b/.test(text)) return reply(genreDescription(genreAsked))

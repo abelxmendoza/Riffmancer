@@ -1,0 +1,112 @@
+/**
+ * The honest "still being built" list, shown on the status page (#/status),
+ * in the banner, and by Fret when someone asks what isn't done.
+ * Keep it plain and current: when something gets tested or built, move it or remove it.
+ */
+
+export const STATUS_UPDATED = '2026-12-13'
+/** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
+export const STATUS_VERSION = '2026-12-13'
+
+/** Optional services the live site can check for itself. */
+export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
+
+export interface StatusItem {
+  title: string
+  detail: string
+  /** When set, the status page shows whether this is switched on right now. */
+  check?: ServiceCheck
+}
+
+export interface StatusSection {
+  id: string
+  heading: string
+  intro: string
+  tone: 'warn' | 'off' | 'info' | 'todo'
+  items: StatusItem[]
+}
+
+export const STATUS_SECTIONS: StatusSection[] = [
+  {
+    id: 'untested',
+    heading: 'Not tried with real gear or real songs yet',
+    intro: 'These work in automated tests with simulated input. Nobody has used them with the real thing yet, so expect rough edges.',
+    tone: 'warn',
+    items: [
+      { title: 'MIDI keyboards', detail: 'Built on Web MIDI and tested only with simulated key presses. Needs Chrome or Edge; Safari and Firefox do not support MIDI.' },
+      { title: 'Microphones', detail: 'Studio vocal recording, the latency fix and Riff Lab recording were tested only with a fake mic.' },
+      { title: 'Real instruments', detail: 'Riff Lab note and tab detection was tested on computer-made audio, not a real guitar, bass or voice.' },
+      { title: 'Real songs', detail: '"Make one like a song you love", copying a song\'s vocal or instrument sound, muting a song\'s vocals and stems to MIDI were tested on computer-made audio. Tempo, key and sound are estimates and can be off.' },
+      { title: 'Phones and tablets', detail: 'Pages fit small screens, but sound, recording and MIDI have not been checked on phones.' },
+    ],
+  },
+  {
+    id: 'sound',
+    heading: 'Sound and mixing',
+    intro: 'The music is made from patterns and recorded instruments, and the levels have not been set by ear yet.',
+    tone: 'warn',
+    items: [
+      { title: 'Instrument levels', detail: 'Volumes between drums, bass, guitar and synths have not been balanced by ear. Some parts may be too loud or too quiet.' },
+      { title: 'Instruments from the web', detail: '30 recorded instruments come built in. Others load from a free online library the first time you pick them, and those have not been checked.' },
+      { title: 'Not AI audio', detail: 'Songs are written as notes and played by built-in instruments. It is not an AI audio generator like Suno, so it will not sound like a finished record.' },
+    ],
+  },
+  {
+    id: 'setup',
+    heading: 'Needs setup before it works here',
+    intro: 'Some features need an outside service or a server on your own computer. Each one shows whether it is on right now.',
+    tone: 'off',
+    items: [
+      { title: 'Fret\'s live AI', detail: 'Without it, Fret uses a built-in brain that understands a fixed set of requests. With it, Fret can answer anything, take the wheel and coach your lyrics. Needs an Anthropic API key on the server.', check: 'liveAi' },
+      { title: 'Sample search', detail: 'Finding real drum sounds on Freesound needs a Freesound API key on the server.', check: 'freesound' },
+      { title: 'Lyric inspiration from artists', detail: 'Studying an artist, album or song list needs a Firecrawl API key on the server. It has not been tried on real lyrics pages yet. It only returns themes and prompts and never shows the lyrics.', check: 'firecrawl' },
+      { title: 'Stem splitting', detail: 'Splitting a song into vocals, drums, bass and other (and the best-quality vocal mute) needs the Python server running on your own computer. It does not work on riffmancer.vercel.app.', check: 'stemServer' },
+    ],
+  },
+  {
+    id: 'limits',
+    heading: 'Limits to know about',
+    intro: 'These are how it works today, not bugs.',
+    tone: 'info',
+    items: [
+      { title: 'Saved only in this browser', detail: 'Songs, takes, projects and your sampler sounds live in this browser on this device. There are no accounts and nothing syncs. Clearing site data deletes them, so export anything you want to keep.' },
+      { title: 'Send to BandLab is a download', detail: 'BandLab has no public API, so Riffmancer downloads a zip of MIDI and WAV files that you drag into BandLab yourself. Making the zip can take a minute or two.' },
+      { title: 'New pages', detail: 'Live mode and Keys are the newest pages and have had the least testing.' },
+      { title: 'Desktop Chrome or Edge works best', detail: 'Other browsers may play sound, but MIDI and some recording features need Chrome or Edge.' },
+    ],
+  },
+  {
+    id: 'missing',
+    heading: 'Not built yet',
+    intro: 'Planned, but not in the app today.',
+    tone: 'todo',
+    items: [
+      { title: 'Pitch correction (autotune)', detail: 'Not in the Studio yet. The vocal presets shape tone and space, but they do not fix pitch.' },
+      { title: 'Editing takes', detail: 'No take comping, clip trimming, fades or automation in the Studio yet.' },
+      { title: 'Mastering and an arrangement view', detail: 'There is a master bus with presets, but no real mastering or full arrangement timeline yet.' },
+      { title: 'Accounts and cloud saves', detail: 'No sign-in, sharing or saving across devices.' },
+      { title: 'AI-generated audio', detail: 'Outside services like ElevenLabs are planned but not connected.' },
+    ],
+  },
+]
+
+export const SERVICE_LABELS: Record<ServiceCheck, string> = {
+  liveAi: 'Live AI',
+  freesound: 'Freesound',
+  firecrawl: 'Firecrawl',
+  stemServer: 'Local server',
+}
+
+/** One short paragraph for Fret when someone asks what isn't finished. */
+export function statusSummary(): string {
+  const missing = STATUS_SECTIONS.find((section) => section.id === 'missing')?.items.map((item) => item.title.replace(/ \(.*\)$/, '').toLowerCase()) ?? []
+  return [
+    'Honest answer: Riffmancer is still being built.',
+    'Most of it has only been tested with simulated MIDI, a fake mic and computer-made audio, and the instrument levels haven\'t been mixed by ear yet.',
+    'Live AI, sample search and lyric inspiration need API keys on the server, and stem splitting needs the local server.',
+    `Not built yet: ${missing.join(', ')}.`,
+    'Everything saves only in this browser. The full list is on the "What\'s not done yet" page.',
+  ].join(' ')
+}
+
+export const STATUS_REQUEST = /\b(what('s| is| isn'?t)( not)? (done|finished|unfinished|missing from (riffmancer|the app|this app)|working yet)|still being built|work in progress|is (this|it|riffmancer|the app) (finished|done|ready|in beta|a beta)|known (issues|bugs|problems)|what (doesn'?t|does not|can'?t|cannot) (it|you|riffmancer|the app) do|(riffmancer|app)('s)? limitations|disclaimer)\b/
