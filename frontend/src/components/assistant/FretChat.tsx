@@ -14,6 +14,9 @@ import { openAddAudio } from '../audio/addAudioBus'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
 import { FretBot } from './FretBot'
+import { goalFrom, wantsPilot, wantsPilotStop } from '../../assistant/pilot/intent'
+import { runPilot } from '../../assistant/pilot/run'
+import { getPilot, stopPilot } from '../../assistant/pilot/store'
 
 /** What a page that hosts Fret inline (Create, Riff Lab) hands it. */
 export interface FretPage {
@@ -44,6 +47,18 @@ const ADD_AUDIO = /\b(add|drop in|upload|record|import)\b.{0,12}\b(audio|a recor
  */
 /** A specific preset was named, so Fret's built-in brain applies that one instead of picking. */
 const NAMED_PRESET = /\b(scream|fry|guttural|growl|telephone|phone|lo-?fi|megaphone|gang|throws?|liquid|diva|mc|baritone|harmony|natural|clean)\b/
+
+/** "Take the wheel: …" makes Fret drive the app itself; "stop" hands it back. */
+export function startPilot(text: string): boolean {
+  if (getPilot().running && wantsPilotStop(text)) { stopPilot(); return true }
+  if (!wantsPilot(text)) return false
+  if (getPilot().running) { addBot('🕹️ I\'m already driving. Hit Stop (or Esc) first if you want me to do something else.'); return true }
+  const goal = goalFrom(text)
+  if (!goal) { addBot('🕹️ Happy to drive. What should I do? Try "take the wheel: make a dark post punk song, then sing over it".'); return true }
+  addBot(`🕹️ Taking the wheel: "${goal}". Watch my cursor. Hit Stop or Esc any time to take it back.`)
+  void runPilot(goal)
+  return true
+}
 
 export function routeElsewhere(text: string, route: Route): boolean {
   const lower = text.toLowerCase()
@@ -147,6 +162,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     setDraft('')
     if (inputRef.current) inputRef.current.style.height = 'auto'
     addUser(text)
+    if (startPilot(text)) return
     if (routeElsewhere(text, route)) return
     if (ADD_AUDIO.test(text.toLowerCase()) && !page) { addBot('🎧 Drop in or record the audio, then tell me what to do with it.'); openAddAudio(); return }
     if (page) { await page.handle(text); return }
@@ -219,6 +235,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         placeholder={page?.placeholder ?? `Ask ${ASSISTANT_NAME} anything: "make a punk song", "record my guitar"…`}
         onChange={(event) => { setDraft(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${Math.min(160, event.target.scrollHeight)}px` }}
         onKeyDown={onKeyDown}
+        data-fret-busy={working ? 'true' : undefined}
         onKeyUp={(event) => event.stopPropagation()}
         onFocus={() => { if (!docked && messages.length === 0) setOpen(true) }}
         className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-foreground/35 focus:outline-none sm:text-sm"

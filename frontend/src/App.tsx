@@ -1,5 +1,6 @@
 import { AddAudio } from './components/audio/AddAudio'
 import { FretChat } from './components/assistant/FretChat'
+import { PilotOverlay } from './components/assistant/PilotOverlay'
 import { Landing } from './components/Landing'
 import { NavBar } from './components/NavBar'
 import { useRoute } from './lib/route'
@@ -24,6 +25,7 @@ export default function App() {
       </div>
       {!docked && <FretChat route={route} />}
       <AddAudio />
+      <PilotOverlay />
     </div>
   )
 }
