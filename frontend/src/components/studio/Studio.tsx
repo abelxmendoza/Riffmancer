@@ -15,7 +15,7 @@ import { FxPanel, MasterPanel } from './FxPanel'
 import { Timeline } from './Timeline'
 import { LevelMeter } from './Waveform'
 import { followGenre } from '../../theme/store'
-import { EYEBROW, PlayButton } from '../ui/PlayButton'
+import { EYEBROW, PAGE_TITLE, PlayButton } from '../ui/PlayButton'
 import { registerAudioHandler, type AudioHandOff } from '../audio/addAudioBus'
 import { analyzeLyrics } from '../../lyrics/analyze'
 import { registerLyricsHandler } from '../../lyrics/bus'
@@ -609,8 +609,8 @@ export function Studio() {
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className={EYEBROW}>Studio · vocal booth</p>
-          <input value={project.name} onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} aria-label="Session name" className="mt-1 w-full max-w-xl bg-transparent font-display text-3xl font-black uppercase tracking-wide text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 sm:text-4xl" />
-          <p className="mt-1 text-sm text-foreground/50">Import your instrumental, arm a track, put on headphones, and record. Takes stack, effects stay editable, everything saves in this browser.</p>
+          <input value={project.name} onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} aria-label="Session name" className={`mt-1 w-full max-w-xl rounded-lg bg-transparent ${PAGE_TITLE} focus:outline-none focus:ring-1 focus:ring-primary/40`} />
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/55">Import your instrumental, arm a track, put on headphones, and record. Takes stack, effects stay editable, everything saves in this browser.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">
@@ -619,7 +619,7 @@ export function Studio() {
               {GENRES.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
             </select>
           </label>
-          <button type="button" onClick={() => fileInput.current?.click()} className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary"><UploadIcon width={16} height={16} />Import instrumental</button>
+          <button type="button" onClick={() => fileInput.current?.click()} className="btn-primary flex items-center gap-2"><UploadIcon width={16} height={16} />Import instrumental</button>
           <input ref={fileInput} type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aif,.aiff" multiple hidden onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; if (files.length) void importFiles(files) }} />
           <button type="button" onClick={newSession} className="rounded-full border border-foreground/15 px-4 py-2 text-xs font-bold uppercase tracking-wider text-foreground/60 hover:border-foreground/40 hover:text-foreground">New session</button>
         </div>
@@ -671,7 +671,7 @@ export function Studio() {
         {karaoke && <KaraokeStrip lines={karaoke.lines} times={karaoke.times} getPosition={getPosition} guides={karaoke.guides} />}
       </section>
 
-      {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
+      {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
       {(busy || notice) && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{busy ?? notice}</div>}
       {!audioReady && project.tracks.every((track) => !track.clips.length) && (
         <section className="grid gap-4 rounded-3xl border border-dashed border-foreground/15 bg-foreground/[0.015] p-6 sm:grid-cols-[120px_minmax(0,1fr)] sm:items-center">
@@ -689,7 +689,7 @@ export function Studio() {
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-secondary/30 bg-secondary/5 px-4 py-2 text-xs">
           <span className="font-black uppercase tracking-wider text-secondary">🎙️ Karaoke</span>
           {!project.tracks.some((track) => DERIVED.test(track.name)) && <button type="button" onClick={() => void muteVocals()} disabled={Boolean(busy)} className="rounded-full bg-secondary px-3 py-1.5 font-black text-background disabled:opacity-40">Mute the song's vocals</button>}
-          <button type="button" onClick={pickPresetsNow} className="rounded-full border border-primary/60 px-3 py-1.5 font-black text-primary hover:bg-primary hover:text-background">✨ Fret, pick my presets</button>
+          <button type="button" onClick={pickPresetsNow} className="btn-outline btn-sm">✨ Fret, pick my presets</button>
           <span className="text-foreground/50">{project.tracks.some((track) => DERIVED.test(track.name)) ? 'Vocals muted. Lyrics follow along by the record button; record a take, then let Fret pick presets for your voice.' : 'Uploaded a full song? Mute its vocals and sing over it with your lyrics on screen.'}</span>
         </div>
       )}
@@ -712,10 +712,10 @@ export function Studio() {
         <select value={addRole} onChange={(event) => setAddRole(event.target.value as VocalRole)} aria-label="New track type" className="rounded-full border border-foreground/15 bg-background px-3 py-2 text-xs font-bold text-foreground">
           {(Object.keys(ROLE_NAMES) as VocalRole[]).map((role) => <option key={role} value={role}>{ROLE_NAMES[role]}</option>)}
         </select>
-        <button type="button" onClick={() => addTrack(addRole)} disabled={project.tracks.length >= MAX_TRACKS} className="rounded-full border border-primary/50 px-4 py-2 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background disabled:opacity-40">+ Add vocal track</button>
+        <button type="button" onClick={() => addTrack(addRole)} disabled={project.tracks.length >= MAX_TRACKS} className="btn-outline">+ Add vocal track</button>
         <span className="text-xs text-foreground/40">Drag clips to move them (snaps to beats; hold Shift for free). Click a clip to choose takes.</span>
         <span className="ml-auto flex gap-2">
-          <button type="button" onClick={() => void exportAudio('mix')} disabled={Boolean(busy)} className="rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary disabled:opacity-40">Export mix (WAV)</button>
+          <button type="button" onClick={() => void exportAudio('mix')} disabled={Boolean(busy)} className="btn-primary">Export mix (WAV)</button>
           <button type="button" onClick={() => void exportAudio('stems')} disabled={Boolean(busy)} className="rounded-full border border-secondary px-4 py-2 text-xs font-black uppercase tracking-wider text-secondary hover:bg-secondary hover:text-background disabled:opacity-40">Export stems (zip)</button>
         </span>
       </div>

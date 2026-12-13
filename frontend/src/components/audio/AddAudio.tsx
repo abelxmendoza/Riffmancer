@@ -143,7 +143,7 @@ export function AddAudio() {
           <button type="button" onClick={close} aria-label="Close" className="-mt-1 rounded-full px-2 text-2xl leading-none text-foreground/50 hover:text-foreground">×</button>
         </div>
 
-        {stage.kind === 'error' && <p role="alert" className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-200">{stage.message}</p>}
+        {stage.kind === 'error' && <p role="alert" className="alert-error mt-3">{stage.message}</p>}
 
         {(stage.kind === 'pick' || stage.kind === 'error') && (
           <div className="mt-4 grid gap-2 sm:grid-cols-2">

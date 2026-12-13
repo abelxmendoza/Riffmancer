@@ -109,7 +109,7 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
       </div>
       <div className="p-6 sm:p-8">
         {loading ? <p className="rounded-2xl bg-background px-5 py-8 text-center text-sm text-foreground/70">Loading and decoding four WAV files…</p> : null}
-        {loadError ? <p role="alert" className="mb-5 rounded-2xl border border-red-400/20 bg-red-400/10 px-5 py-4 text-sm text-red-200">{loadError}</p> : null}
+        {loadError ? <p role="alert" className="alert-error mb-5">{loadError}</p> : null}
         {!loading && !loadError ? (
           <>
             <div className="mb-6 rounded-2xl bg-background p-5">

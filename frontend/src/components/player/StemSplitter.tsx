@@ -1,3 +1,4 @@
+import { SECTION_LABEL } from '../ui/PlayButton'
 import { useEffect, useRef, useState } from 'react'
 import { listProjects, uploadProject } from '../../services/api'
 import type { Project } from '../../types'
@@ -63,15 +64,15 @@ export function StemSplitter() {
     <section ref={section} aria-labelledby="stems-heading" className="rounded-[1.5rem] border border-foreground/10 bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="stems-heading" className="text-[11px] font-black uppercase tracking-[0.2em] text-primary">Split into stems</h2>
+          <h2 id="stems-heading" className={SECTION_LABEL}>Split into stems</h2>
           <p className="mt-1 text-sm text-foreground/65">Pull a finished song apart into vocals, drums, bass and the rest, then mix or download each one.</p>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={() => openAddAudio('stems')} className="rounded-full bg-primary px-4 py-2 text-xs font-black text-background hover:bg-secondary">Add a song</button>
+          <button type="button" onClick={() => openAddAudio('stems')} className="btn-primary">Add a song</button>
           {projects.length > 0 && <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="rounded-full border border-foreground/15 px-4 py-2 text-xs font-bold text-foreground/70 hover:text-foreground">{open ? 'Hide' : `Your splits (${projects.length})`}</button>}
         </div>
       </div>
-      {error && <div role="alert" className="mt-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200"><strong className="mr-2">Import failed.</strong>{error}</div>}
+      {error && <div role="alert" className="alert-error mt-3"><strong className="mr-2">Import failed.</strong>{error}</div>}
       {(open || uploading) && (
         <div className="mt-4 grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
           <ProjectLibrary projects={projects} selectedId={selected?.id} onSelect={setSelected} />

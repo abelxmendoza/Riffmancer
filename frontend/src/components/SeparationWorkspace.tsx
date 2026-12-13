@@ -71,7 +71,7 @@ export function SeparationWorkspace({ project, autoStart = false }: { project: P
               <p className="mt-1 max-w-2xl text-sm leading-6 text-foreground/50">Runs locally in a single background worker. The original recording is never modified.</p>
             </div>
           </div>
-          {!completed ? <button type="button" disabled={starting || active || checking} onClick={() => void start()} className="rounded-full bg-primary px-5 py-3 text-sm font-bold text-background transition hover:bg-secondary disabled:cursor-wait disabled:opacity-50">{active ? 'Processing…' : failed ? 'Try separation again' : 'Separate instruments'}</button> : null}
+          {!completed ? <button type="button" disabled={starting || active || checking} onClick={() => void start()} className="btn-primary">{active ? 'Processing…' : failed ? 'Try separation again' : 'Separate instruments'}</button> : null}
         </div>
         {active ? (
           <div className="mt-5 rounded-2xl border border-primary/15 bg-primary/5 px-5 py-4">
@@ -79,8 +79,8 @@ export function SeparationWorkspace({ project, autoStart = false }: { project: P
             {job.progress !== null ? <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/10"><div className="h-full bg-primary" style={{ width: `${job.progress}%` }} /></div> : <p className="mt-2 text-xs text-foreground/50">This stage does not expose trustworthy percentage progress.</p>}
           </div>
         ) : null}
-        {failed ? <p role="alert" className="mt-5 rounded-2xl border border-red-400/20 bg-red-400/10 px-5 py-4 text-sm text-red-200"><strong>{job.status === 'interrupted' ? 'Processing was interrupted. ' : 'Separation failed. '}</strong>{job.error_message}</p> : null}
-        {error ? <p role="alert" className="mt-5 rounded-2xl border border-red-400/20 bg-red-400/10 px-5 py-4 text-sm text-red-200">{error}</p> : null}
+        {failed ? <p role="alert" className="alert-error mt-5"><strong>{job.status === 'interrupted' ? 'Processing was interrupted. ' : 'Separation failed. '}</strong>{job.error_message}</p> : null}
+        {error ? <p role="alert" className="alert-error mt-5">{error}</p> : null}
       </section>
 
       {completed ? (

@@ -1,3 +1,4 @@
+import { SECTION_LABEL } from '../ui/PlayButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addBot } from '../../assistant/fretChat'
 import { getGenre } from '../../beatmaker/genres'
@@ -267,7 +268,7 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
     <section aria-label="Lyrics" className="rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xs font-black uppercase tracking-[0.2em] text-foreground/60">Lyrics</h2>
+          <h2 className={SECTION_LABEL}>Lyrics</h2>
           <p className="mt-1 text-xs text-foreground/50">{genre.name} · {bpm} BPM · {lines.length} lines{dict ? '' : ' · loading rhymes…'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -348,7 +349,7 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
               <label className="font-black text-foreground" htmlFor="rhyme-word">Rhymes</label>
               <div className="mt-1 flex gap-2">
                 <input id="rhyme-word" value={rhymeWord} onChange={(event) => setRhymeWord(event.target.value)} onKeyDown={(event) => event.stopPropagation()} placeholder="fire" className="min-w-0 flex-1 rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none" />
-                <button type="submit" disabled={!dict} className="rounded-full bg-primary px-3 py-1.5 font-black text-background disabled:opacity-40">Find</button>
+                <button type="submit" disabled={!dict} className="btn-primary btn-sm">Find</button>
               </div>
               {rhymes && (rhymes.known
                 ? <div className="mt-2 space-y-1 leading-5"><p><strong className="text-foreground/80">Perfect:</strong> <span className="text-foreground/70">{rhymes.perfect.join(', ') || 'none'}</span></p><p><strong className="text-foreground/80">Near:</strong> <span className="text-foreground/70">{rhymes.near.join(', ') || 'none'}</span></p></div>
@@ -434,7 +435,7 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
                       ))}
                     </ol>
                     <div className="flex flex-wrap items-center gap-2">
-                      <button type="button" onClick={() => applyDraft('replace')} className="rounded-full bg-primary px-4 py-1.5 font-black text-background">{lyrics.text.trim() ? 'Replace my lyrics with this' : 'Use this draft'}</button>
+                      <button type="button" onClick={() => applyDraft('replace')} className="btn-primary btn-sm">{lyrics.text.trim() ? 'Replace my lyrics with this' : 'Use this draft'}</button>
                       {lyrics.text.trim() && <button type="button" onClick={() => applyDraft('add')} className="rounded-full border border-primary/60 px-3 py-1.5 font-bold text-primary">Add it below mine</button>}
                       <span className="text-foreground/50">The draft lines are placeholders from your feeling: rewrite them in your own words in the Write tab.</span>
                     </div>
@@ -495,12 +496,12 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
               <div className="flex flex-wrap items-center gap-3 text-xs">
                 {tapping ? (
                   <>
-                    <button type="button" onClick={tap} className="rounded-full bg-primary px-5 py-2.5 text-sm font-black text-background">Tap: line {Math.min(tapIndex.current + 1, lines.length)} starts now (Space)</button>
+                    <button type="button" onClick={tap} className="btn-primary">Tap: line {Math.min(tapIndex.current + 1, lines.length)} starts now (Space)</button>
                     <button type="button" onClick={() => setTapping(false)} className="rounded-full border border-foreground/15 px-3 py-2 font-bold text-foreground/70">Stop tapping</button>
                   </>
                 ) : (
                   <>
-                    <button type="button" onClick={startTapping} className="rounded-full border border-primary/60 px-4 py-2 font-black text-primary hover:bg-primary hover:text-background">⏱ Tap the timing</button>
+                    <button type="button" onClick={startTapping} className="btn-outline">⏱ Tap the timing</button>
                     <label className="flex items-center gap-2 font-bold text-foreground/60">Auto timing starts at bar
                       <input type="number" min={1} max={200} value={lyrics.startBar} onChange={(event) => onChange({ ...lyrics, startBar: Math.max(1, Math.min(200, Number(event.target.value) || 1)) })} className="w-16 rounded-lg border border-foreground/15 bg-background px-2 py-1 font-mono text-sm text-foreground" />
                     </label>

@@ -12,7 +12,7 @@ import { FretChat } from '../assistant/FretChat'
 import { addBot, addUser } from '../../assistant/fretChat'
 import { registerAudioHandler } from '../audio/addAudioBus'
 import { PianoRoll } from './PianoRoll'
-import { EYEBROW, PlayButton } from '../ui/PlayButton'
+import { EYEBROW, PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
 import type { RiffPreview } from '../../riff/riffPlayer'
 
 const MAX_RECORD = 60
@@ -330,24 +330,24 @@ export function RiffLab() {
   return (
     <div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
       <main className="min-w-0 space-y-5">
-        <section className="rounded-3xl border border-foreground/10 bg-surface p-5">
+        <section>
           <p className={EYEBROW}>Riff Lab</p>
-          <h1 className="mt-1 font-display text-2xl font-black text-foreground sm:text-3xl">Play it. Fret writes it down.</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/65">
+          <h1 className={`mt-1 ${PAGE_TITLE}`}>Play it. <span className="text-primary">Fret writes it down.</span></h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/55">
             Record your guitar, bass, keys or voice, or upload any recording or song. You get the notes and tabs back, cleaned up, plus ideas for what to play next. It all runs in this browser.
           </p>
-          {stage.kind === 'error' && <p role="alert" className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-200">{stage.message}</p>}
+          {stage.kind === 'error' && <p role="alert" className="alert-error mt-3">{stage.message}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {stage.kind === 'recording' ? (
               <>
                 <span className="h-3 w-3 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
                 <span className="font-mono text-sm text-foreground/75">Recording… {stage.seconds}s</span>
-                <button type="button" onClick={stopRecording} className="rounded-full bg-primary px-4 py-2 text-sm font-black text-background hover:brightness-110">■ Done</button>
+                <button type="button" onClick={stopRecording} className="btn-primary">■ Done</button>
               </>
             ) : (
               <>
-                <button type="button" disabled={busy} onClick={() => void startRecording()} className="rounded-full bg-primary px-5 py-2.5 text-sm font-black text-background hover:brightness-110 disabled:opacity-40">● Record</button>
-                <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="rounded-full border border-primary/60 px-5 py-2.5 text-sm font-black text-primary hover:bg-primary hover:text-background disabled:opacity-40">Upload audio</button>
+                <button type="button" disabled={busy} onClick={() => void startRecording()} className="btn-primary">● Record</button>
+                <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="btn-outline">Upload audio</button>
                 <span className="text-xs text-foreground/50">Up to {MAX_RECORD} s. One instrument at a time works best.</span>
               </>
             )}
@@ -369,7 +369,7 @@ export function RiffLab() {
               <div className="flex items-center gap-3">
                 <PlayButton playing={playing === 'main'} onClick={() => (playing === 'main' ? stop() : void play(riff, 'main'))} label="Play the riff" />
                 <div>
-                <h2 className="text-lg font-black text-foreground">Your riff</h2>
+                <h2 className={SECTION_LABEL}>Your riff</h2>
                 <p className="text-xs text-foreground/60">{keyName(riff.root, riff.scale)} · {riff.bpm} BPM · {riff.bars} {riff.bars === 1 ? 'bar' : 'bars'} · {riff.notes.length} notes</p>
                 </div>
               </div>
@@ -430,7 +430,7 @@ export function RiffLab() {
         {riff && ideas.length > 0 && (
           <section aria-label={ideasTitle} className="rounded-3xl border border-foreground/10 bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-black text-foreground">{ideasTitle}</h2>
+              <h2 className={SECTION_LABEL}>{ideasTitle}</h2>
               <button type="button" onClick={() => (ideas[0]?.kind === 'next' ? showNext(riff) : showVariations(riff))} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/75 hover:bg-foreground/5">🎲 New ideas</button>
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -447,7 +447,7 @@ export function RiffLab() {
                   <div className="mt-2 flex flex-wrap gap-2">
                     {playing === idea.id
                       ? <button type="button" onClick={stop} className="rounded-full bg-secondary px-3 py-1.5 text-xs font-black text-background">■ Stop</button>
-                      : <button type="button" onClick={() => void play(idea.riff, idea.id)} className="rounded-full bg-primary px-3 py-1.5 text-xs font-black text-background">▶ Preview</button>}
+                      : <button type="button" onClick={() => void play(idea.riff, idea.id)} className="btn-primary btn-sm">▶ Preview</button>}
                     <button type="button" onClick={() => { commit({ ...idea.riff, notes: sortNotes(idea.riff.notes) }); say(idea.kind === 'next' ? `Loaded the ${idea.name.toLowerCase()} as your riff. Undo goes back.` : `Kept "${idea.name}". Undo goes back.`) }} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/80 hover:bg-foreground/5">{idea.kind === 'next' ? 'Open it' : 'Use this'}</button>
                   </div>
                 </article>
@@ -459,7 +459,7 @@ export function RiffLab() {
         {riff && tab && (
           <section aria-label="Tab and notes" className="rounded-3xl border border-foreground/10 bg-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-black text-foreground">Tab</h2>
+              <h2 className={SECTION_LABEL}>Tab</h2>
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <label className="sr-only" htmlFor="riff-tuning">Tuning</label>
                 <select id="riff-tuning" value={tuningId} onChange={(event) => setTuningId(event.target.value)} className="rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-foreground">

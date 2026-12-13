@@ -1,3 +1,4 @@
+import { PAGE_TITLE } from '../ui/PlayButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dispatchRiffPrompt, dispatchStudio, publishBeatStatus, registerSongPromptHandler, registerSongRiffHandler, type SongRiffRequest, type StudioAction } from '../../assistant/bus'
 import type { Mood } from '../../assistant/engine'
@@ -344,18 +345,18 @@ export function CreateScreen() {
             bouncing={player.bouncing}
             onSingOver={() => { if (player.bouncing) player.stop(); else { addBot(`🎤 Recording "${song.title}" into the Studio. It plays through once, then the Studio opens with a vocal preset that fits.`); void singOver(song) } }}
           />
-          {player.error && <p role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">{player.error}</p>}
+          {player.error && <p role="alert" className="alert-error">{player.error}</p>}
         </>
       ) : (
         <section className="flex flex-col items-center rounded-3xl border border-foreground/10 bg-surface px-5 py-10 text-center">
           <FretBot mood={mood} size={120} />
-          <h1 className="mt-4 font-display text-3xl font-black uppercase text-foreground sm:text-4xl">What are we making?</h1>
+          <h1 className={`mt-4 ${PAGE_TITLE}`}>What are we making?</h1>
           <p className="mt-2 max-w-md text-sm leading-6 text-foreground/60">Tell {ASSISTANT_NAME} what you want to hear. You get a whole song, then {ASSISTANT_NAME} changes anything you ask. No production skills needed.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {genreButtons().map((genre) => (
-              <button key={genre.id} type="button" onClick={() => void send(genre.prompt)} className="rounded-full border border-primary/40 px-4 py-2 text-sm font-black text-foreground hover:bg-primary hover:text-background">{genre.label}</button>
+              <button key={genre.id} type="button" onClick={() => void send(genre.prompt)} className="rounded-full border border-primary/40 px-4 py-2 text-sm font-black text-foreground transition hover:border-primary hover:bg-primary hover:text-background">{genre.label}</button>
             ))}
-            <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 hover:border-secondary hover:text-foreground">Surprise me</button>
+            <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 transition hover:border-primary hover:bg-primary hover:text-background">Surprise me</button>
           </div>
           <button type="button" onClick={() => openAddAudio('like')} className="mt-4 rounded-full border border-secondary/60 px-4 py-2 text-sm font-black text-secondary hover:bg-secondary hover:text-background">🎧 Make one like a song you love</button>
           <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">Or describe it in your own words</p>

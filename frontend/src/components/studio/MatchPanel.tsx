@@ -105,7 +105,7 @@ export function MatchPanel({ onSave, onClose, initialAudio }: { onSave: (name: s
       {(stage.kind === 'pick' || stage.kind === 'error') && (
         <div className="mt-2 space-y-2">
           <p className="text-xs leading-5 text-foreground/65">Upload a song you like, or play it near your mic. I'll estimate the reverb, echo, tone, grit, width and compression on the voice and turn it into a preset for yours.</p>
-          {stage.kind === 'error' && <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-200">{stage.message}</p>}
+          {stage.kind === 'error' && <p role="alert" className="alert-error text-xs">{stage.message}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => fileInput.current?.click()} className="rounded-full bg-secondary px-3 py-1.5 text-xs font-black text-background hover:brightness-110">Upload a song</button>
             <button type="button" onClick={() => void startRecording()} className="rounded-full border border-secondary px-3 py-1.5 text-xs font-black text-secondary hover:bg-secondary hover:text-background">● Record it playing</button>
@@ -141,7 +141,7 @@ export function MatchPanel({ onSave, onClose, initialAudio }: { onSave: (name: s
             <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => onSave(name.trim() || 'Copied vocal', stage.match)} className="rounded-full bg-primary px-3 py-1.5 text-xs font-black text-background hover:bg-secondary">Save and use on this track</button>
+            <button type="button" onClick={() => onSave(name.trim() || 'Copied vocal', stage.match)} className="btn-primary btn-sm">Save and use on this track</button>
             <button type="button" onClick={() => setStage({ kind: 'pick' })} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:text-foreground">Try another</button>
           </div>
         </div>

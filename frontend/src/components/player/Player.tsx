@@ -9,7 +9,7 @@ import { VISUAL_MODES } from '../../player/visualizers'
 import { formatTime } from '../../lib/format'
 import { MusicIcon, PauseIcon, PlayIcon, UploadIcon } from '../Icons'
 import { StemSplitter } from './StemSplitter'
-import { EYEBROW, PlayButton } from '../ui/PlayButton'
+import { EYEBROW, PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
 import { Visualizer } from './Visualizer'
 
 const SETTINGS_KEY = 'riffmancer.player.settings'
@@ -270,11 +270,11 @@ export function Player() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className={EYEBROW}>Player</p>
-          <h1 className="mt-1 font-display text-3xl font-black uppercase text-foreground sm:text-4xl">Watch your songs <span className="text-primary">come alive</span></h1>
+          <h1 className={`mt-1 ${PAGE_TITLE}`}>Watch your songs <span className="text-primary">come alive</span></h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/55">Drop in your tracks and the visuals react to every kick, riff and hi-hat. Your files stay on your computer; nothing is uploaded.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => fileInput.current?.click()} className="flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary">
+          <button type="button" onClick={() => fileInput.current?.click()} className="btn-primary flex items-center gap-2">
             <UploadIcon width={16} height={16} /> Add songs
           </button>
           <button type="button" onClick={() => void addDemo()} disabled={demoBusy} className="rounded-full border border-foreground/15 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-foreground/80 hover:border-secondary hover:text-foreground disabled:opacity-50">
@@ -284,7 +284,7 @@ export function Player() {
         </div>
       </header>
 
-      {error && <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200">{error}</div>}
+      {error && <div role="alert" className="alert-error">{error}</div>}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-label="Visualizer" className="min-w-0 space-y-3">
@@ -351,7 +351,7 @@ export function Player() {
 
         <aside className="space-y-5">
           <section aria-labelledby="visuals-heading" className="rounded-[1.5rem] border border-foreground/10 bg-surface p-4">
-            <h2 id="visuals-heading" className="text-[11px] font-black uppercase tracking-[0.2em] text-foreground/50">Visuals</h2>
+            <h2 id="visuals-heading" className={SECTION_LABEL}>Visuals</h2>
             <div className="mt-3 grid grid-cols-2 gap-2">
               {VISUAL_MODES.map((item) => (
                 <button key={item.id} type="button" onClick={() => update({ mode: item.id })} aria-pressed={settings.mode === item.id} className={`rounded-xl border p-2.5 text-left transition ${settings.mode === item.id ? 'border-primary bg-primary/10' : 'border-foreground/10 hover:border-foreground/30'}`}>
@@ -360,7 +360,7 @@ export function Player() {
                 </button>
               ))}
             </div>
-            <h3 className="mt-4 text-[11px] font-black uppercase tracking-[0.2em] text-foreground/50">Colours</h3>
+            <h3 className={`mt-4 ${SECTION_LABEL}`}>Colours</h3>
             <div className="mt-2 flex flex-wrap gap-2">
               {THEMES.map((theme) => (
                 <button key={theme.id} type="button" onClick={() => setTheme(theme.id)} aria-pressed={settings.themeId === theme.id} title={`${theme.name} (${theme.vibe})`} className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-[11px] font-bold transition ${settings.themeId === theme.id ? 'border-foreground/60 text-foreground' : 'border-foreground/10 text-foreground/55 hover:border-foreground/30'}`}>
@@ -378,7 +378,7 @@ export function Player() {
 
           <section aria-labelledby="playlist-heading" className="rounded-[1.5rem] border border-foreground/10 bg-surface p-4">
             <div className="flex items-center justify-between">
-              <h2 id="playlist-heading" className="text-[11px] font-black uppercase tracking-[0.2em] text-foreground/50">Playlist</h2>
+              <h2 id="playlist-heading" className={SECTION_LABEL}>Playlist</h2>
               <span className="text-[11px] text-foreground/35">{tracks.length} {tracks.length === 1 ? 'song' : 'songs'}</span>
             </div>
             {!hasTracks && (

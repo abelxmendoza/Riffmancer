@@ -19,3 +19,9 @@ export function PlayButton({ playing, onClick, label, size = 'md', disabled }: {
 
 /** Small label above a page title. */
 export const EYEBROW = 'text-[11px] font-black uppercase tracking-[0.25em] text-secondary'
+
+/** Every page's main title. */
+export const PAGE_TITLE = 'font-display text-3xl font-black uppercase leading-tight text-foreground sm:text-4xl'
+
+/** Small label at the top of a card or panel ("Lyrics", "Visuals", "Your riff"). */
+export const SECTION_LABEL = 'text-[11px] font-black uppercase tracking-[0.2em] text-foreground/55'

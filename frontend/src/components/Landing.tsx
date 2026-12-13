@@ -1,3 +1,4 @@
+import { SECTION_LABEL } from './ui/PlayButton'
 import { dispatchSongPrompt, openAssistant } from '../assistant/bus'
 import { GENRES } from '../beatmaker/genres'
 import { hrefFor, type Route } from '../lib/route'
@@ -36,7 +37,7 @@ export function Landing() {
       </section>
 
       <section aria-labelledby="genres-title">
-        <h2 id="genres-title" className="text-xs font-black uppercase tracking-[0.3em] text-foreground/50">Start from a genre</h2>
+        <h2 id="genres-title" className={SECTION_LABEL}>Start from a genre</h2>
         <div className="mt-4 flex flex-wrap gap-2">
           {GENRES.map((genre) => (
             <a key={genre.id} href={hrefFor('create')} onClick={() => dispatchSongPrompt(`Make a ${genre.name.toLowerCase()} song`)} title={genre.tagline} className={`rounded-full border px-4 py-2 text-sm font-black transition hover:border-primary hover:bg-primary hover:text-background ${genre.primary ? 'border-primary/40 text-foreground' : 'border-foreground/15 text-foreground/70'}`}>
@@ -50,7 +51,7 @@ export function Landing() {
         <div>
           <h2 id="meet-fret" className="font-display text-2xl font-black uppercase text-foreground">Fret does the knob-turning</h2>
           <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Fret is on every page and remembers your conversation. Say "make a dark post punk song", "tab my riff in drop D" or "make my vocals sound like this song". Got audio? Hit <strong className="text-foreground">+ Add audio</strong> and Fret asks what to do with it.</p>
-          <button type="button" onClick={openAssistant} className="mt-4 rounded-full border border-primary/60 px-5 py-2 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background">Ask Fret</button>
+          <button type="button" onClick={openAssistant} className="btn-outline mt-4">Ask Fret</button>
         </div>
         <FretBot pose="full" mood="rocking" size={200} title="Fret, Riffmancer's skull-bot roadie, headbanging and throwing the horns" className="mx-auto drop-shadow-[0_24px_40px_rgba(0,0,0,0.55)]" />
       </section>

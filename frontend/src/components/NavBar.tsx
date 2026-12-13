@@ -50,7 +50,7 @@ export function NavBar({ route }: { route: Route }) {
             <FretBot size={26} />
             Ask Fret
           </button>
-          <button type="button" onClick={() => openAddAudio()} className="rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary">
+          <button type="button" onClick={() => openAddAudio()} className="btn-primary">
             + Add audio
           </button>
         </div>

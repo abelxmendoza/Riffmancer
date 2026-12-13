@@ -102,7 +102,7 @@ function ClipView({ clip, track, ...props }: TimelineProps & { clip: Clip; track
       tabIndex={0}
       aria-label={`${track.name} clip at ${clip.start.toFixed(1)} seconds, ${clip.takes.length} take${clip.takes.length > 1 ? 's' : ''}`}
       aria-pressed={selected}
-      className={`absolute bottom-1.5 top-1.5 cursor-grab touch-none overflow-hidden rounded-lg border active:cursor-grabbing ${vocal ? 'border-primary/50 bg-primary/15' : 'border-sky-300/40 bg-sky-300/10'} ${selected ? 'ring-2 ring-primary' : ''}`}
+      className={`absolute bottom-1.5 top-1.5 cursor-grab touch-none overflow-hidden rounded-lg border active:cursor-grabbing ${vocal ? 'border-primary/50 bg-primary/15' : 'border-secondary/45 bg-secondary/10'} ${selected ? 'ring-2 ring-primary' : ''}`}
       style={{ left: clip.start * pps, width: length * pps }}
       onPointerDown={(event) => {
         event.stopPropagation()

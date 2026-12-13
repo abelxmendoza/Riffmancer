@@ -97,3 +97,30 @@ button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible
 @keyframes fb-horns { 0%, 78%, 100% { transform: rotate(0); } 84% { transform: rotate(-9deg); } 90% { transform: rotate(5deg); } }
 @keyframes fb-horns-hard { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-10deg); } }
 @keyframes fb-mic { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(4deg); } }
+
+/* Shared button styles, so every page's actions look the same. Chips (genres, suggestions) stay sentence case. */
+@utility btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  border-radius: 9999px; padding: .625rem 1.25rem;
+  background-color: var(--color-primary); color: var(--color-background);
+  font-size: .75rem; line-height: 1rem; font-weight: 900; text-transform: uppercase; letter-spacing: .05em;
+  transition: background-color .15s ease, color .15s ease, opacity .15s ease;
+  &:hover:not(:disabled) { background-color: var(--color-secondary); }
+  &:disabled { opacity: .4; cursor: not-allowed; }
+}
+@utility btn-outline {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  border-radius: 9999px; padding: calc(.625rem - 1px) calc(1.25rem - 1px);
+  border: 1px solid color-mix(in oklab, var(--color-primary) 55%, transparent); color: var(--color-primary);
+  font-size: .75rem; line-height: 1rem; font-weight: 900; text-transform: uppercase; letter-spacing: .05em;
+  transition: background-color .15s ease, color .15s ease, opacity .15s ease;
+  &:hover:not(:disabled) { background-color: var(--color-primary); color: var(--color-background); }
+  &:disabled { opacity: .4; cursor: not-allowed; }
+}
+@utility btn-sm { padding: .375rem .875rem; font-size: .6875rem; }
+
+/* Error and warning notes. */
+@utility alert-error {
+  border-radius: .75rem; border: 1px solid rgb(239 68 68 / .25); background-color: rgb(239 68 68 / .1);
+  padding: .5rem .75rem; font-size: .875rem; line-height: 1.25rem; color: rgb(254 202 202);
+}

@@ -7,16 +7,17 @@ import { formatDuration, sectionName, type SectionKind, type SongSpec } from '..
 import { PlayButton } from '../ui/PlayButton'
 import type { Position } from './useSongPlayer'
 
+/** Section colours come from the theme, so the song map matches whichever genre look is on. */
 export const KIND_COLORS: Record<SectionKind, string> = {
-  intro: 'bg-sky-400/25 border-sky-300/40',
+  intro: 'bg-secondary/15 border-secondary/35',
   verse: 'bg-foreground/10 border-foreground/20',
-  build: 'bg-amber-400/20 border-amber-300/40',
+  build: 'bg-secondary/30 border-secondary/55',
   chorus: 'bg-primary/30 border-primary/60',
   drop: 'bg-primary/30 border-primary/60',
-  bridge: 'bg-violet-400/25 border-violet-300/40',
-  breakdown: 'bg-red-500/25 border-red-400/50',
-  break: 'bg-sky-400/15 border-sky-300/30',
-  outro: 'bg-sky-400/25 border-sky-300/40',
+  bridge: 'bg-foreground/20 border-foreground/40',
+  breakdown: 'bg-primary/15 border-primary/40 border-dashed',
+  break: 'bg-foreground/5 border-foreground/15',
+  outro: 'bg-secondary/15 border-secondary/35',
 }
 
 const SHORT: Record<SectionKind, string> = { intro: 'I', verse: 'V', build: 'Bu', chorus: 'C', drop: 'D', bridge: 'Br', breakdown: 'BD', break: 'Bk', outro: 'O' }
