@@ -2,6 +2,10 @@
 
 **The music workstation for people who have taste but not theory.**
 
+> **🚧 Still being built.** Riffmancer is an early work in progress. Read
+> [What's not done yet](#whats-not-done-yet) before relying on it. The same
+> list is in the app at `#/status` (the **Beta** badge in the nav).
+
 Professional DAWs assume you already know music. AI song generators
 solve that by taking the music away from you — type a prompt, get a
 finished song you didn't write, can't edit, and can't perform.
@@ -35,6 +39,52 @@ Riffmancer is a local-first music workstation with six pages, and Fret, a chat a
 - **Keys** is a virtual workstation: a 49-key board, sound bank, arpeggiator and style band.
 
 **+ Add audio** in the nav takes an upload or a recording and asks what to do with it: make a song like it, notes and tabs, copy the vocal sound, or split into stems.
+
+## What's not done yet
+
+Riffmancer is still being built. To be upfront about where it stands
+(as of December 13, 2026):
+
+**Not tried with real gear or real songs yet.** Everything below was
+tested only in automated tests with simulated input.
+
+- MIDI keyboards: simulated key presses only. Needs Chrome or Edge.
+- Microphones: Studio and Riff Lab recording were tested with a fake mic only.
+- Real instruments: Riff Lab note and tab detection was tested on computer-made audio.
+- Real songs: "make one like a song you love", copying a song's vocal or
+  instrument sound, muting vocals and stems to MIDI were tested on
+  computer-made audio. Tempo, key and sound are estimates.
+- Phones and tablets: layouts fit, but sound, recording and MIDI are unchecked.
+
+**Sound and mixing.** Instrument levels have not been balanced by ear.
+30 recorded instruments are bundled; others load from a free online
+library on demand and are unchecked. Songs are notes played by built-in
+instruments, not AI-generated audio.
+
+**Needs setup.** These are off until someone adds them:
+
+| Feature | Needs |
+| --- | --- |
+| Fret's live AI (answers anything, take the wheel, lyrics coach) | `ANTHROPIC_API_KEY` on the server |
+| Real drum samples from Freesound | `FREESOUND_API_KEY` on the server |
+| Lyric inspiration from artists (not yet tried on real pages) | `FIRECRAWL_API_KEY` on the server |
+| Stem splitting, best-quality vocal mute | The local Python server; it does not run on Vercel |
+
+**Limits.** Everything saves only in your browser on that device: no
+accounts, no sync, and clearing site data deletes it. Send to BandLab is
+a zip download (BandLab has no public API) and can take a minute or two.
+Live and Keys are the newest pages and the least tested.
+
+**Not built yet.** Pitch correction, take comping, clip trims and fades,
+automation, real mastering and an arrangement view, accounts and cloud
+saves, and AI-generated audio (such as ElevenLabs).
+
+Found something broken? Please open an issue with what you did, your
+browser and what happened.
+
+When something here gets tested or built, update both this section and
+`frontend/src/lib/buildStatus.ts` (bump `STATUS_VERSION` so the in-app
+banner shows again).
 
 ## Beat Maker
 

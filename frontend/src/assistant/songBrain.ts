@@ -1,3 +1,4 @@
+import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
 import { getGenre, GENRES } from '../beatmaker/genres'
 import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
@@ -181,6 +182,8 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     return reply(song ? `Hey! "${song.title}" is loaded. Want it heavier, faster, or a whole new song?` : `Hey, I'm ${ASSISTANT_NAME}. What are we making: post punk, metal, punk, drum & bass or reggaeton?`)
   }
   if (/^(thanks|thank you|thx|ty|cheers|nice|awesome|sick|rad|love it|perfect)\b/.test(text)) return reply('🤘 Anytime. Keep it loud.')
+
+  if (STATUS_REQUEST.test(text)) return reply(`${statusSummary()} (Tap the Beta badge at the top to open it.)`)
 
   // "Back to synth drums" before "back" means undo.
   const removeSamples = song?.samples ? parseRemoveSamples(text) : undefined

@@ -43,6 +43,9 @@ export function NavBar({ route }: { route: Route }) {
             <span className="block text-[10px] font-bold uppercase tracking-[0.22em] text-foreground/35">Beats without the theory</span>
           </span>
         </a>
+        <a href={hrefFor('status')} title="Riffmancer is still being built. See what's not done yet." aria-current={route === 'status' ? 'page' : undefined} onClick={() => setOpen(false)} className="mr-auto rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-amber-300 transition hover:bg-amber-400/20">
+          Beta
+        </a>
         <div className="hidden items-center gap-1 rounded-full border border-foreground/10 bg-surface p-1 md:flex">
           {LINKS.map((item) => link(item))}
         </div>

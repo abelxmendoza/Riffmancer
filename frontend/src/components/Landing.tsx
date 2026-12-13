@@ -85,6 +85,7 @@ export function Landing() {
       <footer className="flex flex-col items-center gap-3 border-t border-foreground/10 pt-8 text-center text-xs text-foreground/40">
         <img src="/riffmancer-emblem.webp" width={160} height={160} alt="" className="emblem w-32 rounded-2xl sm:w-40" />
         <span>Riffmancer · Runs in your browser · Best in Chrome or Edge for MIDI keyboards.</span>
+        <a href={hrefFor('status')} className="font-black text-amber-300 underline underline-offset-4">Still being built: see what's not done yet</a>
       </footer>
     </div>
   )
