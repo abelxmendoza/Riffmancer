@@ -14,6 +14,7 @@ import {
   type WorkstationCategory,
 } from '../../workstation/presets'
 import { isControlError, parseControlCommand, type ControlCommand } from '../../workstation/commands'
+import { BandStagePanel } from '../stage/BandStage'
 import { publishWorkstationStatus, registerWorkstationHandler, type WorkstationAction } from '../../workstation/bus'
 
 const BLACK = new Set([1, 3, 6, 8, 10])
@@ -254,6 +255,8 @@ export function Workstation() {
           <button type="button" onClick={() => loadPreset(stepPreset(presetId, 1).id)} className="rounded-full bg-foreground/10 px-4 py-2 font-black">Preset ▶</button>
         </div>
       </header>
+
+      <BandStagePanel title="The band (your keys and the style band)" />
 
       <section className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <div className="space-y-4 rounded-3xl border border-foreground/10 bg-surface p-4">

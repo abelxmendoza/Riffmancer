@@ -24,6 +24,8 @@ import { FretChat } from '../assistant/FretChat'
 import { addBot, addUser, historyForLive, resolveMessage } from '../../assistant/fretChat'
 import { openAddAudio, registerAudioHandler } from '../audio/addAudioBus'
 import { SongCard } from './SongCard'
+import { BandStagePanel } from '../stage/BandStage'
+import { getGuitarTuning } from '../../song/guitar'
 import { SongKitPanel } from './SongKitPanel'
 import { UnderTheHood, type HoodTab } from './UnderTheHood'
 import { useSongPlayer } from './useSongPlayer'
@@ -597,6 +599,7 @@ export function CreateScreen() {
             onSingOver={() => { if (player.bouncing) player.stop(); else { addBot(`🎤 Recording "${song.title}" into the Studio. It plays through once, then the Studio opens with a vocal preset that fits.`); void singOver(song) } }}
           />
           {player.error && <p role="alert" className="alert-error">{player.error}</p>}
+          <BandStagePanel guitarStrings={getGuitarTuning(song.guitar?.tuning).strings} />
           {song.songKit && <SongKitPanel song={song} busy={busy} exporting={exporting} onPiece={(piece) => kitEdit({ type: 'song_kit', piece })} onDials={(dials) => kitEdit({ type: 'song_kit', dials })} onBandlab={() => void sendToBandlab()} />}
         </>
       ) : (
