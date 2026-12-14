@@ -4,7 +4,7 @@ import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
   activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
-  projectDuration, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, updateChain, updateTrack, type StudioProject, type Take, type Track, type VocalRole,
+  audioIdsIn, projectDuration, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, updateChain, updateTrack, type StudioProject, type Take, type Track, type VocalRole,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
@@ -32,6 +32,8 @@ import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { pickPresets, presetFor } from '../../studio/presetPick'
 import { serverAvailable, splitWithServer } from '../../studio/vocalSplit'
+import { keyOfVoice, tuneAudio, tuneLabel, tuneSignature, type TuneAmount, type TuneSettings } from '../../studio/tune/tune'
+import { trackPitch } from '../../studio/tune/pitch'
 
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
@@ -111,7 +113,7 @@ export function Studio() {
       setLoaded(true)
       const current = saved ?? projectRef.current
       setSelectedTrackId(armedTrack(current)?.id ?? current.tracks[0]?.id)
-      const ids = new Set(current.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.map((take) => take.audioId))))
+      const ids = audioIdsIn(current)
       if (!ids.size) return
       const { decodeStored } = await loadEngineModule()
       for (const id of ids) {
@@ -490,6 +492,76 @@ export function Studio() {
     void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
   }, [])
 
+  // ---- Pitch correction ----
+  const [tuning, setTuning] = useState(false)
+  const tuningRef = useRef(false)
+  /** Tunes every take that doesn't have a copy for its track's current settings yet (new takes too). */
+  const tunePending = useCallback(async () => {
+    if (tuningRef.current) return
+    tuningRef.current = true
+    setTuning(true)
+    try {
+      for (;;) {
+        const current = projectRef.current
+        const job = current.tracks.flatMap((track) => takesToTune(track).map((take) => ({ track, take }))).find(({ take }) => buffers.current.has(take.audioId))
+        if (!job || !job.track.tune) break
+        const settings = job.track.tune
+        const buffer = buffers.current.get(job.take.audioId)!
+        setBusy(`Tuning ${job.take.name} on ${job.track.name}…`)
+        // Let the busy message paint before the work starts.
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index))
+        const result = tuneAudio(channels, buffer.sampleRate, settings)
+        const audioId = newId('audio')
+        await saveAudio(audioId, { kind: 'pcm', sampleRate: buffer.sampleRate, channels: result.channels }).catch(() => undefined)
+        const tuned = new AudioBuffer({ length: result.channels[0].length, numberOfChannels: result.channels.length, sampleRate: buffer.sampleRate })
+        result.channels.forEach((channel, index) => tuned.copyToChannel(channel as Float32Array<ArrayBuffer>, index))
+        addBuffer(audioId, tuned)
+        // The settings may have changed while tuning: only keep it if they still match.
+        const latest = projectRef.current.tracks.find((track) => track.id === job.track.id)
+        if (latest?.tune && tuneSignature(latest.tune) === tuneSignature(settings)) {
+          const next = setTakeTuned(projectRef.current, job.take.id, { audioId, signature: tuneSignature(settings) })
+          projectRef.current = next
+          setProject(next)
+          setNotice(`Tuned ${job.take.name}: about ${result.centsBefore} cents off the notes before, ${result.centsAfter} after.`)
+        }
+      }
+    } finally {
+      tuningRef.current = false
+      setTuning(false)
+      setBusy(undefined)
+    }
+  }, [addBuffer])
+  useEffect(() => {
+    if (!loaded || tuningRef.current) return
+    if (project.tracks.some((track) => takesToTune(track).some((take) => buffers.current.has(take.audioId)))) void tunePending()
+  }, [project, bufferVersion, loaded, tunePending])
+
+  /** Picks the key (the song's, else the singer's) and turns tuning on, changes it, or turns it off. */
+  const setTune = useCallback((trackId: string | undefined, amount: TuneAmount | undefined): string => {
+    const current = projectRef.current
+    const track = current.tracks.find((candidate) => candidate.id === trackId && candidate.kind === 'vocal') ?? current.tracks.find((candidate) => candidate.kind === 'vocal' && candidate.clips.length) ?? current.tracks.find((candidate) => candidate.kind === 'vocal')
+    if (!track) return 'Add a vocal track first.'
+    if (!amount) {
+      update((project) => setTrackTune(project, track.id, undefined))
+      return `Pitch correction is off on ${track.name}. Your original takes play again.`
+    }
+    let settings: TuneSettings = { amount, root: track.tune?.root, scale: track.tune?.scale }
+    if (settings.root === undefined) {
+      const guide = current.lyrics?.guide
+      if (guide) settings = { amount, root: guide.root, scale: guide.scale }
+      else {
+        const take = track.clips.map((clip) => activeTake(clip)).find((candidate) => buffers.current.has(candidate.audioId))
+        const buffer = take && buffers.current.get(take.audioId)
+        const key = buffer ? keyOfVoice(trackPitch(buffer.getChannelData(0), buffer.sampleRate)) : undefined
+        if (key) settings = { amount, ...key }
+      }
+    }
+    update((project) => setTrackTune(project, track.id, settings))
+    setSelectedTrackId(track.id)
+    return `${tuneLabel(settings)} on ${track.name}.${track.clips.length ? '' : ' Record a take and it gets tuned as soon as you stop.'} Your original takes are kept.`
+  }, [update])
+
   // ---- Fret ----
   const handleAction = useCallback((action: StudioAction) => {
     switch (action.type) {
@@ -515,6 +587,7 @@ export function Studio() {
       }
       case 'muteVocals': void muteVocals(); break
       case 'pickPresets': pickPresetsNow(); break
+      case 'tune': setNotice(setTune(selectedTrackId, action.amount)); break
       case 'savePreset': {
         const current = projectRef.current
         const target = current.tracks.find((track) => track.id === selectedTrackId && track.kind === 'vocal') ?? current.tracks.find((track) => track.kind === 'vocal')
@@ -522,7 +595,7 @@ export function Studio() {
         break
       }
     }
-  }, [addTrack, applyToSelected, exportAudio, muteVocals, pickPresetsNow, play, record, selectedTrackId, stop, update])
+  }, [addTrack, applyToSelected, exportAudio, muteVocals, pickPresetsNow, play, record, selectedTrackId, setTune, stop, update])
 
   // Fret's actions wait until the saved session has loaded, so they aren't overwritten by it.
   useEffect(() => (loaded ? registerStudioHandler(handleAction) : undefined), [handleAction, loaded])
@@ -767,6 +840,8 @@ export function Studio() {
           track={selectedTrack}
           onPreset={(id) => update((current) => applyPreset(current, selectedTrack.id, id))}
           onChange={(changes) => update((current) => updateChain(current, selectedTrack.id, changes))}
+          onTune={(amount) => setNotice(setTune(selectedTrack.id, amount))}
+          tuning={tuning}
           matching={matching}
           matchAudio={matchAudio}
           onMatching={(open) => { setMatching(open); if (!open) setMatchAudio(undefined) }}
@@ -783,7 +858,7 @@ export function Studio() {
         onChange={(changes) => update((current) => ({ ...current, masterPresetId: 'custom', master: { ...current.master, ...changes } }))}
         onVolume={(masterVolume) => update((current) => ({ ...current, masterVolume }))}
       />
-      <p className="pb-4 text-center text-xs text-foreground/35">Coming next: pitch correction, take comping, clip trimming and fades, automation, and key/BPM detection.</p>
+      <p className="pb-4 text-center text-xs text-foreground/35">Coming next: take comping, clip trimming and fades, automation, and key/BPM detection.</p>
     </div>
   )
 }

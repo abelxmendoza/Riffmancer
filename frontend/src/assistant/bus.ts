@@ -96,6 +96,8 @@ export type StudioAction =
   | { type: 'muteVocals' }
   /** Fret picks presets for every vocal track from the genre, the song and your voice. */
   | { type: 'pickPresets' }
+  /** Pitch correction on the selected vocal track; no amount turns it off. */
+  | { type: 'tune'; amount?: 'subtle' | 'natural' | 'hard' }
 
 export interface StudioStatus {
   ready: boolean

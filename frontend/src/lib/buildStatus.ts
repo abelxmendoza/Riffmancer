@@ -4,9 +4,9 @@
  * Keep it plain and current: when something gets tested or built, move it or remove it.
  */
 
-export const STATUS_UPDATED = '2026-12-13'
+export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-13'
+export const STATUS_VERSION = '2026-12-14'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -37,6 +37,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Microphones', detail: 'Studio vocal recording, the latency fix and Riff Lab recording were tested only with a fake mic.' },
       { title: 'Real instruments', detail: 'Riff Lab note and tab detection was tested on computer-made audio, not a real guitar, bass or voice.' },
       { title: 'Real songs', detail: '"Make one like a song you love", copying a song\'s vocal or instrument sound, muting a song\'s vocals and stems to MIDI were tested on computer-made audio. Tempo, key and sound are estimates and can be off.' },
+      { title: 'Pitch correction (autotune)', detail: 'Subtle, Natural and Hard tuning in the Studio were tested on computer-made tones, not a real voice. It tunes after you stop recording, not live while you sing.' },
       { title: 'Phones and tablets', detail: 'Pages fit small screens, but sound, recording and MIDI have not been checked on phones.' },
     ],
   },
@@ -81,7 +82,6 @@ export const STATUS_SECTIONS: StatusSection[] = [
     intro: 'Planned, but not in the app today.',
     tone: 'todo',
     items: [
-      { title: 'Pitch correction (autotune)', detail: 'Not in the Studio yet. The vocal presets shape tone and space, but they do not fix pitch.' },
       { title: 'Editing takes', detail: 'No take comping, clip trimming, fades or automation in the Studio yet.' },
       { title: 'Mastering and an arrangement view', detail: 'There is a master bus with presets, but no real mastering or full arrangement timeline yet.' },
       { title: 'Accounts and cloud saves', detail: 'No sign-in, sharing or saving across devices.' },

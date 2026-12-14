@@ -54,6 +54,7 @@ tested only in automated tests with simulated input.
 - Real songs: "make one like a song you love", copying a song's vocal or
   instrument sound, muting vocals and stems to MIDI were tested on
   computer-made audio. Tempo, key and sound are estimates.
+- Pitch correction (autotune) in the Studio: tested on computer-made tones, not a real voice.
 - Phones and tablets: layouts fit, but sound, recording and MIDI are unchecked.
 
 **Sound and mixing.** Instrument levels have not been balanced by ear.
@@ -75,7 +76,7 @@ accounts, no sync, and clearing site data deletes it. Send to BandLab is
 a zip download (BandLab has no public API) and can take a minute or two.
 Live and Keys are the newest pages and the least tested.
 
-**Not built yet.** Pitch correction, take comping, clip trims and fades,
+**Not built yet.** Take comping, clip trims and fades,
 automation, real mastering and an arrangement view, accounts and cloud
 saves, and AI-generated audio (such as ElevenLabs).
 

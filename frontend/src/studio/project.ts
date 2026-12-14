@@ -6,6 +6,7 @@ import { defaultPresetFor, getMasterPreset, getVocalPreset, MASTER_PRESETS, type
  */
 
 import type { BeatMap, KeyScale, Voice } from '../lyrics/guide'
+import { tuneSignature, type TuneSettings } from './tune/tune'
 
 export interface Take {
   id: string
@@ -14,6 +15,8 @@ export interface Take {
   duration: number
   name: string
   createdAt: number
+  /** A pitch-corrected copy, made for the track's tune settings with this signature. */
+  tuned?: { audioId: string; signature: string }
 }
 
 export interface Clip {
@@ -47,6 +50,8 @@ export interface Track {
   /** Effects chain. Instrumental tracks have none (they play as imported). */
   chain: VocalChain | null
   clips: Clip[]
+  /** Pitch correction. Off when missing. */
+  tune?: TuneSettings
 }
 
 export interface LoopRegion {
@@ -302,7 +307,35 @@ export function audibleTrackIds(project: StudioProject): Set<string> {
 
 /** Every audio id the project uses, so storage can drop the rest. */
 export function audioIdsIn(project: StudioProject): Set<string> {
-  return new Set(project.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.map((take) => take.audioId))))
+  return new Set(project.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.flatMap((take) => (take.tuned ? [take.audioId, take.tuned.audioId] : [take.audioId])))))
+}
+
+/** The audio a take plays: its tuned copy when the track's tuning is on and the copy matches it. */
+export function playableAudioId(track: Pick<Track, 'tune'>, take: Take): string {
+  return track.tune && take.tuned?.signature === tuneSignature(track.tune) ? take.tuned.audioId : take.audioId
+}
+
+/** Takes on a track that still need tuning for its current settings. */
+export function takesToTune(track: Track): Take[] {
+  if (!track.tune) return []
+  const signature = tuneSignature(track.tune)
+  return track.clips.flatMap((clip) => clip.takes).filter((take) => take.tuned?.signature !== signature)
+}
+
+/** Turns tuning on (or off with undefined) for a track. Tuned copies are kept so switching back is instant. */
+export function setTrackTune(project: StudioProject, trackId: string, tune: TuneSettings | undefined): StudioProject {
+  return touch({ ...project, tracks: project.tracks.map((track) => (track.id === trackId ? { ...track, tune } : track)) })
+}
+
+/** Records the tuned copy of a take. */
+export function setTakeTuned(project: StudioProject, takeId: string, tuned: Take['tuned']): StudioProject {
+  return touch({
+    ...project,
+    tracks: project.tracks.map((track) => ({
+      ...track,
+      clips: track.clips.map((clip) => (clip.takes.some((take) => take.id === takeId) ? { ...clip, takes: clip.takes.map((take) => (take.id === takeId ? { ...take, tuned } : take)) } : clip)),
+    })),
+  })
 }
 
 export function armedTrack(project: StudioProject): Track | undefined {

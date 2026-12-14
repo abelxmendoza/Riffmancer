@@ -39,7 +39,7 @@ describe('build status', () => {
     expect(reply.text).toBe(statusSummary())
     expect(reply.navigate).toBe('status')
     expect(reply.text).toMatch(/still being built/)
-    expect(reply.text).toMatch(/pitch correction/)
+    expect(reply.text).toMatch(/editing takes/)
   })
 
   it('Fret on Create answers too', () => {

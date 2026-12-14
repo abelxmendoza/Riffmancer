@@ -6,14 +6,14 @@ import { findGenre, findTempo, type EngineContext, type Reply } from './engine'
 
 type StudioReply = Pick<Reply, 'text'> & Partial<Reply>
 
-const STUDIO_WORDS = /\b(studio|vocals?|voice|sing(ing)?|mic|microphone|takes?|acapella|a cappella|preset)\b/
+const STUDIO_WORDS = /\b(studio|vocals?|voice|sing(ing)?|mic|microphone|takes?|acapella|a cappella|preset|auto-?tune|pitch correction)\b/
 
 const ANSWERS: [RegExp, string][] = [
   [/\blatency\b|\bout of (time|sync)\b|\b(late|early|behind|ahead)\b|\boff ?beat\b|\bdrag(ging)?\b/, 'If your takes land late, open Settings in the Studio transport and raise "Latency fix" until a clap on the beat lines up with the grid. Bluetooth headphones add 150–250 ms, so wired headphones make life much easier.'],
   [/\bheadphones?\b|\bfeedback\b|\bbleed\b|\becho(es)? of the beat\b/, 'Wear headphones while recording, otherwise the mic picks up the instrumental and you get echoes and feedback. Wired is best: Bluetooth adds a lot of delay.'],
   [/\bhow\b.*\brecord\b|\brecord(ing)? (my )?vocals?\b|\bget started\b/, 'Import your instrumental, check the lead track has the red ● armed, put on headphones and hit Record. You get a one-bar count-in, then sing. Hit Stop when done. Record again at the same spot and the new take stacks on top; pick your favourite from the take list.'],
   [/\btakes?\b|\bcomp(ing)?\b/, 'Every time you record over the same spot, the new take stacks into the same clip. Click a clip to see its takes, audition each one, and keep the best. Turn on Loop to record take after take without stopping; each pass becomes its own take.'],
-  [/\bauto ?tune\b|\bpitch (correction|fix)\b|\bmelodyne\b/, 'Pitch correction isn\'t in the Studio yet; it\'s next on the roadmap along with take comping. For now the presets handle tone, space and polish.'],
+  [/\bauto ?tune\b|\bpitch (correction|fix)\b|\bmelodyne\b/, 'Pick a vocal track and set Pitch correction to Subtle (a light touch-up), Natural (in tune like a modern record) or Hard (the robotic autotune effect). It tunes to the song\'s key from the lyrics helper, or the key you sing in, and keeps your original takes. Or just say "autotune my vocals".'],
   [/\bstems?\b|\bexport\b|\bbounce\b|\bmix ?down\b|\bdownload\b/, '"Export mix" renders the whole song through the master bus as a WAV. "Export stems" gives a zip with every track on its own, effects included, plus an all-vocals file, ready for another DAW or a mixing engineer.'],
   [/\b(import|suno|instrumental|beat from)\b/, 'Hit "Import instrumental" and pick an MP3 or WAV (Suno exports work great). You can import several stems as separate tracks too, or send a take straight from the Beat Maker with "Send to Studio".'],
   [/\bpresets?\b|\bwhich (sound|effect)s?\b|\bvocal chain\b/, ''],
@@ -75,6 +75,16 @@ export const PICK_PRESETS = /\b(pick|choose|find|select|set( up)?|give me|recomm
 
 const SAVE_PRESET = /\bsave (this|it|that|the (current )?(sound|chain|effects?)) as (a |my )?(new )?preset(?: called| named)?\s*["“]?([^"”]*)["”]?$/
 
+/** "autotune my vocals", "hard autotune", "fix my pitch", "turn off autotune". */
+export const TUNE_REQUEST = /\bauto-?tun(e|ed|ing)\b|\bpitch[- ]?correct(ion|ed)?\b|\b(fix|correct|tune)\b.*\b(pitch|my vocals?|my voice|my singing|the vocals?|notes)\b|\bt-?pain\b/
+
+export function tuneAmountFrom(text: string): 'subtle' | 'natural' | 'hard' | undefined | 'off' {
+  if (/\b(off|no|remove|disable|kill|without|stop)\b/.test(text)) return 'off'
+  if (/\b(hard|robot(ic)?|t-?pain|heavy|extreme|strong|snap|trap)\b/.test(text)) return 'hard'
+  if (/\b(subtle|light|little|touch|gentle|slight|bit)\b/.test(text)) return 'subtle'
+  return 'natural'
+}
+
 const isQuestion = (text: string) => /\?$|^(how|what|why|where|when|can|does|do|is|which|who)\b/.test(text)
 
 /** Studio part of Fret's built-in brain. Returns nothing when the message isn't about the Studio. */
@@ -99,6 +109,16 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
     }
   }
 
+  if (TUNE_REQUEST.test(text) && !isQuestion(text.replace(/^can you /, ''))) {
+    const amount = tuneAmountFrom(text)
+    const what = amount === 'off' ? 'Turned pitch correction off; your original takes play again.' : amount === 'hard' ? 'Hard autotune on: every note snaps, the robotic effect.' : amount === 'subtle' ? 'Subtle pitch correction on: a light touch-up that keeps vibrato and slides.' : 'Natural pitch correction on: in tune like a modern record, still human.'
+    return {
+      text: `${what} It tunes to the song's key (or the key you sing in) and keeps your original takes.${onStudio ? '' : ' Opening the Studio.'}`,
+      studioActions: [{ type: 'tune', amount: amount === 'off' ? undefined : amount }],
+      navigate: onStudio ? undefined : 'studio',
+      mood: 'ready',
+    }
+  }
   // Described vocal sounds work from any page: the preset waits for the Studio to open.
   if (!isQuestion(text) && /\b(vocals?|voice|preset|singing)\b/.test(text) && !PRESET_WORDS.some(([pattern]) => pattern.test(text))) {
     const described = describedVocalAction(text, context.studio?.genre ?? 'post-punk')

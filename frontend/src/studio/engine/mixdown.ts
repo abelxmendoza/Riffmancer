@@ -1,7 +1,7 @@
 import * as Tone from 'tone'
 import audioBufferToWav from 'audiobuffer-to-wav'
 import { zipSync } from 'fflate'
-import { activeTake, audibleTrackIds, projectDuration, type StudioProject } from '../project'
+import { activeTake, playableAudioId, audibleTrackIds, projectDuration, type StudioProject } from '../project'
 import { MasterBus } from './chain'
 import { TrackGraph } from './StudioEngine'
 
@@ -31,7 +31,8 @@ export async function renderProject(project: StudioProject, buffers: Map<string,
       graph.update(track, project.bpm, true)
       if (graph.chain) waits.push(graph.chain.ready)
       for (const clip of track.clips) {
-        const buffer = buffers.get(activeTake(clip).audioId)
+        const take = activeTake(clip)
+        const buffer = buffers.get(playableAudioId(track, take)) ?? buffers.get(take.audioId)
         if (!buffer) continue
         new Tone.Player(buffer).connect(graph.input).start(clip.start, clip.offset)
       }

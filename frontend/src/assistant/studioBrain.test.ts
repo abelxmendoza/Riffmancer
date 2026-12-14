@@ -36,7 +36,7 @@ describe('Fret in the Studio', () => {
   it('answers studio questions', () => {
     expect(respond('How do I fix latency?', studio).text).toMatch(/Latency fix/)
     expect(respond('what presets are there?', studio).text).toMatch(/Cold Baritone/)
-    expect(respond('can it autotune my vocals?', studio).text).toMatch(/roadmap/)
+    expect(respond('can it autotune my vocals?', studio).text).toMatch(/Subtle.*Natural.*Hard/)
   })
 
   it('still sends beat requests to the Beat Maker', () => {

@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { activeTake, armedTrack, audibleTrackIds, type StudioProject, type Track } from '../project'
+import { activeTake, playableAudioId, armedTrack, audibleTrackIds, type StudioProject, type Track } from '../project'
 import type { StoredAudio } from '../storage'
 import { secondsPerBar, splitPasses, takeStartSample } from '../timing'
 import { CaptureNode, loadCaptureWorklet } from './capture'
@@ -169,11 +169,12 @@ export class StudioEngine {
       graph.update(track, project.bpm, audible.has(track.id))
       for (const clip of track.clips) {
         const take = activeTake(clip)
-        const buffer = this.buffers.get(take.audioId)
+        const audioId = playableAudioId(track, take)
+        const buffer = this.buffers.get(audioId) ?? this.buffers.get(take.audioId)
         if (!buffer) continue
         const key = `${track.id}:${clip.id}`
         liveClips.add(key)
-        const signature = `${take.audioId}|${clip.start}|${clip.offset}`
+        const signature = `${this.buffers.has(audioId) ? audioId : take.audioId}|${clip.start}|${clip.offset}`
         const existing = this.players.get(key)
         if (existing?.signature === signature) continue
         existing?.player.unsync().dispose()
