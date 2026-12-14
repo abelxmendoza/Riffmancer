@@ -56,6 +56,7 @@ tested only in automated tests with simulated input.
   computer-made audio. Tempo, key and sound are estimates.
 - Pitch correction (autotune) in the Studio: tested on computer-made tones, not a real voice.
 - Take editing (split to comp, trims, fades): tested with a fake mic only.
+- 3D band view (drums, bass, guitar and keys on Create and Keys that move with every note; lights only with reduced motion): checked in a headless browser only.
 - Volume automation (the A lane on each Studio track, Fret "fade the song out at the end" or "duck the beat 6 dB from 0:40 to 0:55"): tested with a fake mic only.
 - Electric guitar tunings and amps: checked in tests, not by ear.
 - Attachments in Fret's chat (audio, video, lyric sheets, links): tested with small test files;

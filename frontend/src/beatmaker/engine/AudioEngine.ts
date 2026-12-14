@@ -7,6 +7,7 @@ import { LIFT_GAIN, SynthChannel } from './SynthChannel'
 import type { MixPart, SynthPart } from './types'
 import { PartEqStage } from './PartEqStage'
 import type { SongMix } from '../../mix/plan'
+import { publishStage, stageWatched, type StageEvent } from '../../stage/bus'
 
 export type { MixPart, SynthPart }
 
@@ -104,20 +105,30 @@ export class AudioEngine<T extends Ticker = Conductor> {
     transport.position = 0
     this.conductor.reset()
     Object.values(this.channels).forEach((channel) => channel.releaseAll())
+    publishStage({ kind: 'stop' })
   }
 
   private step(time: number) {
     const tick = this.conductor.tick() as TickOf<T>
     const stepSeconds = Tone.Time('16n').toSeconds()
+    const shown: StageEvent[] = []
     if ('lift' in tick) for (const part of ['bass', 'chords', 'lead'] as const) this.channels[part].setLift(Boolean(tick.lift), time, LIFT_GAIN[part])
     for (const event of tick.events) {
-      if (event.part === 'drums') this.bandKit.hit(event.voice, time, event.velocity)
-      else {
-        const length = event.part === 'chords' && event.muted ? stepSeconds * 0.45 : stepSeconds * event.steps * 0.95
+      if (event.part === 'drums') {
+        this.bandKit.hit(event.voice, time, event.velocity)
+        shown.push({ kind: 'hit', voice: event.voice, velocity: event.velocity })
+      } else {
+        const muted = event.part === 'chords' && event.muted
+        const length = muted ? stepSeconds * 0.45 : stepSeconds * event.steps * 0.95
         this.channels[event.part].play(event.notes, length, time, event.velocity)
+        shown.push({ kind: 'on', part: event.part, notes: event.notes, velocity: event.velocity, seconds: length, muted })
       }
     }
-    Tone.getDraw().schedule(() => this.onTick(tick), time)
+    const watched = stageWatched()
+    Tone.getDraw().schedule(() => {
+      if (watched) shown.forEach(publishStage)
+      this.onTick(tick)
+    }, time)
   }
 
   /** The 16th-note step the player is closest to right now (used to record finger drumming). */
@@ -128,22 +139,27 @@ export class AudioEngine<T extends Ticker = Conductor> {
 
   hitDrum(voice: DrumVoice, velocity: number) {
     this.liveKit.hit(voice, Tone.immediate(), velocity)
+    publishStage({ kind: 'hit', voice, velocity })
   }
 
   pressChord(notes: number[], velocity: number) {
     this.liveChords.press(notes, velocity)
+    publishStage({ kind: 'on', part: 'chords', notes, velocity })
   }
 
   releaseChord(notes: number[]) {
     this.liveChords.release(notes)
+    publishStage({ kind: 'off', part: 'chords', notes })
   }
 
   pressLead(note: number, velocity: number) {
     this.channels.lead.press([note], velocity)
+    publishStage({ kind: 'on', part: 'lead', notes: [note], velocity })
   }
 
   releaseLead(note: number) {
     this.channels.lead.release([note])
+    publishStage({ kind: 'off', part: 'lead', notes: [note] })
   }
 
   applyPatch(part: SynthPart, patch: SynthPatch) {
