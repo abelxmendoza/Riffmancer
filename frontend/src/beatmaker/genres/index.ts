@@ -4,6 +4,16 @@ import { drumAndBass } from './drumAndBass'
 import { ebm } from './ebm'
 import { boomBap, house } from './extras'
 import { metal } from './metal'
+import { thrashMetal } from './thrash'
+import { deathMetal } from './death'
+import { blackMetal } from './black'
+import { doomMetal } from './doom'
+import { metalcore } from './metalcore'
+import { djent } from './djent'
+import { nuMetal } from './nuMetal'
+import { grooveMetal } from './groove'
+import { heavyMetal } from './heavy'
+import { powerMetal } from './power'
 import { norteno } from './norteno'
 import { phonk } from './phonk'
 import { postPunk } from './postPunk'
@@ -20,7 +30,15 @@ export { DEFAULT_KIT, DEFAULT_PATCH } from './patches'
  * The genre registry. To add a genre, create a file like `postPunk.ts` and add it here.
  * The Beat Maker, synth presets, and tests pick it up automatically.
  */
-export const GENRES: GenreDefinition[] = [postPunk, metal, punk, drumAndBass, reggaeton, darkwave, ebm, darksynth, phonk, norteno, shoegaze, boomBap, house]
+export const GENRES: GenreDefinition[] = [postPunk, metal, punk, drumAndBass, reggaeton, darkwave, ebm, darksynth, phonk, norteno, shoegaze, boomBap, house,
+  thrashMetal, deathMetal, blackMetal, doomMetal, metalcore, djent, nuMetal, grooveMetal, heavyMetal, powerMetal]
+
+/** The ten metal kinds, in Next-button rotation order. Plain 'metal' is the family card. */
+export const METAL_KINDS: GenreDefinition[] = [thrashMetal, deathMetal, blackMetal, doomMetal, metalcore, djent, nuMetal, grooveMetal, heavyMetal, powerMetal]
+
+export function isMetalGenre(id: string): boolean {
+  return id === 'metal' || METAL_KINDS.some((genre) => genre.id === id)
+}
 
 export function getGenre(id: string): GenreDefinition {
   return GENRES.find((genre) => genre.id === id) ?? GENRES[0]

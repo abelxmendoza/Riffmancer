@@ -47,6 +47,10 @@ export interface SynthPatch {
   drive: number
   /** 0-1 acid ladder amount (fx rack); absent = off. */
   acid?: number
+  /** Speaker-cabinet low-pass in Hz (amp character); absent = engine default by drive. */
+  cabinet?: number
+  /** 0-1 pick attack: brighter, shorter filter snap at note start. */
+  pick?: number
   chorus: number
   delay: number
   reverb: number
@@ -111,4 +115,14 @@ export interface GenreDefinition {
   chords: string
   sounds: { bass: SynthPatch; chords: SynthPatch; lead: SynthPatch; kit: KitPatch }
   tips: string[]
+  /** Family this genre belongs to (e.g. 'metal' for the ten metal kinds). */
+  family?: string
+  /** Guitar tuning label + semitones below standard E (display + root already reflects it). */
+  tuning?: { label: string; semitonesDown: number }
+  /** Amp character label for the rhythm guitar. */
+  amp?: string
+  /** Bass doubles the rhythm-guitar riff rhythm instead of its own line. */
+  bassDoublesRiff?: boolean
+  /** Solo style the shred generator uses for this genre. */
+  soloStyle?: 'shred' | 'melodic' | 'doom' | 'djent' | 'tremolo'
 }

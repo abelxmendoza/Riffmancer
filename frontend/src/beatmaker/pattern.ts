@@ -71,7 +71,7 @@ export type BandEvent =
   | { part: 'drums'; voice: DrumVoice; velocity: number }
   | { part: 'bass'; notes: number[]; steps: number; velocity: number }
   | { part: 'chords'; notes: number[]; steps: number; velocity: number; muted: boolean }
-  | { part: 'lead'; notes: number[]; steps: number; velocity: number }
+  | { part: 'lead'; notes: number[]; steps: number; velocity: number; /** Semitones to bend up to during the note (guitar bend). */ bend?: number }
 
 export interface Harmony {
   root: number
@@ -161,4 +161,9 @@ export function eventsForStep({ step, grid, bass, chords, voicing, harmony, part
     }
   }
   return events
+}
+
+/** Bass line that doubles a rhythm-guitar riff: every chug/hit becomes a root hit. */
+export function bassDoublingRiff(chords: string): string {
+  return chords.split('').map((char) => (char === 'X' ? 'R' : char === 'x' || char === 'm' ? 'r' : char === '-' ? '-' : '.')).join('')
 }

@@ -13,7 +13,7 @@ const TRANSCRIBABLE: { stem: StemName; label: string }[] = [
 /**
  * Stem → MIDI via Basic Pitch on the local backend. Results are editable
  * estimates: download the .mid, or send the bassline into the Beat Maker as
- * an imported pattern (key/BPM are estimated and labeled as such).
+ * an imported pattern in Create (key/BPM are estimated and labeled as such).
  */
 export function TranscriptionPanel({ projectId, projectTitle }: { projectId: string; projectTitle: string }) {
   const [jobs, setJobs] = useState<Partial<Record<StemName, TranscriptionJob | null>>>({})
@@ -58,7 +58,7 @@ export function TranscriptionPanel({ projectId, projectTitle }: { projectId: str
     }
   }
 
-  const sendToBeatMaker = (job: TranscriptionJob) => {
+  const sendToCreate = (job: TranscriptionJob) => {
     const imported = notesToBassImport(job.notes, bpm)
     if (!imported) {
       setError('No usable notes in this transcription yet.')
@@ -79,7 +79,7 @@ export function TranscriptionPanel({ projectId, projectTitle }: { projectId: str
         <h2 className="mt-2 text-2xl font-black text-foreground">Turn a stem into editable notes.</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/50">
           Basic Pitch transcribes a stem on your machine. It is an estimate with per-note confidence, not ground truth —
-          download the MIDI and edit it, or send the bassline into the Beat Maker. Needs the optional backend extra:
+          download the MIDI and edit it, or send the bassline into Create. Needs the optional backend extra:
           <code className="mx-1 rounded bg-background px-1.5 py-0.5 font-mono text-xs">pip install -e '.[transcription]'</code>
         </p>
         <label className="mt-4 flex max-w-xs items-center gap-3 text-sm font-bold text-foreground/60">
@@ -120,10 +120,10 @@ export function TranscriptionPanel({ projectId, projectTitle }: { projectId: str
                       {stem === 'bass' && (
                         <button
                           type="button"
-                          onClick={() => sendToBeatMaker(job)}
+                          onClick={() => sendToCreate(job)}
                           className="rounded-full border border-primary/50 px-4 py-2 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary/10"
                         >
-                          Send to Beat Maker
+                          Send bassline to Create
                         </button>
                       )}
                     </>

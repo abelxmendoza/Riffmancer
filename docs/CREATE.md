@@ -25,7 +25,7 @@ Describe it like Suno: "shoegaze song with fuzzy wide guitars and a deep sub bas
 
 1. Sampled instruments beyond drums, and CC0 starter kits that work without a key.
 2. Record or upload audio, analyse it in the browser (tempo, key, chords, energy) and write a similar original song.
-3. Send to Studio, WAV/MIDI export, show in the Player library.
+3. Send to Studio, show in the Player library. (WAV/MIDI export shipped as the DAW export pack: mix + stems + MIDI + README for Ableton, FL Studio, Audacity, GarageBand, Reaper and every other DAW; ask Fret "export for Ableton".)
 4. Optional AI audio rendering.
 
 ## Real drums from Freesound

@@ -18,6 +18,10 @@ export interface Session {
   progression: number[]
   /** Imported bassline (Stem Lab transcription) overriding the genre bass pattern. */
   bassPattern?: string
+  /** Chord-rhythm override (Next-song variation). */
+  chordsPattern?: string
+  /** Where pattern overrides came from: Stem Lab import vs Next-song variation. */
+  patternSource?: 'import' | 'next'
   parts: { drums: boolean; bass: boolean; chords: boolean }
   levels: Record<MixPart, number>
   patches: Record<SynthPart, SynthPatch>

@@ -1,7 +1,9 @@
+import { dispatchJam } from '../../jam/bus'
+import { jamReplyText, parseJamAsk } from '../../jam/words'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyThemeRequest } from '../../theme/store'
 import { dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
-import { chipsFor, respond, type Mood } from '../../assistant/engine'
+import { chipsFor, normalize, respond, type Mood } from '../../assistant/engine'
 import { addBot, addUser, clearMessages, historyForLive, resolveMessage, useFretMessages, type FretMessage } from '../../assistant/fretChat'
 import { dispatchPlayer } from '../../player/bus'
 import { dispatchLive } from '../../live/bus'
@@ -79,6 +81,13 @@ export function routeElsewhere(text: string, route: Route): boolean {
       addBot('✍️ Opening the Studio\'s Lyrics panel, where you can write, brainstorm and sing karaoke over your beat.')
       window.location.hash = hrefFor('studio')
     }
+    return true
+  }
+  const jam = route !== 'riff' && !/^(how|what|why|does|is)\b|\?$/.test(lower.trim()) ? parseJamAsk(normalize(text)) : undefined
+  if (jam) {
+    dispatchJam(jam)
+    addBot(jamReplyText(jam))
+    if (jam.type !== 'stop') window.location.hash = hrefFor('riff')
     return true
   }
   if (route !== 'riff' && RIFF_LAB.test(lower)) {
@@ -252,6 +261,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       return
     }
     if (reply.navigate && reply.navigate !== route) window.location.hash = hrefFor(reply.navigate === 'stems' ? 'player' : reply.navigate)
+    if (reply.jam) dispatchJam(reply.jam)
     for (const action of reply.studioActions ?? []) dispatchStudio(action)
     for (const action of reply.playerActions ?? []) dispatchPlayer(action)
     for (const action of reply.liveActions ?? []) dispatchLive(action)

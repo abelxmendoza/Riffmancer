@@ -7,6 +7,8 @@ import {
   halfTimeDrums, progressionPool, pumpDrums, sectionId, songMaterial, STRUCTURES, varyDrums, type StructureItem,
 } from './generate'
 import { nextSeed, pick, seededRandom, type Random } from './random'
+import { isMetalGenre } from '../beatmaker/genres'
+import { nextMetalKind, SISTER_GENRES } from '../beatmaker/nextSong'
 import { applyKitSettings, applyPatchSettings, designKit, designPatch, instrumentPatch, SOUND_PARTS, type SoundPart } from './sound'
 import { DRUM_SETS, getInstrument, isDrumSet } from './instruments'
 import { applySongKit, type KitPiece } from './kit'
@@ -66,7 +68,7 @@ export type SongEdit =
   | { type: 'set_sample'; voice: DrumVoice; sample?: SampleRef }
   /** Plays one of the player's own sampler sounds as an instrument, pitched from the note it was recorded at. */
   | { type: 'use_my_sound'; part: 'bass' | 'chords' | 'lead'; sample: string; root: number; name?: string }
-  /** A totally different song in the same genre or style: new sounds, tempo, key, parts and shape. */
+  /** A totally different song: metal rotates to the next kind, other genres get a fresh band (sometimes a sister style); a named style is kept. */
   | { type: 'next_song' }
   | { type: 'song_kit'; piece?: KitPiece; dials?: Partial<KitDials>; fresh?: boolean }
   /** Plays a part on a recorded instrument by id (song/instruments.ts), a drum set id, or 'synth' to go back. */
@@ -528,28 +530,45 @@ function dropLine(song: SongSpec, part: 'bass' | 'lead'): SongSpec {
 }
 
 /**
- * The "Next" button: same genre (or style), everything else fresh. New parts, a different band
- * from the genre's palette, another tempo and key, and a varied song shape.
+ * The "Next" button: a completely different song. Metal rotates to the next of the ten kinds;
+ * other genres sometimes jump to a sister style; otherwise the same genre (or style) with
+ * everything else fresh: new parts, a different band from the genre's palette, another tempo
+ * and key, and a varied song shape. A named style is kept, so its song stays in that style.
  */
 function nextSong(song: SongSpec): EditResult {
-  const genre = getGenre(song.genreId)
   const seed = nextSeed(song.seed)
   const random = seededRandom(seed ^ 0x2c1b)
   const style = getStyle(song.style)
-  const structure = varyStructure(STRUCTURES[genre.id] ?? STRUCTURES['post-punk'], random)
-  const bpm = style ? clampTempo(style.bpm + Math.round((random() - 0.5) * 16)) : pickTempo(genre, random, song.bpm)
-  const generated = generateSong(genre.id, { seed, bpm, root: pickRoot(random, song.root), scale: style?.scale ?? song.scale, structure })
-  // Skip any sound the song already has, so pressing Next always changes the band.
-  const sounds = pickSounds(genre.id, random)
-  for (const part of SOUND_PARTS) {
-    for (let tries = 0; tries < 4 && sameSound(song, part, sounds[part]); tries += 1) sounds[part] = pickSounds(genre.id, random)[part]
+  let genreId = song.genreId
+  let note = ''
+  if (isMetalGenre(song.genreId)) {
+    genreId = nextMetalKind(song.genreId)
+    note = `moved to the next metal kind, ${getGenre(genreId).name}, `
+  } else if (!style) {
+    const sisters = SISTER_GENRES[song.genreId] ?? []
+    if (sisters.length && random() < 0.35) {
+      genreId = pick(random, sisters)
+      note = `sister style, ${getGenre(genreId).name}, `
+    }
   }
-  const styled: SongSpec = { ...generated, style: song.style, swing: style?.swing ?? generated.swing, levels: song.mix ? generated.levels : song.levels }
+  const genre = getGenre(genreId)
+  const keepStyle = genreId === song.genreId ? style : undefined
+  const structure = varyStructure(STRUCTURES[genre.id] ?? (genre.family === 'metal' ? STRUCTURES.metal : STRUCTURES['post-punk']), random)
+  const bpm = keepStyle ? clampTempo(keepStyle.bpm + Math.round((random() - 0.5) * 16)) : pickTempo(genre, random, song.bpm)
+  const scale = keepStyle?.scale ?? (genreId === song.genreId ? song.scale : genre.key.scale)
+  const generated = generateSong(genre.id, { seed, bpm, root: pickRoot(random, song.root), scale, structure })
+  // Skip any sound the song already has, so pressing Next always changes the band.
+  const paletteId = genre.family === 'metal' ? 'metal' : genre.id
+  const sounds = pickSounds(paletteId, random)
+  for (const part of SOUND_PARTS) {
+    for (let tries = 0; tries < 4 && sameSound(song, part, sounds[part]); tries += 1) sounds[part] = pickSounds(paletteId, random)[part]
+  }
+  const styled: SongSpec = { ...generated, style: genreId === song.genreId ? song.style : undefined, swing: keepStyle?.swing ?? generated.swing, levels: song.mix ? generated.levels : song.levels }
   // A known style keeps its signature sounds for the parts it names; the rest come from the palette.
-  const described = describeSounds(style ? setFeel(styled, style.feel) : styled, { ...sounds, ...(style && random() < 0.5 ? style.sounds : {}) })
+  const described = describeSounds(keepStyle ? setFeel(styled, keepStyle.feel) : styled, { ...sounds, ...(keepStyle && random() < 0.5 ? keepStyle.sounds : {}) })
   const next = described.song
   const key = `${NOTE_NAMES[next.root]} ${SCALE_LABELS[next.scale].toLowerCase()}`
-  return { song: next, summary: `something different: "${next.title}", ${next.bpm} BPM in ${key}, with ${described.labels.join(', ')}` }
+  return { song: next, summary: `something different: "${next.title}", ${next.bpm} BPM in ${key}, ${note}with ${described.labels.join(', ')}` }
 }
 
 function sameSound(song: SongSpec, part: SoundPart, description: string): boolean {

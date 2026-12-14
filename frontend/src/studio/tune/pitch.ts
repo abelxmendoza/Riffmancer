@@ -34,9 +34,9 @@ function decimate(input: Float32Array, factor: number): Float32Array {
 }
 
 /** YIN on one frame; returns Hz or 0. */
-export function yin(frame: Float32Array, rate: number, start = 0, size = frame.length): number {
-  const maxLag = Math.min(Math.floor(rate / MIN_HZ), Math.floor(size / 2))
-  const minLag = Math.max(2, Math.floor(rate / MAX_HZ))
+export function yin(frame: Float32Array, rate: number, start = 0, size = frame.length, range: { minHz: number; maxHz: number } = { minHz: MIN_HZ, maxHz: MAX_HZ }): number {
+  const maxLag = Math.min(Math.floor(rate / range.minHz), Math.floor(size / 2))
+  const minLag = Math.max(2, Math.floor(rate / range.maxHz))
   const window = size - maxLag
   const diff = new Float32Array(maxLag + 1)
   for (let lag = 1; lag <= maxLag; lag++) {

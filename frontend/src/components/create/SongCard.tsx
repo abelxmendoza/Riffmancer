@@ -17,10 +17,11 @@ export const KIND_COLORS: Record<SectionKind, string> = {
   bridge: 'bg-foreground/20 border-foreground/40',
   breakdown: 'bg-primary/15 border-primary/40 border-dashed',
   break: 'bg-foreground/5 border-foreground/15',
+  solo: 'bg-amber-500/35 border-amber-300/60',
   outro: 'bg-secondary/15 border-secondary/35',
 }
 
-const SHORT: Record<SectionKind, string> = { intro: 'I', verse: 'V', build: 'Bu', chorus: 'C', drop: 'D', bridge: 'Br', breakdown: 'BD', break: 'Bk', outro: 'O' }
+const SHORT: Record<SectionKind, string> = { intro: 'I', verse: 'V', build: 'Bu', chorus: 'C', drop: 'D', bridge: 'Br', breakdown: 'BD', break: 'Bk', solo: 'S', outro: 'O' }
 
 /** "V2", "C3": section names that fit on a phone. */
 function shortName(song: SongSpec, index: number): string {
@@ -47,6 +48,8 @@ interface SongCardProps {
   onRedo: () => void
   onVersion: (index: number) => void
   onToggleDrawer: () => void
+  onExportDawPack?: () => void
+  exportingDawPack?: boolean
   /** A totally different song in the same genre or style. */
   onNext: () => void
   /** Recorded instruments are still downloading. */
@@ -159,6 +162,11 @@ export function SongCard(props: SongCardProps) {
             )).reverse()}
           </select>
         </label>
+        {props.onExportDawPack && (
+          <button type="button" onClick={props.onExportDawPack} disabled={props.exportingDawPack} title="One zip: mix WAV, per-part stems (drums/bass/chords/lead) that line up at bar 1, MIDI for every part, and a README with tempo, key, sections and import steps for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab" className="rounded-full border border-primary px-3 py-1.5 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background disabled:opacity-40">
+            {props.exportingDawPack ? 'Building pack…' : 'DAW export pack'}
+          </button>
+        )}
         <button type="button" onClick={props.onSingOver} aria-pressed={props.bouncing} title="Record this song into the Studio and sing over it" className={`rounded-full border px-3 py-1.5 text-xs font-bold ${props.bouncing ? 'border-red-400 bg-red-500/20 text-red-200' : 'border-primary/50 text-primary hover:bg-primary hover:text-background'}`}>
           {props.bouncing ? '● Recording… stop' : '🎤 Sing over it'}
         </button>

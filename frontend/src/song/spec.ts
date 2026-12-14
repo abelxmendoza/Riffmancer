@@ -10,7 +10,7 @@ import type { GuitarSetup } from './guitar'
  * in the browser. No audio code here, so every rule can be unit-tested.
  */
 
-export const SECTION_KINDS = ['intro', 'verse', 'build', 'chorus', 'drop', 'bridge', 'breakdown', 'break', 'outro'] as const
+export const SECTION_KINDS = ['intro', 'verse', 'build', 'chorus', 'drop', 'bridge', 'breakdown', 'break', 'solo', 'outro'] as const
 export type SectionKind = (typeof SECTION_KINDS)[number]
 
 export const SECTION_LABELS: Record<SectionKind, string> = {
@@ -22,6 +22,7 @@ export const SECTION_LABELS: Record<SectionKind, string> = {
   bridge: 'Bridge',
   breakdown: 'Breakdown',
   break: 'Break',
+  solo: 'Guitar Solo',
   outro: 'Outro',
 }
 

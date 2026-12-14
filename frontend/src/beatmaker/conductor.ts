@@ -1,5 +1,6 @@
 import type { GenreDefinition } from './genres'
-import { eventsForStep, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from './pattern'
+import { bassDoublingRiff, eventsForStep, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from './pattern'
+import { generateSolo, soloEventsAt, SOLO_STEPS, type SoloNote } from './solo'
 import type { ScaleName } from './theory'
 
 export type Variation = 'main' | 'alt'
@@ -12,6 +13,7 @@ export interface BandSong {
   progression: number[]
   /** Imported bassline pattern; falls back to the genre bass when absent. */
   bassPattern?: string
+  chordsPattern?: string
   root: number
   scale: ScaleName
   parts: { drums: boolean; bass: boolean; chords: boolean }
@@ -35,6 +37,10 @@ export class Conductor {
   /** A chord the player chose; while set, the band stays on it instead of the progression. */
   liveDegree: number | undefined
   private fillQueued = false
+  private soloQueued = false
+  private solo: SoloNote[] | undefined
+  private soloStep = 0
+  private soloSeed = 1
   private inFill = false
   private crashNext = false
   private fillGridCache?: { genreId: string; grid: DrumGrid }
@@ -47,6 +53,9 @@ export class Conductor {
     this.fillQueued = false
     this.inFill = false
     this.crashNext = false
+    this.soloQueued = false
+    this.solo = undefined
+    this.soloStep = 0
   }
 
   queueFill() {
@@ -55,6 +64,15 @@ export class Conductor {
 
   get fillPending() {
     return this.fillQueued
+  }
+
+  /** Queue a 4-bar guitar solo starting on the next bar. Each call shreds differently. */
+  queueSolo() {
+    this.soloQueued = true
+  }
+
+  get soloPending() {
+    return this.soloQueued || this.solo !== undefined
   }
 
   degreeForBar(bar: number): number {
@@ -75,14 +93,20 @@ export class Conductor {
       if (this.inFill) this.crashNext = true
       this.inFill = this.fillQueued
       this.fillQueued = false
+      if (this.soloQueued && !this.solo) {
+        this.soloSeed = (this.soloSeed * 1103515245 + 12345) % 2 ** 31
+        this.solo = generateSolo(song.genre, this.soloSeed)
+        this.soloStep = 0
+        this.soloQueued = false
+      }
     }
     const degree = this.degreeForBar(this.bar)
     const grid = this.inFill ? this.fillGrid(song.genre) : song.grids[song.variation]
     const events = eventsForStep({
       step: this.step,
       grid,
-      bass: song.bassPattern ?? song.genre.bass,
-      chords: song.genre.chords,
+      bass: song.bassPattern ?? (song.genre.bassDoublesRiff ? bassDoublingRiff(song.chordsPattern ?? song.genre.chords) : song.genre.bass),
+      chords: song.chordsPattern ?? song.genre.chords,
       voicing: song.genre.voicing,
       harmony: { root: song.root, scale: song.scale, degree },
       parts: song.parts,
@@ -92,6 +116,11 @@ export class Conductor {
         events.push({ part: 'drums', voice: 'crash', velocity: 1 })
       }
       this.crashNext = false
+    }
+    if (this.solo) {
+      events.push(...soloEventsAt(this.solo, this.soloStep, { root: song.root, scale: song.scale, degree }))
+      this.soloStep += 1
+      if (this.soloStep >= SOLO_STEPS) this.solo = undefined
     }
     const tick: Tick = { step: this.step, bar: this.bar, degree, fill: this.inFill, events }
     this.step += 1

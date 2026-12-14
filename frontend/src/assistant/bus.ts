@@ -6,7 +6,10 @@ import type { SynthTweak } from '../beatmaker/tweak'
 
 export type { SynthTweak }
 
-/** Things the assistant can do to the Beat Maker. */
+/** Beat Maker intents Fret parses. There is no Beat Maker screen anymore:
+ * FretChat routes any reply carrying these to Create via dispatchSongPrompt,
+ * where songBrain handles them (genre, tempo, shred → solo section,
+ * nextSong → next_song edit, …). Do not add a handler here. */
 export type BeatAction =
   | { type: 'genre'; id: string }
   | { type: 'play' }
@@ -21,7 +24,8 @@ export type BeatAction =
   | { type: 'keyboardMode'; mode: KeyboardMode }
   | { type: 'synth'; tweak: SynthTweak }
   | { type: 'record'; on: boolean }
-
+  | { type: 'solo' }
+  | { type: 'nextSong' }
 
 export interface BeatStatus {
   ready: boolean
@@ -30,23 +34,6 @@ export interface BeatStatus {
   bpm: number
   root: number
   scale: ScaleName
-}
-
-type Handler = (action: BeatAction) => void
-
-let handler: Handler | undefined
-const queue: BeatAction[] = []
-
-/** Sends an action to the Beat Maker, or holds it until the Beat Maker is on screen. */
-export function dispatchBeat(action: BeatAction) {
-  if (handler) handler(action)
-  else queue.push(action)
-}
-
-export function registerBeatHandler(next: Handler): () => void {
-  handler = next
-  for (const action of queue.splice(0)) next(action)
-  return () => { if (handler === next) handler = undefined }
 }
 
 let status: BeatStatus = { ready: false, playing: false, genreId: 'post-punk', bpm: 142, root: 4, scale: 'minor' }
@@ -81,12 +68,14 @@ export type StudioAction =
   | { type: 'genre'; id: string }
   | { type: 'preset'; id: string }
   | { type: 'addTrack'; role: 'lead' | 'double' | 'ad-lib' | 'scream' | 'gang' | 'harmony' | 'fx' }
-  | { type: 'export'; what: 'mix' | 'stems' }
+  | { type: 'export'; what: 'mix' | 'stems' | 'dawPack' }
   | { type: 'metronome'; on: boolean }
   | { type: 'countIn'; bars: number }
   | { type: 'loop'; on: boolean }
   | { type: 'tempo'; bpm?: number; delta?: number }
   | { type: 'import' }
+  | { type: 'lyrics'; op: 'darker' | 'brighter' | 'shorter' | 'rhyme' | 'metal' | 'goth' | 'hook' }
+  | { type: 'draftLyrics'; topic: string }
   /** Saves a described or copied vocal sound as one of the person's presets and puts it on the selected track. */
   | { type: 'customPreset'; name: string; chain: VocalChain; description?: string }
   /** Opens "copy a song's vocal sound" on the selected vocal track. */
