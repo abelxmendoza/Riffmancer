@@ -8,6 +8,7 @@ import { useRoute } from './lib/route'
 import { SeparationWorkspace } from './components/SeparationWorkspace'
 import { BeatMaker } from './components/beatmaker/BeatMaker'
 import { listProjects, uploadProject } from './services/api'
+import { consumePendingProjectId, PROJECT_INGESTED_EVENT, SELECT_PROJECT_EVENT } from './takes/store'
 import type { Project } from './types'
 
 function StemLab() {
@@ -19,10 +20,38 @@ function StemLab() {
   const [error, setError] = useState<string>()
 
   useEffect(() => {
+    const pendingId = consumePendingProjectId()
     listProjects()
-      .then((items) => { setProjects(items); setSelected(items[0]) })
+      .then((items) => {
+        setProjects(items)
+        setSelected((pendingId ? items.find((item) => item.id === pendingId) : undefined) ?? items[0])
+      })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Could not load the project library.'))
       .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    const onIngested = (event: Event) => {
+      const project = (event as CustomEvent<Project>).detail
+      if (!project) return
+      setProjects((current) => [project, ...current.filter((item) => item.id !== project.id)])
+      setSelected(project)
+    }
+    const onSelect = (event: Event) => {
+      const projectId = (event as CustomEvent<string>).detail
+      if (!projectId) return
+      setProjects((current) => {
+        const match = current.find((item) => item.id === projectId)
+        if (match) setSelected(match)
+        return current
+      })
+    }
+    window.addEventListener(PROJECT_INGESTED_EVENT, onIngested)
+    window.addEventListener(SELECT_PROJECT_EVENT, onSelect)
+    return () => {
+      window.removeEventListener(PROJECT_INGESTED_EVENT, onIngested)
+      window.removeEventListener(SELECT_PROJECT_EVENT, onSelect)
+    }
   }, [])
 
   const upload = async (file: File) => {
@@ -63,7 +92,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <NavBar route={route} />
-      <div className="mx-auto max-w-[1500px] p-4 pb-32 sm:p-6 sm:pb-32">
+      <div className="mx-auto max-w-[1500px] p-4 pb-44 sm:p-6 sm:pb-44">
         {route === 'home' && <Landing />}
         {route === 'beats' && <BeatMaker />}
         {route === 'stems' && <StemLab />}

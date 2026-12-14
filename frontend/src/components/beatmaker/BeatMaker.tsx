@@ -9,6 +9,8 @@ import { ACCENT, chordNotesFor, cloneGrid, cycleVelocity, mutateGrid, NORMAL } f
 import { loadSession, saveSession, sessionForGenre, type Session } from '../../beatmaker/session'
 import { chordLabel, NOTE_NAMES, noteName, SCALE_LABELS, SCALES, type ScaleName } from '../../beatmaker/theory'
 import { publishBeatStatus, registerBeatHandler, type BeatAction, type SynthTweak } from '../../assistant/bus'
+import { normalizeRecordedBlob } from '../../audio/wavEncoder'
+import { addTake, getTakes, ingestTake } from '../../takes/store'
 import { PauseIcon, PlayIcon } from '../Icons'
 import { DrumGrid } from './DrumGrid'
 import { DrumPads } from './DrumPads'
@@ -39,7 +41,8 @@ export function BeatMaker() {
   const captureRef = useRef(capture)
   captureRef.current = capture
   const [recordingAudio, setRecordingAudio] = useState(false)
-  const [take, setTake] = useState<{ url: string; name: string }>()
+  const [recordingStartedAt, setRecordingStartedAt] = useState<number | null>(null)
+  const recordingStartedAtRef = useRef<number | null>(null)
   const [synthPart, setSynthPart] = useState<SynthPart>('lead')
   const [midiStatus, setMidiStatus] = useState<MidiStatus>({ state: 'pending' })
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set())
@@ -228,16 +231,36 @@ export function BeatMaker() {
     try {
       const engine = await ensureEngine()
       if (engine.isRecording) {
-        const blob = await engine.stopRecording()
+        const rawBlob = await engine.stopRecording()
+        const elapsed = recordingStartedAtRef.current ? (Date.now() - recordingStartedAtRef.current) / 1000 : 0
+        recordingStartedAtRef.current = null
+        setRecordingStartedAt(null)
         setRecordingAudio(false)
-        if (take) URL.revokeObjectURL(take.url)
-        const extension = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm'
-        setTake({ url: URL.createObjectURL(blob), name: `riffmancer-${sessionRef.current.genreId}-${sessionRef.current.bpm}bpm.${extension}` })
+        if (rawBlob.size === 0) {
+          setAudioError('Recording was empty. Play the band or keys while recording to save a take.')
+          return
+        }
+        const normalized = await normalizeRecordedBlob(rawBlob)
+        addTake({
+          blob: normalized.blob,
+          extension: normalized.extension,
+          mimeType: normalized.mimeType,
+          durationSeconds: normalized.durationSeconds ?? elapsed,
+          source: 'band',
+          genreId: sessionRef.current.genreId,
+          bpm: sessionRef.current.bpm,
+        })
       } else {
+        setAudioError(undefined)
         await engine.startRecording()
+        const startedAt = Date.now()
+        recordingStartedAtRef.current = startedAt
+        setRecordingStartedAt(startedAt)
         setRecordingAudio(true)
       }
     } catch (reason) {
+      recordingStartedAtRef.current = null
+      setRecordingStartedAt(null)
       setRecordingAudio(false)
       setAudioError(reason instanceof Error ? reason.message : 'Recording is not available in this browser.')
     }
@@ -268,13 +291,18 @@ export function BeatMaker() {
       case 'keyboardMode': setKeyboard({ mode: action.mode }); break
       case 'synth': update((current) => ({ patches: { ...current.patches, lead: tweakPatch(current.patches.lead, action.tweak), chords: tweakPatch(current.patches.chords, action.tweak) } })); break
       case 'record': if (Boolean(engineRef.current?.isRecording) !== action.on) void toggleRecording(); break
+      case 'ingestTake': {
+        const latest = getTakes()[0]
+        if (latest) void ingestTake(latest.id, { separate: action.separate })
+        break
+      }
     }
   }
   useEffect(() => registerBeatHandler((action) => actionRef.current(action)), [])
   useEffect(() => {
-    publishBeatStatus({ ready: true, playing, genreId: session.genreId, bpm: session.bpm, root: session.root, scale: session.scale })
-  }, [playing, session.genreId, session.bpm, session.root, session.scale])
-  useEffect(() => () => publishBeatStatus({ ready: false, playing: false, genreId: sessionRef.current.genreId, bpm: sessionRef.current.bpm, root: sessionRef.current.root, scale: sessionRef.current.scale }), [])
+    publishBeatStatus({ ready: true, playing, recording: recordingAudio, recordingStartedAt, genreId: session.genreId, bpm: session.bpm, root: session.root, scale: session.scale })
+  }, [playing, recordingAudio, recordingStartedAt, session.genreId, session.bpm, session.root, session.scale])
+  useEffect(() => () => publishBeatStatus({ ready: false, playing: false, recording: false, recordingStartedAt: null, genreId: sessionRef.current.genreId, bpm: sessionRef.current.bpm, root: sessionRef.current.root, scale: sessionRef.current.scale }), [])
 
 
   return (
@@ -322,8 +350,7 @@ export function BeatMaker() {
           ))}
           <span className="mx-2 h-5 w-px bg-foreground/10" />
           <Toggle on={capture} label={capture ? '● Capturing' : 'Capture'} onClick={() => setCapture((value) => !value)} title="While playing, drum hits are written into the beat and chords into the progression" />
-          <Toggle on={recordingAudio} label={recordingAudio ? '■ Stop recording' : '● Record audio'} onClick={() => void toggleRecording()} title="Record everything you hear to an audio file" />
-          {take && <a href={take.url} download={take.name} className="rounded-full border border-secondary px-3 py-1.5 text-xs font-bold text-secondary hover:bg-secondary hover:text-background">Download take</a>}
+          <Toggle on={recordingAudio} label={recordingAudio ? '■ Stop recording' : '● Record audio'} onClick={() => void toggleRecording()} title="Record everything you hear and save a take in Fret's recorder" />
         </div>
         {audioError && <p role="alert" className="mt-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-200">{audioError}</p>}
       </section>

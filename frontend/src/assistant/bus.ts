@@ -16,12 +16,15 @@ export type BeatAction =
   | { type: 'keyboardMode'; mode: KeyboardMode }
   | { type: 'synth'; tweak: SynthTweak }
   | { type: 'record'; on: boolean }
+  | { type: 'ingestTake'; separate?: boolean }
 
 export type SynthTweak = 'darker' | 'brighter' | 'heavier' | 'cleaner' | 'spacier' | 'drier' | 'wider'
 
 export interface BeatStatus {
   ready: boolean
   playing: boolean
+  recording?: boolean
+  recordingStartedAt?: number | null
   genreId: string
   bpm: number
   root: number
@@ -45,7 +48,7 @@ export function registerBeatHandler(next: Handler): () => void {
   return () => { if (handler === next) handler = undefined }
 }
 
-let status: BeatStatus = { ready: false, playing: false, genreId: 'post-punk', bpm: 142, root: 4, scale: 'minor' }
+let status: BeatStatus = { ready: false, playing: false, recording: false, recordingStartedAt: null, genreId: 'post-punk', bpm: 142, root: 4, scale: 'minor' }
 const listeners = new Set<(status: BeatStatus) => void>()
 
 export function publishBeatStatus(next: BeatStatus) {
