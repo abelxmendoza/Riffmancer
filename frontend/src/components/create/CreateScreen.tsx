@@ -7,7 +7,7 @@ import type { Mood } from '../../assistant/engine'
 import { askSongLive, probeSongLive } from '../../assistant/liveSong'
 import type { LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME } from '../../assistant/persona'
-import { describeOutcome, genreButtons, respondSong, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
+import { describeOutcome, genreButtons, isMetalGenre, metalKindButtons, respondSong, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
 import type { SamplerTarget } from '../../assistant/kitBrain'
 import type { DrumVoice } from '../../beatmaker/genres/types'
 import { sampleLabel, type SampleRef } from '../../song/samples'
@@ -591,6 +591,21 @@ export function CreateScreen() {
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       {song ? (
         <>
+          {isMetalGenre(song.genreId) && (
+            <section aria-label="Metal kinds" className="rounded-3xl border border-foreground/10 bg-surface px-5 py-4">
+              <h2 className="text-xs font-black uppercase tracking-wider text-foreground/60">🤘 Metal kinds — pick one, get a whole new song in that kind</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {metalKindButtons().map((kind) => (
+                  <button key={kind.id} type="button" aria-pressed={song.genreId === kind.id} title={kind.detail} onClick={() => void send(kind.prompt)}
+                    className={song.genreId === kind.id
+                      ? 'rounded-full border border-primary bg-primary px-3.5 py-1.5 text-xs font-black text-background'
+                      : 'rounded-full border border-primary/40 px-3.5 py-1.5 text-xs font-black text-foreground transition hover:border-primary hover:bg-primary hover:text-background'}>
+                    {kind.label}{kind.detail ? <span className="ml-1.5 font-bold opacity-60">{kind.detail}</span> : null}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <SongCard
             song={song}
             history={history}
@@ -639,6 +654,12 @@ export function CreateScreen() {
               <button key={genre.id} type="button" onClick={() => void send(genre.prompt)} className="rounded-full border border-primary/40 px-4 py-2 text-sm font-black text-foreground transition hover:border-primary hover:bg-primary hover:text-background">{genre.label}</button>
             ))}
             <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 transition hover:border-primary hover:bg-primary hover:text-background">Surprise me</button>
+          </div>
+          <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">🤘 Or pick a metal kind</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            {metalKindButtons().map((kind) => (
+              <button key={kind.id} type="button" title={kind.detail} onClick={() => void send(kind.prompt)} className="rounded-full border border-primary/30 px-3.5 py-1.5 text-xs font-black text-foreground/80 transition hover:border-primary hover:bg-primary hover:text-background">{kind.label}</button>
+            ))}
           </div>
           <button type="button" onClick={() => void send('Make me a post punk song kit')} className="mt-4 rounded-full border border-primary/50 px-4 py-2 text-sm font-black text-primary hover:bg-primary hover:text-background">🧰 Song kit: hook, drum patterns A–D, guitar answer</button>
           <button type="button" onClick={() => openAddAudio('like')} className="mt-2 rounded-full border border-secondary/60 px-4 py-2 text-sm font-black text-secondary hover:bg-secondary hover:text-background">🎧 Make one like a song you love</button>

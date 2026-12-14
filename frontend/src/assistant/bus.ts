@@ -6,7 +6,10 @@ import type { SynthTweak } from '../beatmaker/tweak'
 
 export type { SynthTweak }
 
-/** Things the assistant can do to the Beat Maker. */
+/** Beat Maker intents Fret parses. There is no Beat Maker screen anymore:
+ * FretChat routes any reply carrying these to Create via dispatchSongPrompt,
+ * where songBrain handles them (genre, tempo, shred → solo section,
+ * nextSong → next_song edit, …). Do not add a handler here. */
 export type BeatAction =
   | { type: 'genre'; id: string }
   | { type: 'play' }
@@ -31,23 +34,6 @@ export interface BeatStatus {
   bpm: number
   root: number
   scale: ScaleName
-}
-
-type Handler = (action: BeatAction) => void
-
-let handler: Handler | undefined
-const queue: BeatAction[] = []
-
-/** Sends an action to the Beat Maker, or holds it until the Beat Maker is on screen. */
-export function dispatchBeat(action: BeatAction) {
-  if (handler) handler(action)
-  else queue.push(action)
-}
-
-export function registerBeatHandler(next: Handler): () => void {
-  handler = next
-  for (const action of queue.splice(0)) next(action)
-  return () => { if (handler === next) handler = undefined }
 }
 
 let status: BeatStatus = { ready: false, playing: false, genreId: 'post-punk', bpm: 142, root: 4, scale: 'minor' }

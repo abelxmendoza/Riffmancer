@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { applyEdits } from '../song/edit'
 import { generateSong } from '../song/generate'
-import { findTarget, respondSong } from './songBrain'
+import { findTarget, isMetalGenre, metalKindButtons, respondSong } from './songBrain'
 
 const song = generateSong('metal', { seed: 5 })
+
+describe('metal kind picker + BeatAction routing', () => {
+  it('offers all ten metal kinds with tuning/amp detail and a working prompt each', () => {
+    const kinds = metalKindButtons()
+    expect(kinds).toHaveLength(10)
+    for (const kind of kinds) {
+      expect(isMetalGenre(kind.id)).toBe(true)
+      expect(kind.detail.length).toBeGreaterThan(0)
+      const reply = respondSong(kind.prompt, undefined)
+      expect(reply.edits[0]).toMatchObject({ type: 'new_song', genre: kind.id })
+    }
+    expect(isMetalGenre('metal')).toBe(true)
+    expect(isMetalGenre('darkwave')).toBe(false)
+  })
+
+  it('routes shred and next-song intents to song edits (no dead BeatActions)', () => {
+    expect(respondSong('I need to hear shredding', generateSong('darkwave', { seed: 5 })).edits).toContainEqual({ type: 'add_section', kind: 'solo', bars: 8 })
+    expect(respondSong('next song', song).edits).toContainEqual({ type: 'next_song' })
+  })
+})
 
 describe('respondSong', () => {
   it('exports a DAW pack for any named DAW and explains Suno import', () => {

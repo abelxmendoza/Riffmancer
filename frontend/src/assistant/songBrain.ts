@@ -1,7 +1,7 @@
 import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
 import { parseEuclidAsk } from '../song/euclid'
 import { parseGuitarAsk } from '../song/guitar'
-import { DRUM_LABELS, getGenre, GENRES } from '../beatmaker/genres'
+import { DRUM_LABELS, getGenre, GENRES, isMetalGenre, METAL_KINDS } from '../beatmaker/genres'
 import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
 import { DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types'
@@ -287,7 +287,7 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     const newGuitar = parseGuitarAsk(text)
     const withSounds = sounds || newGuitar ? ' with the sounds you described' : ''
     const plus = (edit: SongEdit): SongEdit[] => (newGuitar ? [edit, { type: 'guitar', ...newGuitar }] : [edit])
-    if (styleAsked) {
+    if (styleAsked && !(genreAsked && isMetalGenre(genreAsked) && genreAsked !== 'metal')) {
       const at = findTempo(text)?.bpm ?? text.match(/\bat (\d{2,3})\b/)?.[1]
       const edit: SongEdit = { type: 'new_song', style: styleAsked.id, sounds, bpm: at ? Number(at) : undefined, root: key?.root, scale: key?.scale ?? darkScale(text) }
       return reply(`🤘 Fresh ${styleAsked.name} song coming up${withSounds}. Tell me what to change: "fuzzier guitars", "deeper 808", "heavier chorus", "faster".`, { edits: plus(edit), play: { type: 'play' }, mood: 'rocking' })
@@ -463,3 +463,15 @@ export function describeOutcome(summaries: string[], errors: string[]): string {
 export function genreButtons(): { id: string; label: string; prompt: string }[] {
   return GENRES.filter((genre) => genre.primary).map((genre) => ({ id: genre.id, label: genre.name, prompt: `Make a ${genre.name.toLowerCase()} song` }))
 }
+
+/** The ten metal kinds as picker pills (tuning + amp ride along for the label). */
+export function metalKindButtons(): { id: string; label: string; detail: string; prompt: string }[] {
+  return METAL_KINDS.map((genre) => ({
+    id: genre.id,
+    label: genre.name,
+    detail: [genre.tuning?.label, genre.amp].filter(Boolean).join(' · '),
+    prompt: `Make a ${genre.name.toLowerCase()} song`,
+  }))
+}
+
+export { isMetalGenre }

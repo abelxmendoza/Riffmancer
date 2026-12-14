@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import { currentLineIndex, lineProgress, placeLyrics, STARTER_LYRICS } from '../../studio/lyrics'
+import { currentLineIndex, lineProgress, placeLyrics } from '../../studio/lyrics'
 
 /**
- * Rock Band-style sing-along: big current line with karaoke fill, next line
- * queued below, section name and a delivery tip. Placement is estimated from
- * the song length (labeled as such) and the lyrics stay editable.
+ * Rock Band-style sing-along display: big current line with karaoke fill,
+ * next line queued below, section name and a delivery tip. Placement is
+ * estimated from the song length (labeled as such). Display only — the one
+ * lyrics editor is LyricsPanel below (#lyrics); "Edit lyrics" scrolls there.
  */
-export function SingAlong({ lyrics, genre, durationSeconds, getSeconds, onLyrics }: {
+export function SingAlong({ lyrics, genre, durationSeconds, getSeconds }: {
   lyrics: string
   genre: string
   durationSeconds: number
   getSeconds: () => number
-  onLyrics: (lyrics: string) => void
 }) {
   const [seconds, setSeconds] = useState(0)
-  const [editing, setEditing] = useState(false)
+  const editLyrics = () => {
+    document.getElementById('lyrics')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    window.setTimeout(() => document.getElementById('lyrics-text')?.focus(), 400)
+  }
   const placed = useMemo(() => placeLyrics(lyrics, durationSeconds, genre), [lyrics, durationSeconds, genre])
 
   useEffect(() => {
@@ -38,29 +41,12 @@ export function SingAlong({ lyrics, genre, durationSeconds, getSeconds, onLyrics
         <h2 className="text-sm font-black uppercase tracking-wider">🎤 Sing-along</h2>
         {current && <span className="rounded-full border border-primary/40 px-2.5 py-0.5 text-[11px] font-bold text-primary">{current.section}</span>}
         <span className="text-[11px] text-foreground/45">Line timing is estimated from the song length — edit the lyrics to fit your take.</span>
-        <button type="button" onClick={() => setEditing(!editing)} className="ml-auto rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold hover:border-primary">
-          {editing ? 'Done editing' : 'Edit lyrics'}
+        <button type="button" onClick={editLyrics} className="ml-auto rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold hover:border-primary">
+          Edit lyrics ↓
         </button>
       </div>
 
-      {editing ? (
-        <div className="mt-4">
-          <textarea
-            value={lyrics}
-            onChange={(event) => onLyrics(event.target.value)}
-            rows={14}
-            placeholder={STARTER_LYRICS}
-            aria-label="Lyrics"
-            className="w-full rounded-xl border border-foreground/15 bg-background p-3 font-mono text-sm"
-          />
-          <p className="mt-2 text-xs text-foreground/50">
-            Use [Verse], [Chorus], [Bridge], [Breakdown] headers. Ask Fret: “make the lyrics darker”, “shorten the lyrics”, “singing tips”.
-            {!lyrics && (
-              <button type="button" onClick={() => onLyrics(STARTER_LYRICS)} className="ml-2 font-bold text-primary underline">Start from a template</button>
-            )}
-          </p>
-        </div>
-      ) : current ? (
+      {current ? (
         <div className="mt-6 text-center" aria-live="off">
           <p className="min-h-6 text-base font-bold text-foreground/35">{previous?.text ?? ' '}</p>
           <p className="relative mx-auto mt-2 max-w-3xl text-3xl font-black leading-tight sm:text-4xl">
@@ -81,7 +67,7 @@ export function SingAlong({ lyrics, genre, durationSeconds, getSeconds, onLyrics
         </div>
       ) : (
         <p className="mt-4 text-sm text-foreground/60">
-          No lyrics yet. <button type="button" onClick={() => setEditing(true)} className="font-bold text-primary underline">Write some</button> or ask Fret to draft a chorus.
+          No lyrics yet. <button type="button" onClick={editLyrics} className="font-bold text-primary underline">Write some</button> or ask Fret to draft a chorus.
         </p>
       )}
     </section>

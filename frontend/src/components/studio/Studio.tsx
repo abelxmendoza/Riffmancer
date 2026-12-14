@@ -628,7 +628,7 @@ export function Studio() {
       case 'tempo': update((current) => ({ ...current, bpm: Math.max(50, Math.min(240, action.bpm ?? current.bpm + (action.delta ?? 0))) })); break
       case 'import': fileInput.current?.click(); break
       case 'lyrics': update((current) => { const result = editLyrics(current.lyrics?.text ?? '', action.op); setNotice(result.summary); return { ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text: result.lyrics } } }); break
-      case 'draftLyrics': update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text: draftLyrics(action.topic, current.genre) } })); setNotice('Drafted a starter lyric scaffold — make it yours in the sing-along view.'); break
+      case 'draftLyrics': update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text: draftLyrics(action.topic, current.genre) } })); setNotice('Drafted a starter lyric scaffold — make it yours in the lyrics panel below.'); break
       case 'customPreset': applyToSelected(saveUserPreset(action.name, action.chain, action.description).id); break
       case 'matchReference': {
         const current = projectRef.current
@@ -826,7 +826,6 @@ export function Studio() {
         genre={project.genre}
         durationSeconds={length}
         getSeconds={() => (engineRef.current && (engineRef.current.playing || engineRef.current.isRecording) ? engineRef.current.position : playheadRef.current)}
-        onLyrics={(text) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text } }))}
       />
       {project.tracks.some((track) => track.kind === 'instrumental' && track.clips.length) && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-secondary/30 bg-secondary/5 px-4 py-2 text-xs">
