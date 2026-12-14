@@ -6,6 +6,7 @@ import type { SongEdit } from './edit'
 import { instrumentNames, KIT_RANGES, PATCH_RANGES, SOUND_PARTS, soundWords } from './sound'
 import { STYLES } from './styles'
 import { DRUM_SETS, INSTRUMENT_LIBRARY } from './instruments'
+import { AMPS, GUITAR_TUNINGS } from './guitar'
 import { SECTION_KINDS, type SongSpec } from './spec'
 
 /**
@@ -116,6 +117,11 @@ export const SONG_TOOLS: ToolDefinition[] = [
     description: `Play a part on a real recorded instrument (General MIDI soundfont) or a bundled real drum kit, by id; "synth" goes back to the synthesizer. Use design_sound instead when the player describes the sound in words. Drum kits: ${DRUM_SETS.map((set) => `${set.id} (${set.name})`).join(', ')}. Instruments: ${INSTRUMENT_LIBRARY.map((instrument) => instrument.id).join(', ')}.`,
     input_schema: { type: 'object', properties: { part: { type: 'string', enum: SOUND_PARTS }, instrument: { type: 'string', maxLength: 40 } }, required: ['part', 'instrument'] },
   },
+  {
+    name: 'guitar',
+    description: `Put the chords on an electric guitar with a tuning and/or an amp. Chords are voiced for the tuning (power chords on high-gain amps, low roots in drop tunings). Tunings: ${GUITAR_TUNINGS.map((tuning) => `${tuning.id} (${tuning.name})`).join(', ')}. Amps: ${AMPS.map((amp) => `${amp.id} (${amp.about})`).join(' ')}`,
+    input_schema: { type: 'object', properties: { tuning: { type: 'string', enum: GUITAR_TUNINGS.map((tuning) => tuning.id) }, amp: { type: 'string', enum: AMPS.map((amp) => amp.id) } } },
+  },
   { name: 'set_level', description: 'Set an instrument\'s volume, 0–1.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead'] }, level: { type: 'number', minimum: 0, maximum: 1 } }, required: ['part', 'level'] } },
 ]
 
@@ -138,6 +144,7 @@ export function songForModel(song: SongSpec | undefined) {
     root: song.root,
     scale: song.scale,
     sounds: { bass: song.sounds.bass.name, chords: song.sounds.chords.name, lead: song.sounds.lead.name, drums: song.kit },
+    guitar: song.guitar,
     sections: song.sections.map((section, index) => ({
       position: index + 1,
       kind: section.kind,

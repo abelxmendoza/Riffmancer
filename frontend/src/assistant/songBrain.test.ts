@@ -96,7 +96,9 @@ describe('Suno-style requests', () => {
     expect(edits('piano chords')[0]).toMatchObject({ type: 'design_sound', part: 'chords' })
     expect(edits('glassy bells for the melody')[0]).toMatchObject({ type: 'design_sound', part: 'lead' })
     expect(edits('make the drums roomy and punchy')[0]).toMatchObject({ type: 'design_sound', part: 'drums' })
-    expect(edits('guitars with no distortion')).toEqual([{ type: 'design_sound', part: 'chords', description: expect.stringContaining('clean') }])
+    expect(edits('guitars with no distortion')).toEqual([{ type: 'guitar', amp: 'clean', tuning: undefined }])
+    expect(edits('tune the guitar to drop c')).toEqual([{ type: 'guitar', tuning: 'drop-c', amp: undefined }])
+    expect(edits('7-string djent guitars')).toEqual([{ type: 'guitar', tuning: 'seven-b', amp: 'djent' }])
   })
 
   it('keeps arrangement requests as they were', () => {

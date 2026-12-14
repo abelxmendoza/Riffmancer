@@ -40,6 +40,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Pitch correction (autotune)', detail: 'Subtle, Natural and Hard tuning in the Studio were tested on computer-made tones, not a real voice. It tunes after you stop recording, not live while you sing.' },
       { title: 'Editing takes', detail: 'Splitting clips to comp takes, trimming and fades were tested with a fake mic only.' },
       { title: 'Attachments', detail: 'Attaching audio, video and lyric sheets (TXT, DOCX, PDF) in Fret\'s chat was tested with small test files only. Getting audio from YouTube and other sites was tested against a stand-in, not the real sites.' },
+      { title: 'Electric guitar amps', detail: 'The nine amps (clean to doom) and the tunings were checked in tests, not by ear. The guitar is a recorded General MIDI guitar through a distortion and cabinet model, not a real amp capture.' },
       { title: 'Phones and tablets', detail: 'Pages fit small screens, but sound, recording and MIDI have not been checked on phones.' },
     ],
   },

@@ -11,6 +11,7 @@ import { SynthPanel } from '../beatmaker/SynthPanel'
 import { InstrumentPicker } from './InstrumentPicker'
 import { PlayAlong } from './PlayAlong'
 import { EvenSpread } from './EvenSpread'
+import { GuitarRig } from './GuitarRig'
 
 export type HoodTab = 'part' | 'sounds' | 'mix' | 'play'
 type Tab = HoodTab
@@ -95,6 +96,7 @@ export function UnderTheHood({ song, section: index, playStep, onSection, onEdit
       {tab === 'sounds' && (
         <>
         <InstrumentPicker song={song} onEdit={onEdit} />
+        <GuitarRig song={song} onEdit={onEdit} />
         <SynthPanel part={synthPart} patches={song.sounds} onPart={setSynthPart} onChange={(part, patch: SynthPatch) => onSong({ ...song, sounds: { ...song.sounds, [part]: patch } }, `tweaked the ${part} sound`)} />
         </>
       )}

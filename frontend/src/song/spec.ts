@@ -3,6 +3,7 @@ import type { SongMix } from '../mix/plan'
 import { DRUM_VOICES, type DrumPatternText, type KitPatch, type SynthPatch } from '../beatmaker/genres'
 import { SCALES, type ScaleName } from '../beatmaker/theory'
 import type { SongSamples } from './samples'
+import type { GuitarSetup } from './guitar'
 
 /**
  * A whole song as plain data. Fret writes and edits it, the player reads it, and it is saved
@@ -146,6 +147,8 @@ export interface SongSpec {
   lines?: Partial<Record<LinePart, PartLine>>
   /** Set when the song was written as a song kit. */
   songKit?: SongKit
+  /** The electric guitar's tuning and amp (song/guitar.ts). Chords on a guitar are voiced for the tuning. */
+  guitar?: GuitarSetup
   /** Seed for the next random choice, so "surprise me" is repeatable in tests. */
   seed: number
 }

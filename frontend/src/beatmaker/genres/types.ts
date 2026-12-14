@@ -68,6 +68,9 @@ export interface SynthPatch {
   compress?: number
   /** 0 dark (dub, tape echo) to 1 bright: the filter on the echoes. Default 0.6. */
   delayTone?: number
+  /** Guitar amp: Hz cut before the distortion (tight high-gain), and a speaker-cabinet roll-off after it. */
+  ampTight?: number
+  cab?: boolean
 }
 
 export interface KitPatch {

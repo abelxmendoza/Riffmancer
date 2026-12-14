@@ -15,6 +15,7 @@ import { pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
 import { getStyle, type Style } from './styles'
 import { validSample, type SampleRef } from './samples'
 import { euclidLine, isDrumVoice, NAMED_RHYTHMS } from './euclid'
+import { defaultAmpFor, getAmp, getGuitarTuning, guitarPatch, isAmpId, isGuitarTuning } from './guitar'
 import {
   MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, sectionProblems, SONG_PARTS,
   riffProblems, type Energy, type Section, type SectionKind, type SectionParts, type SongRiff, type SongSpec,
@@ -70,6 +71,8 @@ export type SongEdit =
   | { type: 'song_kit'; piece?: KitPiece; dials?: Partial<KitDials>; fresh?: boolean }
   /** Plays a part on a recorded instrument by id (song/instruments.ts), a drum set id, or 'synth' to go back. */
   | { type: 'set_instrument'; part: SoundPart; instrument: string }
+  /** Puts the chords on an electric guitar with a tuning and an amp (either can be left as is). */
+  | { type: 'guitar'; tuning?: string; amp?: string }
   /** Loops the person's own riff (from the Riff Lab) in place of the lead or bass; no riff takes it out. */
   | { type: 'set_riff'; riff?: SongRiff; progression?: number[]; instrument?: string }
 
@@ -465,6 +468,16 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const patch = instrumentPatch(id)
       if (!patch) fail(`I don't have an instrument called "${edit.instrument}"`)
       return { song: { ...song, sounds: { ...song.sounds, [edit.part]: patch! } }, summary: `put the ${partName} on ${getInstrument(id)!.name.toLowerCase()}` }
+    }
+    case 'guitar': {
+      if (edit.tuning !== undefined && !isGuitarTuning(edit.tuning)) fail(`unknown tuning "${edit.tuning}"`)
+      if (edit.amp !== undefined && !isAmpId(edit.amp)) fail(`unknown amp "${edit.amp}"`)
+      const tuning = getGuitarTuning(edit.tuning ?? song.guitar?.tuning)
+      const amp = getAmp(edit.amp ?? song.guitar?.amp ?? defaultAmpFor(song.genreId))
+      const changedAmp = edit.amp !== undefined || !song.guitar || !/guitar/.test(song.sounds.chords.sample ?? '')
+      const sounds = changedAmp ? { ...song.sounds, chords: guitarPatch(song.sounds.chords, amp) } : song.sounds
+      const said = [edit.tuning !== undefined || !song.guitar ? `tuned the guitar to ${tuning.name.replace(/^Guitar, /, '')}` : '', changedAmp ? `put it through the ${amp.name.toLowerCase()} amp` : ''].filter(Boolean)
+      return { song: { ...song, sounds, guitar: { tuning: tuning.id, amp: amp.id } }, summary: said.join(' and ') || 'kept the guitar as it is' }
     }
     case 'use_my_sound': {
       if (!['bass', 'chords', 'lead'].includes(edit.part)) fail(`unknown part "${edit.part}"`)

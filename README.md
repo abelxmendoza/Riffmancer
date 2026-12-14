@@ -56,6 +56,7 @@ tested only in automated tests with simulated input.
   computer-made audio. Tempo, key and sound are estimates.
 - Pitch correction (autotune) in the Studio: tested on computer-made tones, not a real voice.
 - Take editing (split to comp, trims, fades): tested with a fake mic only.
+- Electric guitar tunings and amps: checked in tests, not by ear.
 - Attachments in Fret's chat (audio, video, lyric sheets, links): tested with small test files;
   link audio (YouTube, SoundCloud, Bandcamp) needs the local server with `pip install -e '.[links]'` and was tested against a stand-in.
 - Phones and tablets: layouts fit, but sound, recording and MIDI are unchecked.
