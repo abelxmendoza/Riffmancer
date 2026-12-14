@@ -18,7 +18,7 @@ import { ACID_EBM, ACID_OFF } from '../../fx/params'
 export function driveSettings(patch: SynthPatch, scale: number) {
   // A chosen distortion type is a deliberate pedal, so it keeps most of its bite on recordings too.
   const amount = patch.drive * (patch.driveType ? Math.max(scale, 0.75) : scale)
-  return { amount: scale < 1 && patch.drive <= 0.15 && !patch.driveType ? 0 : amount, type: patch.driveType, tone: patch.driveTone, mix: patch.driveMix }
+  return { amount: scale < 1 && patch.drive <= 0.15 && !patch.driveType ? 0 : amount, type: patch.driveType, tone: patch.driveTone, mix: patch.driveMix, tight: patch.ampTight, cab: patch.cab }
 }
 
 /** How far a chorus lift goes: filters open by this factor, reverb up, level up in dB. */

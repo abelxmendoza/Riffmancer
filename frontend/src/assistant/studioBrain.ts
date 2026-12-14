@@ -2,18 +2,20 @@ import { getGenre } from '../beatmaker/genres'
 import { defaultPresetFor, getVocalPreset, presetsForGenre } from '../studio/presets'
 import { describeVocal, vocalName } from '../studio/vocalSound'
 import type { StudioAction } from './bus'
+import { parseAutomationAsk } from '../studio/automation'
 import { findGenre, findTempo, type EngineContext, type Reply } from './engine'
 
 type StudioReply = Pick<Reply, 'text'> & Partial<Reply>
 
-const STUDIO_WORDS = /\b(studio|vocals?|voice|sing(ing)?|mic|microphone|takes?|acapella|a cappella|preset)\b/
+const STUDIO_WORDS = /\b(studio|vocals?|voice|sing(ing)?|mic|microphone|takes?|acapella|a cappella|preset|auto-?tune|pitch correction)\b/
 
 const ANSWERS: [RegExp, string][] = [
   [/\blatency\b|\bout of (time|sync)\b|\b(late|early|behind|ahead)\b|\boff ?beat\b|\bdrag(ging)?\b/, 'If your takes land late, open Settings in the Studio transport and raise "Latency fix" until a clap on the beat lines up with the grid. Bluetooth headphones add 150–250 ms, so wired headphones make life much easier.'],
   [/\bheadphones?\b|\bfeedback\b|\bbleed\b|\becho(es)? of the beat\b/, 'Wear headphones while recording, otherwise the mic picks up the instrumental and you get echoes and feedback. Wired is best: Bluetooth adds a lot of delay.'],
   [/\bhow\b.*\brecord\b|\brecord(ing)? (my )?vocals?\b|\bget started\b/, 'Import your instrumental, check the lead track has the red ● armed, put on headphones and hit Record. You get a one-bar count-in, then sing. Hit Stop when done. Record again at the same spot and the new take stacks on top; pick your favourite from the take list.'],
-  [/\btakes?\b|\bcomp(ing)?\b/, 'Every time you record over the same spot, the new take stacks into the same clip. Click a clip to see its takes, audition each one, and keep the best. Turn on Loop to record take after take without stopping; each pass becomes its own take.'],
-  [/\bauto ?tune\b|\bpitch (correction|fix)\b|\bmelodyne\b/, 'Pitch correction isn\'t in the Studio yet; it\'s next on the roadmap along with take comping. For now the presets handle tone, space and polish.'],
+  [/\btakes?\b|\bcomp(ing)?\b|\btrim(ming)?\b|\bfades?\b|\bsplit\b/, 'Every time you record over the same spot, the new take stacks into the same clip. Click a clip to see its takes and pick the ★ one. To comp, put the playhead where you want to switch, hit "Split at playhead", and pick a different take for each part. Drag a selected clip\'s edges to trim it (hold Shift to snap to beats), or use "Start here" / "End here", and set fades with the Fade in and Fade out sliders. Or tell me: "split here", "fade out the vocal over 2 seconds".'],
+  [/\bautomat(e|ion|ing)\b|\bride\b.*\b(level|volume|fader)\b|\bvolume (changes?|over time)\b/, 'Each track has an A button that opens its volume lane. Click the lane to add a point, drag points up and down, double-click one to remove it. Or tell me: "fade the song out at the end", "duck the beat 6 dB from 0:40 to 0:55", "turn the vocal up 3 dB from 1:00 to 1:30", "clear the automation". Pan and effects can\'t be automated yet.'],
+  [/\bauto ?tune\b|\bpitch (correction|fix)\b|\bmelodyne\b/, 'Pick a vocal track and set Pitch correction to Subtle (a light touch-up), Natural (in tune like a modern record) or Hard (the robotic autotune effect). It tunes to the song\'s key from the lyrics helper, or the key you sing in, and keeps your original takes. Or just say "autotune my vocals".'],
   [/\bstems?\b|\bexport\b|\bbounce\b|\bmix ?down\b|\bdownload\b/, '"Export mix" renders the whole song through the master bus as a WAV. "Export stems" gives a zip with every track on its own, effects included, plus an all-vocals file, ready for another DAW or a mixing engineer.'],
   [/\b(import|suno|instrumental|beat from)\b/, 'Hit "Import instrumental" and pick an MP3 or WAV (Suno exports work great). You can import several stems as separate tracks too, or send a take straight from the Beat Maker with "Send to Studio".'],
   [/\bpresets?\b|\bwhich (sound|effect)s?\b|\bvocal chain\b/, ''],
@@ -75,6 +77,39 @@ export const PICK_PRESETS = /\b(pick|choose|find|select|set( up)?|give me|recomm
 
 const SAVE_PRESET = /\bsave (this|it|that|the (current )?(sound|chain|effects?)) as (a |my )?(new )?preset(?: called| named)?\s*["“]?([^"”]*)["”]?$/
 
+/** "split here", "cut the clip at the playhead", "trim the start", "fade out over 2 seconds". */
+export function clipEditFrom(text: string): Extract<StudioAction, { type: 'edit' }> | undefined {
+  const seconds = Number(text.match(/(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)\b/)?.[1]) || undefined
+  if (/\bfade[- ]?in\b|\bfade (it |the \w+ )?in\b/.test(text)) return { type: 'edit', op: 'fadeIn', seconds }
+  if (/\bfade[- ]?out\b|\bfade (it |the \w+ )?out\b/.test(text)) return { type: 'edit', op: 'fadeOut', seconds }
+  if (/\b(split|cut|chop)\b.*\b(clip|here|playhead|take|in two|in half)\b|^split( it)?$/.test(text)) return { type: 'edit', op: 'split' }
+  if (/\b(trim|cut)\b.*\b(start|beginning|front|before)\b|\bstart (it |the clip )?here\b/.test(text)) return { type: 'edit', op: 'trimStart' }
+  if (/\b(trim|cut)\b.*\b(end|tail|after)\b|\bend (it |the clip )?here\b/.test(text)) return { type: 'edit', op: 'trimEnd' }
+  return undefined
+}
+
+/**
+ * Song-level volume moves become automation; a plain "fade out" still fades the selected clip.
+ * Automation wins when the words name the song or beat, a time range, dB, or "the end".
+ */
+export function automationFrom(text: string) {
+  const ask = parseAutomationAsk(text)
+  if (!ask) return undefined
+  if (ask.kind === 'clear' || ask.kind === 'ride') return ask
+  const songLevel = /\b(song|beat|instrumental|music|mix|everything|whole thing|backing|track \d+|at the end|the ending|outro|intro)\b|\bfrom \S+ to\b|\bdb\b/.test(text)
+  return songLevel ? ask : undefined
+}
+
+/** "autotune my vocals", "hard autotune", "fix my pitch", "turn off autotune". */
+export const TUNE_REQUEST = /\bauto-?tun(e|ed|ing)\b|\bpitch[- ]?correct(ion|ed)?\b|\b(fix|correct|tune)\b.*\b(pitch|my vocals?|my voice|my singing|the vocals?|notes)\b|\bt-?pain\b/
+
+export function tuneAmountFrom(text: string): 'subtle' | 'natural' | 'hard' | undefined | 'off' {
+  if (/\b(off|no|remove|disable|kill|without|stop)\b/.test(text)) return 'off'
+  if (/\b(hard|robot(ic)?|t-?pain|heavy|extreme|strong|snap|trap)\b/.test(text)) return 'hard'
+  if (/\b(subtle|light|little|touch|gentle|slight|bit)\b/.test(text)) return 'subtle'
+  return 'natural'
+}
+
 const isQuestion = (text: string) => /\?$|^(how|what|why|where|when|can|does|do|is|which|who)\b/.test(text)
 
 /** Studio part of Fret's built-in brain. Returns nothing when the message isn't about the Studio. */
@@ -97,6 +132,27 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
       navigate: onStudio ? undefined : 'studio',
       mood: 'ready',
     }
+  }
+
+  if (TUNE_REQUEST.test(text) && !isQuestion(text.replace(/^can you /, ''))) {
+    const amount = tuneAmountFrom(text)
+    const what = amount === 'off' ? 'Turned pitch correction off; your original takes play again.' : amount === 'hard' ? 'Hard autotune on: every note snaps, the robotic effect.' : amount === 'subtle' ? 'Subtle pitch correction on: a light touch-up that keeps vibrato and slides.' : 'Natural pitch correction on: in tune like a modern record, still human.'
+    return {
+      text: `${what} It tunes to the song's key (or the key you sing in) and keeps your original takes.${onStudio ? '' : ' Opening the Studio.'}`,
+      studioActions: [{ type: 'tune', amount: amount === 'off' ? undefined : amount }],
+      navigate: onStudio ? undefined : 'studio',
+      mood: 'ready',
+    }
+  }
+  const automation = onStudio && !isQuestion(text) ? automationFrom(text) : undefined
+  if (automation) {
+    const say = { clear: 'Clearing the volume automation.', fadeOut: 'Fading it out with automation.', fadeIn: 'Fading it in with automation.', ride: 'Riding the level with automation.' }[automation.kind]
+    return { text: `${say} Open the A lane on a track to see or drag the points.`, studioActions: [{ type: 'automate', ask: automation }], mood: 'ready' }
+  }
+  const edit = onStudio && !isQuestion(text) ? clipEditFrom(text) : undefined
+  if (edit) {
+    const say = { split: 'Splitting the clip at the playhead.', trimStart: 'Trimming the clip to start at the playhead.', trimEnd: 'Trimming the clip to end at the playhead.', fadeIn: 'Adding a fade in.', fadeOut: 'Adding a fade out.' }[edit.op]
+    return { text: say, studioActions: [edit], mood: 'ready' }
   }
 
   // Described vocal sounds work from any page: the preset waits for the Studio to open.

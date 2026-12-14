@@ -2,6 +2,7 @@ import type { Tick } from '../beatmaker/conductor'
 import { getGenre } from '../beatmaker/genres'
 import { bassNoteFor, eventsForStep, holdLength, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from '../beatmaker/pattern'
 import { scaleStepToMidi } from '../beatmaker/theory'
+import { getAmp, getGuitarTuning, onTheNeck, voiceGuitarChord } from './guitar'
 import { sectionAtBar, sectionStarts, totalBars, type LinePart, type PartLine, type Section, type SongSpec } from './spec'
 
 export interface SongTick extends Tick {
@@ -54,6 +55,22 @@ export function lineEvents(part: LinePart, line: PartLine, stepInSection: number
  * Walks through a song's sections and says what plays on every 16th note. Pure, so the whole
  * arrangement logic is tested without audio.
  */
+const isGuitar = (sample: string | undefined) => Boolean(sample && /guitar/.test(sample))
+
+/** With a guitar set up, chords lie on the neck in its tuning and leads stay above the low string. */
+export function guitarVoicer(song: SongSpec, voicing: string): (event: BandEvent) => BandEvent {
+  if (!song.guitar) return (event) => event
+  const tuning = getGuitarTuning(song.guitar.tuning)
+  const power = getAmp(song.guitar.amp).power || voicing === 'power'
+  const chords = isGuitar(song.sounds.chords?.sample)
+  const lead = isGuitar(song.sounds.lead?.sample)
+  return (event) => {
+    if (event.part === 'chords' && chords && event.notes) return { ...event, notes: voiceGuitarChord(event.notes, tuning, power) }
+    if (event.part === 'lead' && lead && event.notes) return { ...event, notes: event.notes.map((note) => onTheNeck(note, tuning)) }
+    return event
+  }
+}
+
 export class SongConductor {
   /** Absolute bar from the top of the song. */
   bar = 0
@@ -137,7 +154,8 @@ export class SongConductor {
       if (lead) events.push(lead)
     }
     const scale = ENERGY_VELOCITY[section.energy]
-    const scaled = events.map((event) => ({ ...event, velocity: Math.min(1, event.velocity * scale) }))
+    const guitar = guitarVoicer(song, genre.voicing)
+    const scaled = events.map((event) => guitar({ ...event, velocity: Math.min(1, event.velocity * scale) }))
 
     const tick: SongTick = { step: this.step, bar: this.bar, degree, fill, events: scaled, sectionIndex: index, barInSection, wrapped, lift: Boolean(section.lift) }
     this.step += 1

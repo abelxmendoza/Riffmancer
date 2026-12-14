@@ -5,6 +5,7 @@ import type { StudioProject, Track } from '../../studio/project'
 import type { VocalMatch } from '../../studio/analysis/vocalMatch'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { MatchPanel } from './MatchPanel'
+import { TUNE_STYLE, tuneLabel, type TuneAmount } from '../../studio/tune/tune'
 
 const genreName = (id: string) => (id === 'mine' ? 'Your presets' : id === 'utility' ? 'Any genre' : GENRES.find((genre) => genre.id === id)?.name ?? id)
 const GROUPS = [...GENRES.map((genre) => genre.id), 'utility'].filter((id) => VOCAL_PRESETS.some((preset) => preset.genre === id))
@@ -39,8 +40,33 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 /** The selected vocal track's effects chain. */
-export function FxPanel({ track, onPreset, onChange, matching = false, onMatching, onMatchSave, matchAudio }: {
+/** Pitch correction for a vocal track: Off, Subtle, Natural or Hard. */
+export function TunePicker({ track, onTune, tuning }: { track: Track; onTune: (amount: TuneAmount | undefined) => void; tuning?: boolean }) {
+  const current = track.tune?.amount
+  const options: [TuneAmount | undefined, string][] = [[undefined, 'Off'], ...(Object.keys(TUNE_STYLE) as TuneAmount[]).map((amount): [TuneAmount, string] => [amount, TUNE_STYLE[amount].label])]
+  return (
+    <div className="rounded-2xl border border-foreground/10 bg-background/40 p-3" data-testid="tune-picker">
+      <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-secondary">Pitch correction</h3>
+      <div className="mt-2 grid grid-cols-4 gap-1" role="radiogroup" aria-label="Pitch correction">
+        {options.map(([amount, label]) => (
+          <button key={label} type="button" role="radio" aria-checked={current === amount} disabled={tuning} onClick={() => onTune(amount)}
+            className={`rounded-xl px-2 py-1.5 text-xs font-bold transition ${current === amount ? 'bg-primary text-background' : 'border border-foreground/15 text-foreground/65 hover:text-foreground'} disabled:opacity-50`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs leading-5 text-foreground/55">
+        {tuning ? 'Tuning your takes…' : track.tune ? `${tuneLabel(track.tune)}. ${TUNE_STYLE[track.tune.amount].about}` : 'Pulls off notes toward the song\'s key. Your original takes are kept.'}
+      </p>
+    </div>
+  )
+}
+
+export function FxPanel({ track, onPreset, onChange, matching = false, onMatching, onMatchSave, matchAudio, onTune, tuning }: {
   track: Track
+  /** Turns pitch correction on, changes it, or turns it off (undefined). */
+  onTune?: (amount: TuneAmount | undefined) => void
+  tuning?: boolean
   onPreset: (id: string) => void
   onChange: (changes: Partial<VocalChain>) => void
   matching?: boolean
@@ -70,6 +96,7 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
             </div>
           )}
           {!preset && <p className="text-xs text-foreground/45">You've tweaked this chain. Pick a preset to start over.</p>}
+          {onTune && <TunePicker track={track} onTune={onTune} tuning={tuning} />}
           {onMatching && onMatchSave && (matching
             ? <MatchPanel initialAudio={matchAudio} onClose={() => onMatching(false)} onSave={(name, match) => { onMatchSave(name, match); onMatching(false) }} />
             : <button type="button" onClick={() => onMatching(true)} className="w-full rounded-2xl border border-dashed border-secondary/50 px-3 py-2 text-left text-xs font-bold text-secondary hover:border-secondary hover:bg-secondary/10">🎯 Copy the vocal sound from a song you like</button>)}

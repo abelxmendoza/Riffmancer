@@ -14,6 +14,8 @@ import type { KitDials } from './spec'
 import { pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
 import { getStyle, type Style } from './styles'
 import { validSample, type SampleRef } from './samples'
+import { euclidLine, isDrumVoice, NAMED_RHYTHMS } from './euclid'
+import { defaultAmpFor, getAmp, getGuitarTuning, guitarPatch, isAmpId, isGuitarTuning } from './guitar'
 import {
   MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, sectionProblems, SONG_PARTS,
   riffProblems, type Energy, type Section, type SectionKind, type SectionParts, type SongRiff, type SongSpec,
@@ -52,6 +54,8 @@ export type SongEdit =
   | ({ type: 'set_lift'; on: boolean } & Target)
   | ({ type: 'set_progression'; progression: number[] } & Target)
   | ({ type: 'set_drums'; drums: DrumPatternText } & Target)
+  /** Spreads `hits` evenly over the bar on one drum (a Euclidean rhythm); 0 hits clears that drum. */
+  | ({ type: 'euclid'; voice: DrumVoice; hits: number; rotate?: number; cycle?: 8 | 16 } & Target)
   | ({ type: 'set_bass'; pattern: string } & Target)
   | ({ type: 'set_chords'; pattern: string } & Target)
   | ({ type: 'set_lead'; pattern: string } & Target)
@@ -67,6 +71,8 @@ export type SongEdit =
   | { type: 'song_kit'; piece?: KitPiece; dials?: Partial<KitDials>; fresh?: boolean }
   /** Plays a part on a recorded instrument by id (song/instruments.ts), a drum set id, or 'synth' to go back. */
   | { type: 'set_instrument'; part: SoundPart; instrument: string }
+  /** Puts the chords on an electric guitar with a tuning and an amp (either can be left as is). */
+  | { type: 'guitar'; tuning?: string; amp?: string }
   /** Loops the person's own riff (from the Riff Lab) in place of the lead or bass; no riff takes it out. */
   | { type: 'set_riff'; riff?: SongRiff; progression?: number[]; instrument?: string }
 
@@ -355,6 +361,24 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       if (!edit.drums || typeof edit.drums !== 'object') fail('drums must be an object of 16-character lines')
       return { song: mapSections(song, edit, (section) => ({ ...section, drums: { ...edit.drums } })), summary: `rewrote the drums in ${targetName(song, edit)}` }
     }
+    case 'euclid': {
+      if (!isDrumVoice(edit.voice)) fail(`unknown drum "${String(edit.voice)}"`)
+      const hits = Math.round(Number(edit.hits))
+      if (!Number.isFinite(hits) || hits < 0 || hits > 16) fail('hits must be 0 to 16')
+      const cycle = edit.cycle === 8 ? 8 : 16
+      const line = euclidLine(hits, Number(edit.rotate) || 0, cycle)
+      const drumName = DRUM_LABELS[edit.voice].toLowerCase()
+      const named = NAMED_RHYTHMS.find((rhythm) => rhythm.hits === hits && rhythm.cycle === cycle && rhythm.rotate === ((Number(edit.rotate) || 0) % cycle))
+      return {
+        song: mapSections(song, edit, (section) => {
+          const drums = { ...section.drums }
+          if (hits === 0) delete drums[edit.voice]
+          else drums[edit.voice] = line
+          return { ...section, drums, parts: { ...section.parts, drums: true } }
+        }),
+        summary: hits === 0 ? `took the ${drumName} out of ${targetName(song, edit)}` : `spread ${hits} ${drumName} hits evenly${cycle === 8 ? ' (twice a bar)' : ''}${named ? `, a ${named.name.toLowerCase()},` : ''} in ${targetName(song, edit)}`,
+      }
+    }
     case 'set_bass':
       return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, bass: String(edit.pattern) })), 'bass'), summary: `rewrote the bass line in ${targetName(song, edit)}` }
     case 'set_chords':
@@ -445,6 +469,16 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       if (!patch) fail(`I don't have an instrument called "${edit.instrument}"`)
       return { song: { ...song, sounds: { ...song.sounds, [edit.part]: patch! } }, summary: `put the ${partName} on ${getInstrument(id)!.name.toLowerCase()}` }
     }
+    case 'guitar': {
+      if (edit.tuning !== undefined && !isGuitarTuning(edit.tuning)) fail(`unknown tuning "${edit.tuning}"`)
+      if (edit.amp !== undefined && !isAmpId(edit.amp)) fail(`unknown amp "${edit.amp}"`)
+      const tuning = getGuitarTuning(edit.tuning ?? song.guitar?.tuning)
+      const amp = getAmp(edit.amp ?? song.guitar?.amp ?? defaultAmpFor(song.genreId))
+      const changedAmp = edit.amp !== undefined || !song.guitar || !/guitar/.test(song.sounds.chords.sample ?? '')
+      const sounds = changedAmp ? { ...song.sounds, chords: guitarPatch(song.sounds.chords, amp) } : song.sounds
+      const said = [edit.tuning !== undefined || !song.guitar ? `tuned the guitar to ${tuning.name.replace(/^Guitar, /, '')}` : '', changedAmp ? `put it through the ${amp.name.toLowerCase()} amp` : ''].filter(Boolean)
+      return { song: { ...song, sounds, guitar: { tuning: tuning.id, amp: amp.id } }, summary: said.join(' and ') || 'kept the guitar as it is' }
+    }
     case 'use_my_sound': {
       if (!['bass', 'chords', 'lead'].includes(edit.part)) fail(`unknown part "${edit.part}"`)
       if (!/^mine:[a-z0-9-]{1,40}$/.test(String(edit.sample))) fail('that is not one of your sounds')
@@ -510,7 +544,7 @@ function nextSong(song: SongSpec): EditResult {
   for (const part of SOUND_PARTS) {
     for (let tries = 0; tries < 4 && sameSound(song, part, sounds[part]); tries += 1) sounds[part] = pickSounds(genre.id, random)[part]
   }
-  const styled: SongSpec = { ...generated, style: song.style, swing: style?.swing ?? generated.swing, levels: song.levels }
+  const styled: SongSpec = { ...generated, style: song.style, swing: style?.swing ?? generated.swing, levels: song.mix ? generated.levels : song.levels }
   // A known style keeps its signature sounds for the parts it names; the rest come from the palette.
   const described = describeSounds(style ? setFeel(styled, style.feel) : styled, { ...sounds, ...(style && random() < 0.5 ? style.sounds : {}) })
   const next = described.song

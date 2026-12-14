@@ -17,6 +17,7 @@ import { applyEdits, type SongEdit } from '../../song/edit'
 import { generateSong } from '../../song/generate'
 import { commit, currentVersion, goTo, loadHistory, redo, saveHistory, undo, type SongHistory } from '../../song/history'
 import { sectionName, type SongSpec } from '../../song/spec'
+import { MIX_REQUEST } from '../../mix/request'
 import { applyThemeRequest, followGenre } from '../../theme/store'
 import { FretBot } from '../assistant/FretBot'
 import { FretChat } from '../assistant/FretChat'
@@ -36,7 +37,7 @@ const DESCRIBE_IDEAS = [
   'Doom song with huge fuzz guitars',
 ]
 
-const QUICK_ASKS = ['Song kit', 'Something totally different', 'Heavier', 'Faster', 'Live acoustic drums', 'Distorted guitars', 'Picked bass guitar', 'Make the lead a sax', 'Piano chords', 'Deep 808 bass', 'Real recorded drums', 'Another chorus', 'What instruments do you have?']
+const QUICK_ASKS = ['Song kit', 'Fix my mix', 'Something totally different', 'Heavier', 'Faster', 'Live acoustic drums', 'Distorted guitars', 'Picked bass guitar', 'Make the lead a sax', 'Piano chords', 'Deep 808 bass', 'Real recorded drums', 'Another chorus', 'What instruments do you have?']
 
 /** Decodes audio to raw samples (at most two channels). */
 async function decodeClip(bytes: ArrayBuffer): Promise<{ sampleRate: number; channels: Float32Array[] }> {
@@ -48,6 +49,23 @@ async function decodeClip(bytes: ArrayBuffer): Promise<{ sampleRate: number; cha
   } finally {
     void context.close()
   }
+}
+
+/** Downloads and decodes the song's real drum hits (Freesound) for offline renders. */
+async function decodeSongSamples(song: SongSpec): Promise<Partial<Record<DrumVoice, AudioBuffer>>> {
+  const [{ validSample }, { sampleBytes }] = await Promise.all([import('../../song/samples'), import('../../services/freesound')])
+  const samples: Partial<Record<DrumVoice, AudioBuffer>> = {}
+  if (!song.samples || !Object.keys(song.samples).length) return samples
+  const context = new AudioContext()
+  try {
+    for (const [voice, sample] of Object.entries(song.samples)) {
+      const url = validSample(sample)?.url
+      if (url) samples[voice as DrumVoice] = await context.decodeAudioData(await sampleBytes(url)).catch(() => undefined as unknown as AudioBuffer)
+    }
+  } finally {
+    void context.close()
+  }
+  return samples
 }
 
 /** The main screen: talk to Fret, Fret writes and edits the song. Manual controls live under the hood. */
@@ -275,6 +293,7 @@ export function CreateScreen() {
       addBot('🎹 Opened Play along under the hood. Play your MIDI keyboard, the screen keys, or the computer keys A to \', with the song\'s own sounds, locked to its key. Hit play on the song first to jam over it.')
       return
     }
+    if (base && MIX_REQUEST.test(text.toLowerCase())) { void fixMixRef.current(); return }
     const reply = respondSong(text, base, { hasSound: Boolean(lastSound.current) })
 
     if (reply.unknown && live === 'live') {
@@ -421,18 +440,9 @@ export function CreateScreen() {
     if (player.playing) player.stop()
     const pendingId = addBot('📦 Packing the song for BandLab…', { pending: true })
     try {
-      const [{ bandlabZip, bandlabFileName }, { validSample }, { sampleBytes }] = await Promise.all([import('../../song/export/bandlab'), import('../../song/samples'), import('../../services/freesound')])
+      const { bandlabZip, bandlabFileName } = await import('../../song/export/bandlab')
       // Real drum hits from Freesound go into the stems too.
-      const samples: Partial<Record<DrumVoice, AudioBuffer>> = {}
-      const context = new AudioContext()
-      try {
-        for (const [voice, sample] of Object.entries(base.samples ?? {})) {
-          const url = validSample(sample)?.url
-          if (url) samples[voice as DrumVoice] = await context.decodeAudioData(await sampleBytes(url)).catch(() => undefined as unknown as AudioBuffer)
-        }
-      } finally {
-        void context.close()
-      }
+      const samples = await decodeSongSamples(base)
       const zip = await bandlabZip(base, { samples, onStage: (text) => setExporting(text) })
       const url = URL.createObjectURL(zip)
       const link = document.createElement('a')
@@ -449,6 +459,32 @@ export function CreateScreen() {
   }, [exporting, player])
 
   sendToBandlabRef.current = sendToBandlab
+
+  /** The self-fixing mix: measure every part, fix levels and EQ, set release loudness, then play it. */
+  const [mixing, setMixing] = useState<string>()
+  const fixMix = useCallback(async () => {
+    const base = currentVersion(historyRef.current)?.song
+    if (!base || mixing || exporting) return
+    setMixing('Listening…')
+    // Measuring renders offline, which swaps Tone's audio context; the live song would fight it.
+    const wasPlaying = player.playing
+    if (wasPlaying) player.stop()
+    const pendingId = addBot('🎚️ Listening to every part on its own to fix the mix…', { pending: true })
+    try {
+      const [{ autoMix }, { mixSummary }] = await Promise.all([import('../../mix/autoMix'), import('../../mix/plan')])
+      const samples = await decodeSongSamples(base)
+      const { song: mixed, mix } = await autoMix(base, { samples, onStage: (text) => setMixing(text) })
+      setHistory((current) => commit(current, mixed, 'fixed the mix'))
+      resolveMessage(pendingId, mixSummary(mix))
+      runPlay({ type: 'play' }, mixed)
+    } catch (reason) {
+      resolveMessage(pendingId, `Couldn't fix the mix: ${reason instanceof Error ? reason.message : 'unknown problem'}.`)
+    } finally {
+      setMixing(undefined)
+    }
+  }, [mixing, exporting, player, runPlay])
+  const fixMixRef = useRef<() => Promise<void>>(async () => undefined)
+  fixMixRef.current = fixMix
 
   // The sampler: the last sound brought in, so "make it the snare" can move it.
   const lastSound = useRef<{ mono: Float32Array; sampleRate: number; label: string } | undefined>(undefined)
@@ -608,6 +644,8 @@ export function CreateScreen() {
           onSection={setSelected}
           onEdit={handEdit}
           onSong={handSong}
+          onFixMix={() => void fixMix()}
+          mixing={mixing}
           onAudition={(voice) => void player.audition(voice)}
         />
       )}

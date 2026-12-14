@@ -22,11 +22,20 @@ export const TUNINGS: Tuning[] = [
   { id: 'eb', name: 'Guitar, half step down (E♭)', instrument: 'guitar', strings: [39, 44, 49, 54, 58, 63], frets: 22 },
   { id: 'd-standard', name: 'Guitar, D standard', instrument: 'guitar', strings: [38, 43, 48, 53, 57, 62], frets: 22 },
   { id: 'drop-c', name: 'Guitar, drop C', instrument: 'guitar', strings: [36, 43, 48, 53, 57, 62], frets: 22 },
+  { id: 'c-standard', name: 'Guitar, C standard', instrument: 'guitar', strings: [36, 41, 46, 51, 55, 60], frets: 22 },
+  { id: 'b-standard', name: 'Guitar, B standard', instrument: 'guitar', strings: [35, 40, 45, 50, 54, 59], frets: 24 },
+  { id: 'drop-b', name: 'Guitar, drop B', instrument: 'guitar', strings: [35, 42, 47, 52, 56, 61], frets: 24 },
+  { id: 'open-g', name: 'Guitar, open G', instrument: 'guitar', strings: [38, 43, 50, 55, 59, 62], frets: 22 },
+  { id: 'dadgad', name: 'Guitar, DADGAD', instrument: 'guitar', strings: [38, 45, 50, 55, 57, 62], frets: 22 },
   { id: 'seven-b', name: '7-string guitar (B)', instrument: 'guitar', strings: [35, 40, 45, 50, 55, 59, 64], frets: 24 },
+  { id: 'seven-drop-a', name: '7-string guitar, drop A', instrument: 'guitar', strings: [33, 40, 45, 50, 55, 59, 64], frets: 24 },
   { id: 'bass', name: 'Bass, standard (E)', instrument: 'bass', strings: [28, 33, 38, 43], frets: 20 },
   { id: 'bass-drop-d', name: 'Bass, drop D', instrument: 'bass', strings: [26, 33, 38, 43], frets: 20 },
   { id: 'bass-five', name: '5-string bass (B)', instrument: 'bass', strings: [23, 28, 33, 38, 43], frets: 20 },
 ]
+
+/** Open tunings are for chords, not for reaching low notes. */
+export const OPEN_TUNINGS = new Set(['open-g', 'dadgad'])
 
 export const getTuning = (id: string) => TUNINGS.find((tuning) => tuning.id === id) ?? TUNINGS[0]
 
@@ -151,7 +160,7 @@ export function fingerRiff(riff: Riff, tuning: Tuning): Tab {
 /** Picks the tuning that suits the riff: bass or guitar, and down-tuned when the notes go low. */
 export function suggestTuning(riff: Riff, instrument: 'guitar' | 'bass'): Tuning {
   const lowest = Math.min(...riff.notes.map((note) => note.midi))
-  const choices = TUNINGS.filter((tuning) => tuning.instrument === instrument)
+  const choices = TUNINGS.filter((tuning) => tuning.instrument === instrument && !OPEN_TUNINGS.has(tuning.id))
   const fits = choices.filter((tuning) => tuning.strings[0] <= lowest)
   if (!fits.length) return choices[0]
   // The highest-tuned option that still reaches the lowest note (closest to standard).

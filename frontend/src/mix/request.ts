@@ -1,0 +1,2 @@
+/** "Fix my mix", "mix it", "master it", "balance the levels", "it sounds muddy". */
+export const MIX_REQUEST = /\b((fix|clean ?up|balance|sort out|tidy( up)?|improve|level)( up)? (my |the )?(mix|levels|volumes?)|(auto[- ]?)?mix (it|this|the song|my song)( for me)?|master (it|this|the song|my song)|mixdown|it'?s? (sounds? )?(muddy|muffled|unbalanced)|(too )?muddy|make it sound (pro|professional|mixed|polished)|automix|auto[- ]mix)\b/

@@ -54,6 +54,12 @@ tested only in automated tests with simulated input.
 - Real songs: "make one like a song you love", copying a song's vocal or
   instrument sound, muting vocals and stems to MIDI were tested on
   computer-made audio. Tempo, key and sound are estimates.
+- Pitch correction (autotune) in the Studio: tested on computer-made tones, not a real voice.
+- Take editing (split to comp, trims, fades): tested with a fake mic only.
+- Volume automation (the A lane on each Studio track, Fret "fade the song out at the end" or "duck the beat 6 dB from 0:40 to 0:55"): tested with a fake mic only.
+- Electric guitar tunings and amps: checked in tests, not by ear.
+- Attachments in Fret's chat (audio, video, lyric sheets, links): tested with small test files;
+  link audio (YouTube, SoundCloud, Bandcamp) needs the local server with `pip install -e '.[links]'` and was tested against a stand-in.
 - Phones and tablets: layouts fit, but sound, recording and MIDI are unchecked.
 
 **Sound and mixing.** Instrument levels have not been balanced by ear.
@@ -75,8 +81,7 @@ accounts, no sync, and clearing site data deletes it. Send to BandLab is
 a zip download (BandLab has no public API) and can take a minute or two.
 Live and Keys are the newest pages and the least tested.
 
-**Not built yet.** Pitch correction, take comping, clip trims and fades,
-automation, real mastering and an arrangement view, accounts and cloud
+**Not built yet.** Pan and effect automation (volume automation is in), real mastering and an arrangement view, accounts and cloud
 saves, and AI-generated audio (such as ElevenLabs).
 
 Found something broken? Please open an issue with what you did, your

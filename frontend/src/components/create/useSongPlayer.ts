@@ -87,6 +87,7 @@ export function useSongPlayer(song: SongSpec | undefined) {
     engine.applyKit(song.kit)
     for (const part of ['bass', 'chords', 'lead'] as SynthPart[]) engine.applyPatch(part, song.sounds[part])
     for (const [part, level] of Object.entries(song.levels)) engine.setLevel(part as MixPart, level)
+    engine.setMix(song.mix)
   }, [song, ready])
 
   // Real recorded drum hits: download and decode each one once, and swap them in.

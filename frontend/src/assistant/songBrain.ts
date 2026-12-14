@@ -1,5 +1,7 @@
 import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
-import { getGenre, GENRES } from '../beatmaker/genres'
+import { parseEuclidAsk } from '../song/euclid'
+import { parseGuitarAsk } from '../song/guitar'
+import { DRUM_LABELS, getGenre, GENRES } from '../beatmaker/genres'
 import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
 import { DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types'
@@ -261,7 +263,7 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
 
   // Brand-new song.
   const surprise = /\b(surprise me|anything|whatever|random)\b/.test(text)
-  const namesNewSong = Boolean(styleAsked || genreAsked) && /^(a |an )?([a-z0-9&' -]+ )?(song|track|beat|instrumental|tune)\b/.test(text) && !/^(make|turn|change|switch) (it|this)\b/.test(text)
+  const namesNewSong = Boolean(styleAsked || genreAsked) && /^(a |an )?([a-z0-9&' -]+ )?(song|track|beat|instrumental|tune)\b/.test(text) && !/^(make|turn|change|switch) (it|this)\b/.test(text) && !/^(re)?tun(e|ing)\b/.test(text)
   if (!song || wantsNewSong(text) || namesNewSong) {
     if (!song && !genreAsked && !styleAsked && !surprise && !wantsNewSong(text)) {
       return reply(`Let's make something. Pick a sound, like "make a metal song", "drum and bass track at 174" or "reggaeton beat in A minor", or say "surprise me".`, { unknown: true, mood: 'confused' })
@@ -270,19 +272,21 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     const key = findKey(text)
     // "dark trap beat with a gliding 808": the words before "beat" are the style, the rest are sounds.
     const sounds = descriptions(parseSoundRequests(soundText(text).replace(/^.*?\b(song|track|beat|instrumental|tune|banger|jam)\b/, '')))
-    const withSounds = sounds ? ' with the sounds you described' : ''
+    const newGuitar = parseGuitarAsk(text)
+    const withSounds = sounds || newGuitar ? ' with the sounds you described' : ''
+    const plus = (edit: SongEdit): SongEdit[] => (newGuitar ? [edit, { type: 'guitar', ...newGuitar }] : [edit])
     if (styleAsked) {
       const at = findTempo(text)?.bpm ?? text.match(/\bat (\d{2,3})\b/)?.[1]
       const edit: SongEdit = { type: 'new_song', style: styleAsked.id, sounds, bpm: at ? Number(at) : undefined, root: key?.root, scale: key?.scale ?? darkScale(text) }
-      return reply(`🤘 Fresh ${styleAsked.name} song coming up${withSounds}. Tell me what to change: "fuzzier guitars", "deeper 808", "heavier chorus", "faster".`, { edits: [edit], play: { type: 'play' }, mood: 'rocking' })
+      return reply(`🤘 Fresh ${styleAsked.name} song coming up${withSounds}. Tell me what to change: "fuzzier guitars", "deeper 808", "heavier chorus", "faster".`, { edits: plus(edit), play: { type: 'play' }, mood: 'rocking' })
     }
     const unheard = !genreAsked && !surprise ? namedGenre(text) : undefined
     const genreId = genreAsked ?? (song && !surprise && !unheard ? song.genreId : primary[Math.floor(Math.random() * primary.length)].id)
     const edit: SongEdit = { type: 'new_song', genre: genreId, sounds, bpm: bpmInRange(genreId, text), root: key?.root, scale: key?.scale ?? darkScale(text) }
     if (unheard) {
-      return reply(`I don't know "${unheard}" yet, so I started a ${getGenre(genreId).name} song${withSounds}. Describe how it should sound, like "fuzzy guitars, deep 808, roomy drums", and I'll reshape it.`, { edits: [edit], play: { type: 'play' }, unknown: true, mood: 'ready' })
+      return reply(`I don't know "${unheard}" yet, so I started a ${getGenre(genreId).name} song${withSounds}. Describe how it should sound, like "fuzzy guitars, deep 808, roomy drums", and I'll reshape it.`, { edits: plus(edit), play: { type: 'play' }, unknown: true, mood: 'ready' })
     }
-    return reply(`🤘 Fresh ${getGenre(genreId).name} song coming up${withSounds}. Tell me what to change: "heavier chorus", "new drums", "faster", "add a bridge".`, { edits: [edit], play: { type: 'play' }, mood: 'rocking' })
+    return reply(`🤘 Fresh ${getGenre(genreId).name} song coming up${withSounds}. Tell me what to change: "heavier chorus", "new drums", "faster", "add a bridge".`, { edits: plus(edit), play: { type: 'play' }, mood: 'rocking' })
   }
   if (!song) return reply('Say "make a metal song" (or any genre) and I\'ll write one.', { unknown: true, mood: 'confused' })
 
@@ -316,14 +320,18 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
 
   const heavyWords = /\b(heavier|harder|hit harder|more aggressive|more energy|bigger|louder|angrier|more intense|crazier|go off)\b/.test(text)
   const softWords = /\b(softer|calmer|chill(er)?|less busy|quieter|mellow(er)?|smoother|relax(ed)?|tone it down|less intense|emptier)\b/.test(text)
+  // Electric guitar: "drop C", "7-string djent", "high gain amp on the guitar".
+  const guitarAsk = restyled ? undefined : parseGuitarAsk(text)
+  if (guitarAsk) edits.push({ type: 'guitar', ...guitarAsk })
   // "make the bass an 808", "fuzzier guitars", "roomy drums": describe the sound, Suno-style.
   const designs = restyled ? [] : soundRequests.filter((request) => {
+    if (guitarAsk && request.part === 'chords') return false
     if (request.instrument) return true
     if (!describesSound(soundText(text)) || target) return false
     return !((heavyWords || softWords) && request.part === 'drums')
   })
   for (const request of designs) edits.push({ type: 'design_sound', part: request.part, description: request.text })
-  const designed = designs.length > 0
+  const designed = designs.length > 0 || Boolean(guitarAsk)
 
   const tweak = designed ? undefined : findSynthTweak(text)
   // Energy words describe the song unless they were about an instrument's sound.
@@ -357,6 +365,13 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   }
   if (/\b(surprise me|remix|shake (it )?up|randomi[sz]e|mutate|switch it up)\b/.test(text)) edits.push({ type: 'regenerate', what: 'all', ...target })
 
+  // Even spreads (Euclidean rhythms): "5 kicks spread evenly", "tresillo kick", "euclidean 7 on the hats".
+  const spread = parseEuclidAsk(text)
+  if (spread) {
+    edits.push({ type: 'euclid', voice: spread.voice, hits: spread.hits, rotate: spread.rotate, cycle: spread.cycle, ...target })
+    said.push(spread.name ? `${spread.name.toLowerCase()} on the ${DRUM_LABELS[spread.voice].toLowerCase()}` : `${spread.hits} ${DRUM_LABELS[spread.voice].toLowerCase()} hits spread evenly${spread.rotate ? `, shifted ${spread.rotate}` : ''}`)
+  }
+
   // Arrangement.
   const add = text.match(/\b(?:add|another|one more|extra|put in|insert)\b(?: an?| one more| another)? (intro|verse|chorus|bridge|breakdown|drop|build|break|outro)/)
   if (add) edits.push({ type: 'add_section', kind: add[1] as SectionKind })
@@ -378,7 +393,7 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   else if (/\b(no|remove|without|kill)\b.*\bfills?\b/.test(text)) edits.push({ type: 'set_fill', on: false, ...target })
 
   for (const part of partsIn(text)) {
-    const soundFor = (name: string) => edits.some((edit) => edit.type === 'design_sound' && edit.part === name)
+    const soundFor = (name: string) => edits.some((edit) => (edit.type === 'design_sound' && edit.part === name) || (edit.type === 'guitar' && name === 'chords'))
     if (edits.some((edit) => edit.type === 'regenerate' || edit.type === 'tone') || soundFor(part) || (leadGuitar && part === 'chords' && soundFor('lead'))) {
       if (/\b(bring in|add|put in)\b/.test(text)) edits.push({ type: 'parts', part, on: true, ...target })
       continue
@@ -412,6 +427,9 @@ export const HELP = `I write whole songs and change them when you ask. Try:
 • "make a post punk song" or "drum and bass at 174 in F minor"
 • "heavier chorus", "chill the verse out", "half-time bridge"
 • "new drums", "new chords for the chorus", "new melody"
+• "Fix my mix": balances the levels, carves out clashes and sets streaming loudness
+• Fresh grooves: "5 kicks spread evenly", "tresillo kick", "euclidean 7 on the hats, shifted 2"
+• Guitar: "drop C", "tune to DADGAD", "7-string", "high gain amp", "djent", "fuzz", "shoegaze wall", "clean jangly guitar"
 • "add a breakdown", "cut the last chorus", "make the intro longer"
 • "faster", "key of D minor", "make it darker", "brighter synth"
 • Any style: "shoegaze song with fuzzy wide guitars", "trap beat with a deep gliding 808", "make it synthwave"

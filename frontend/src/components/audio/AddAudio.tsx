@@ -64,9 +64,11 @@ export function AddAudio() {
 
   useEffect(() => {
     const onOpen = (event: Event) => {
-      const purpose = (event as CustomEvent<{ purpose?: AudioPurpose }>).detail?.purpose
+      const detail = (event as CustomEvent<{ purpose?: AudioPurpose; audio?: { audio: Blob; label: string; fileName?: string } }>).detail
+      const purpose = detail?.purpose
       setPreset(purpose)
-      setStage({ kind: 'pick' })
+      // Audio attached in Fret's chat skips straight to "what should I do with it?".
+      setStage(detail?.audio ? { kind: 'purpose', ...detail.audio } : { kind: 'pick' })
       setOpen(true)
       // Stem splitting needs the local server; only offer it when it answers.
       if (!purpose) listProjects().then(() => setStemsReady(true), () => setStemsReady(false))

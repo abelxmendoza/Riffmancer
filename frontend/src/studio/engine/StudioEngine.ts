@@ -1,8 +1,9 @@
 import * as Tone from 'tone'
-import { activeTake, armedTrack, audibleTrackIds, type StudioProject, type Track } from '../project'
+import { activeTake, clipLength, playableAudioId, armedTrack, audibleTrackIds, type Clip, type StudioProject, type Track } from '../project'
 import type { StoredAudio } from '../storage'
 import { secondsPerBar, splitPasses, takeStartSample } from '../timing'
 import { CaptureNode, loadCaptureWorklet } from './capture'
+import { autoSteps, autoValueAt, dbToGain, type AutoPoint } from '../automation'
 import { MasterBus, VocalChainNode } from './chain'
 
 /**
@@ -20,11 +21,27 @@ export async function decodeStored(stored: StoredAudio): Promise<AudioBuffer> {
 }
 
 /** One track's signal path: clips → (vocal chain) → pan → fader → master. */
+/** A few ms of fade on every edge so a cut never clicks. */
+const EDGE_FADE = 0.005
+
+/** A player for one clip, with its fades. */
+export function clipPlayer(buffer: AudioBuffer | Tone.ToneAudioBuffer, clip: Clip): Tone.Player {
+  return new Tone.Player({ url: buffer, fadeIn: Math.max(EDGE_FADE, clip.fadeIn ?? 0), fadeOut: Math.max(EDGE_FADE, clip.fadeOut ?? 0) })
+}
+
+/** How long to play before the fade out starts (Tone fades out after the stop time). */
+export function playLength(clip: Clip): number {
+  return Math.max(0.01, clipLength(clip) - Math.max(EDGE_FADE, clip.fadeOut ?? 0))
+}
+
 export class TrackGraph {
   readonly input = new Tone.Gain(1)
   readonly chain?: VocalChainNode
   private readonly panner = new Tone.Panner(0)
   private readonly fader = new Tone.Volume(0)
+  /** Volume automation rides this gain, after the fader. */
+  private readonly ride = new Tone.Gain(1)
+  private automation: AutoPoint[] | undefined
 
   constructor(track: Track, bpm: number, destination: Tone.InputNode) {
     if (track.chain) {
@@ -34,7 +51,7 @@ export class TrackGraph {
     } else {
       this.input.connect(this.panner)
     }
-    this.panner.chain(this.fader, destination)
+    this.panner.chain(this.fader, this.ride, destination)
   }
 
   update(track: Track, bpm: number, audible: boolean) {
@@ -42,11 +59,27 @@ export class TrackGraph {
     this.panner.pan.value = track.pan
     this.fader.volume.value = track.volume
     this.fader.mute = !audible
+    this.automation = track.automation?.length ? track.automation : undefined
+    if (!this.automation) { this.ride.gain.cancelScheduledValues(0); this.ride.gain.value = 1 }
+  }
+
+  /** Follows the automation at a song position (called a few times a second while playing). */
+  rideAt(songSeconds: number, time: number) {
+    if (!this.automation) return
+    this.ride.gain.setTargetAtTime(dbToGain(autoValueAt(this.automation, songSeconds)), time, 0.012)
+  }
+
+  /** Writes the whole automation into an offline render, which starts at song time 0. */
+  renderAutomation(duration: number) {
+    const steps = autoSteps(this.automation, duration)
+    if (!steps.length) return
+    this.ride.gain.setValueAtTime(steps[0].gain, 0)
+    for (const step of steps.slice(1)) this.ride.gain.linearRampToValueAtTime(step.gain, step.time)
   }
 
   dispose() {
     this.chain?.dispose()
-    for (const node of [this.input, this.panner, this.fader]) node.dispose()
+    for (const node of [this.input, this.panner, this.fader, this.ride]) node.dispose()
   }
 }
 
@@ -99,6 +132,12 @@ export class StudioEngine {
     this.master.output.toDestination()
     this.micGain.connect(this.micMeter)
     this.micGain.connect(this.monitor)
+    // Automation follows the song position, so it's right after seeks and loop jumps too.
+    const transport = Tone.getTransport()
+    transport.scheduleRepeat((time) => {
+      const at = transport.getSecondsAtTime(time)
+      for (const graph of this.graphs.values()) graph.rideAt(at, time)
+    }, 0.025, 0)
   }
 
   /** Call from a click: browsers only start audio after a user gesture. */
@@ -169,16 +208,17 @@ export class StudioEngine {
       graph.update(track, project.bpm, audible.has(track.id))
       for (const clip of track.clips) {
         const take = activeTake(clip)
-        const buffer = this.buffers.get(take.audioId)
+        const audioId = playableAudioId(track, take)
+        const buffer = this.buffers.get(audioId) ?? this.buffers.get(take.audioId)
         if (!buffer) continue
         const key = `${track.id}:${clip.id}`
         liveClips.add(key)
-        const signature = `${take.audioId}|${clip.start}|${clip.offset}`
+        const signature = `${this.buffers.has(audioId) ? audioId : take.audioId}|${clip.start}|${clip.offset}|${clip.length ?? ''}|${clip.fadeIn ?? 0}|${clip.fadeOut ?? 0}`
         const existing = this.players.get(key)
         if (existing?.signature === signature) continue
         existing?.player.unsync().dispose()
-        const player = new Tone.Player(buffer).connect(graph.input)
-        player.sync().start(clip.start, clip.offset)
+        const player = clipPlayer(buffer, clip).connect(graph.input)
+        player.sync().start(clip.start, clip.offset, playLength(clip))
         this.players.set(key, { player, signature })
       }
     }

@@ -4,9 +4,9 @@
  * Keep it plain and current: when something gets tested or built, move it or remove it.
  */
 
-export const STATUS_UPDATED = '2026-12-13'
+export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-13'
+export const STATUS_VERSION = '2026-12-14b'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -37,6 +37,11 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Microphones', detail: 'Studio vocal recording, the latency fix and Riff Lab recording were tested only with a fake mic.' },
       { title: 'Real instruments', detail: 'Riff Lab note and tab detection was tested on computer-made audio, not a real guitar, bass or voice.' },
       { title: 'Real songs', detail: '"Make one like a song you love", copying a song\'s vocal or instrument sound, muting a song\'s vocals and stems to MIDI were tested on computer-made audio. Tempo, key and sound are estimates and can be off.' },
+      { title: 'Pitch correction (autotune)', detail: 'Subtle, Natural and Hard tuning in the Studio were tested on computer-made tones, not a real voice. It tunes after you stop recording, not live while you sing.' },
+      { title: 'Volume automation', detail: 'Drawing volume points in a track\'s A lane, and asking Fret to fade the song out or duck the beat, were tested with a fake mic and silent audio only, not checked by ear.' },
+      { title: 'Editing takes', detail: 'Splitting clips to comp takes, trimming and fades were tested with a fake mic only.' },
+      { title: 'Attachments', detail: 'Attaching audio, video and lyric sheets (TXT, DOCX, PDF) in Fret\'s chat was tested with small test files only. Getting audio from YouTube and other sites was tested against a stand-in, not the real sites.' },
+      { title: 'Electric guitar amps', detail: 'The nine amps (clean to doom) and the tunings were checked in tests, not by ear. The guitar is a recorded General MIDI guitar through a distortion and cabinet model, not a real amp capture.' },
       { title: 'Phones and tablets', detail: 'Pages fit small screens, but sound, recording and MIDI have not been checked on phones.' },
     ],
   },
@@ -46,7 +51,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     intro: 'The music is made from patterns and recorded instruments, and the levels have not been set by ear yet.',
     tone: 'warn',
     items: [
-      { title: 'Instrument levels', detail: 'Volumes between drums, bass, guitar and synths have not been balanced by ear. Some parts may be too loud or too quiet.' },
+      { title: 'Instrument levels', detail: '"Fix my mix" (under the hood on Create, or ask Fret) now measures every part and balances the levels and EQ, but nobody has checked the results by ear yet, and songs start unmixed until you use it.' },
       { title: 'Instruments from the web', detail: '30 recorded instruments come built in. Others load from a free online library the first time you pick them, and those have not been checked.' },
       { title: 'Not AI audio', detail: 'Songs are written as notes and played by built-in instruments. It is not an AI audio generator like Suno, so it will not sound like a finished record.' },
     ],
@@ -72,6 +77,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Saved only in this browser', detail: 'Songs, takes, projects and your sampler sounds live in this browser on this device. There are no accounts and nothing syncs. Clearing site data deletes them, so export anything you want to keep.' },
       { title: 'Send to BandLab is a download', detail: 'BandLab has no public API, so Riffmancer downloads a zip of MIDI and WAV files that you drag into BandLab yourself. Making the zip can take a minute or two.' },
       { title: 'New pages', detail: 'Live mode and Keys are the newest pages and have had the least testing.' },
+      { title: 'Audio from links', detail: 'Pasting a YouTube, SoundCloud or Bandcamp link in Fret\'s chat needs the Riffmancer server on your computer with yt-dlp. On the website, download the audio and attach the file. Spotify and Apple Music links can\'t be used. Only use audio you have the rights to.' },
       { title: 'Desktop Chrome or Edge works best', detail: 'Other browsers may play sound, but MIDI and some recording features need Chrome or Edge.' },
     ],
   },
@@ -81,8 +87,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     intro: 'Planned, but not in the app today.',
     tone: 'todo',
     items: [
-      { title: 'Pitch correction (autotune)', detail: 'Not in the Studio yet. The vocal presets shape tone and space, but they do not fix pitch.' },
-      { title: 'Editing takes', detail: 'No take comping, clip trimming, fades or automation in the Studio yet.' },
+      { title: 'Pan and effect automation', detail: 'Volume can be automated, but pan and effect settings can\'t change over time yet.' },
       { title: 'Mastering and an arrangement view', detail: 'There is a master bus with presets, but no real mastering or full arrangement timeline yet.' },
       { title: 'Accounts and cloud saves', detail: 'No sign-in, sharing or saving across devices.' },
       { title: 'AI-generated audio', detail: 'Outside services like ElevenLabs are planned but not connected.' },

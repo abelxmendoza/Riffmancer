@@ -4,7 +4,7 @@ import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
   activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
-  projectDuration, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, updateChain, updateTrack, type StudioProject, type Take, type Track, type VocalRole,
+  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, updateChain, updateTrack, type StudioProject, type Take, type Track, type VocalRole,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
@@ -32,10 +32,13 @@ import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { pickPresets, presetFor } from '../../studio/presetPick'
 import { serverAvailable, splitWithServer } from '../../studio/vocalSplit'
+import { keyOfVoice, tuneAudio, tuneLabel, tuneSignature, type TuneAmount, type TuneSettings } from '../../studio/tune/tune'
+import { trackPitch } from '../../studio/tune/pitch'
 
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
 import type { LyricsGuideSettings } from '../../studio/project'
+import { applyAutomationAsk } from '../../studio/automation'
 
 /** Before the beat has been heard: E minor for the heavy genres, A minor otherwise, a low voice. */
 const defaultGuide = (genre: string): LyricsGuideSettings => ({ root: ['post-punk', 'metal', 'punk'].includes(genre) ? 4 : 9, scale: 'minor', voice: 'low', notes: false })
@@ -111,7 +114,7 @@ export function Studio() {
       setLoaded(true)
       const current = saved ?? projectRef.current
       setSelectedTrackId(armedTrack(current)?.id ?? current.tracks[0]?.id)
-      const ids = new Set(current.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.map((take) => take.audioId))))
+      const ids = audioIdsIn(current)
       if (!ids.size) return
       const { decodeStored } = await loadEngineModule()
       for (const id of ids) {
@@ -490,6 +493,121 @@ export function Studio() {
     void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
   }, [])
 
+  // ---- Pitch correction ----
+  const [tuning, setTuning] = useState(false)
+  const tuningRef = useRef(false)
+  /** Tunes every take that doesn't have a copy for its track's current settings yet (new takes too). */
+  const tunePending = useCallback(async () => {
+    if (tuningRef.current) return
+    tuningRef.current = true
+    setTuning(true)
+    try {
+      for (;;) {
+        const current = projectRef.current
+        const job = current.tracks.flatMap((track) => takesToTune(track).map((take) => ({ track, take }))).find(({ take }) => buffers.current.has(take.audioId))
+        if (!job || !job.track.tune) break
+        const settings = job.track.tune
+        const buffer = buffers.current.get(job.take.audioId)!
+        setBusy(`Tuning ${job.take.name} on ${job.track.name}…`)
+        // Let the busy message paint before the work starts.
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index))
+        const result = tuneAudio(channels, buffer.sampleRate, settings)
+        const audioId = newId('audio')
+        await saveAudio(audioId, { kind: 'pcm', sampleRate: buffer.sampleRate, channels: result.channels }).catch(() => undefined)
+        const tuned = new AudioBuffer({ length: result.channels[0].length, numberOfChannels: result.channels.length, sampleRate: buffer.sampleRate })
+        result.channels.forEach((channel, index) => tuned.copyToChannel(channel as Float32Array<ArrayBuffer>, index))
+        addBuffer(audioId, tuned)
+        // The settings may have changed while tuning: only keep it if they still match.
+        const latest = projectRef.current.tracks.find((track) => track.id === job.track.id)
+        if (latest?.tune && tuneSignature(latest.tune) === tuneSignature(settings)) {
+          const next = setTakeTuned(projectRef.current, job.take.id, { audioId, signature: tuneSignature(settings) })
+          projectRef.current = next
+          setProject(next)
+          setNotice(`Tuned ${job.take.name}: about ${result.centsBefore} cents off the notes before, ${result.centsAfter} after.`)
+        }
+      }
+    } finally {
+      tuningRef.current = false
+      setTuning(false)
+      setBusy(undefined)
+    }
+  }, [addBuffer])
+  useEffect(() => {
+    if (!loaded || tuningRef.current) return
+    if (project.tracks.some((track) => takesToTune(track).some((take) => buffers.current.has(take.audioId)))) void tunePending()
+  }, [project, bufferVersion, loaded, tunePending])
+
+  /** Picks the key (the song's, else the singer's) and turns tuning on, changes it, or turns it off. */
+  const setTune = useCallback((trackId: string | undefined, amount: TuneAmount | undefined): string => {
+    const current = projectRef.current
+    const track = current.tracks.find((candidate) => candidate.id === trackId && candidate.kind === 'vocal') ?? current.tracks.find((candidate) => candidate.kind === 'vocal' && candidate.clips.length) ?? current.tracks.find((candidate) => candidate.kind === 'vocal')
+    if (!track) return 'Add a vocal track first.'
+    if (!amount) {
+      update((project) => setTrackTune(project, track.id, undefined))
+      return `Pitch correction is off on ${track.name}. Your original takes play again.`
+    }
+    let settings: TuneSettings = { amount, root: track.tune?.root, scale: track.tune?.scale }
+    if (settings.root === undefined) {
+      const guide = current.lyrics?.guide
+      if (guide) settings = { amount, root: guide.root, scale: guide.scale }
+      else {
+        const take = track.clips.map((clip) => activeTake(clip)).find((candidate) => buffers.current.has(candidate.audioId))
+        const buffer = take && buffers.current.get(take.audioId)
+        const key = buffer ? keyOfVoice(trackPitch(buffer.getChannelData(0), buffer.sampleRate)) : undefined
+        if (key) settings = { amount, ...key }
+      }
+    }
+    update((project) => setTrackTune(project, track.id, settings))
+    setSelectedTrackId(track.id)
+    return `${tuneLabel(settings)} on ${track.name}.${track.clips.length ? '' : ' Record a take and it gets tuned as soon as you stop.'} Your original takes are kept.`
+  }, [update])
+
+  // ---- Editing clips (split for comping, trims, fades) ----
+  /** The clip to edit: the selected one, else the one under the playhead (selected track first). */
+  /** Where the playhead is, live while playing. */
+  const playheadNow = () => { const engine = engineRef.current; return engine && (engine.playing || engine.isRecording) ? engine.position : playheadRef.current }
+  const editTarget = useCallback(() => {
+    const current = projectRef.current
+    const at = playheadNow()
+    if (selectedClip) {
+      const track = current.tracks.find((candidate) => candidate.id === selectedClip.trackId)
+      const clip = track?.clips.find((candidate) => candidate.id === selectedClip.clipId)
+      if (track && clip) return { track, clip }
+    }
+    const ordered = [...current.tracks.filter((track) => track.id === selectedTrackId), ...current.tracks.filter((track) => track.kind === 'vocal'), ...current.tracks]
+    for (const track of ordered) { const clip = clipAt(track, at); if (clip) return { track, clip } }
+    const vocal = current.tracks.find((track) => track.kind === 'vocal' && track.clips.length)
+    return vocal ? { track: vocal, clip: vocal.clips[vocal.clips.length - 1] } : undefined
+  }, [selectedClip, selectedTrackId])
+
+  const editClip = useCallback((action: Extract<StudioAction, { type: 'edit' }>): string => {
+    const target = editTarget()
+    if (!target) return 'Record or import something first, then I can edit it.'
+    const { track, clip } = target
+    const at = playheadNow()
+    const inside = at > clip.start + 0.05 && at < clipEnd(clip) - 0.05
+    switch (action.op) {
+      case 'split': {
+        if (!inside) return `Move the playhead inside the ${track.name} clip (${clock(clip.start)} to ${clock(clipEnd(clip))}), then split.`
+        update((current) => splitClip(current, track.id, clip.id, at))
+        return `Split ${track.name} at ${clock(at)}. Click each part and pick its ★ take to comp the best bits together.`
+      }
+      case 'trimStart':
+      case 'trimEnd': {
+        if (!inside) return `Move the playhead inside the ${track.name} clip first, then trim.`
+        update((current) => trimClip(current, track.id, clip.id, action.op === 'trimStart' ? { start: at } : { end: at }))
+        return action.op === 'trimStart' ? `Trimmed ${track.name} to start at ${clock(at)}.` : `Trimmed ${track.name} to end at ${clock(at)}.`
+      }
+      case 'fadeIn':
+      case 'fadeOut': {
+        const seconds = Math.min(clipLength(clip), action.seconds ?? 1)
+        update((current) => setClipFades(current, track.id, clip.id, action.op === 'fadeIn' ? { fadeIn: seconds } : { fadeOut: seconds }))
+        return `${action.op === 'fadeIn' ? 'Faded in' : 'Faded out'} ${track.name} over ${seconds.toFixed(1)} s.`
+      }
+    }
+  }, [editTarget, update])
+
   // ---- Fret ----
   const handleAction = useCallback((action: StudioAction) => {
     switch (action.type) {
@@ -515,6 +633,18 @@ export function Studio() {
       }
       case 'muteVocals': void muteVocals(); break
       case 'pickPresets': pickPresetsNow(); break
+      case 'tune': setNotice(setTune(selectedTrackId, action.amount)); break
+      case 'edit': setNotice(editClip(action)); break
+      case 'automate': {
+        const result = applyAutomationAsk(projectRef.current, action.ask)
+        if (result.project !== projectRef.current) update(() => result.project)
+        setNotice(result.said)
+        break
+      }
+      case 'addLyrics': update((current) => {
+        const before = current.lyrics ?? emptyLyrics()
+        return { ...current, lyrics: { ...before, text: before.text.trim() ? `${before.text.trim()}\n\n${action.text}` : action.text } }
+      }); setNotice(`Added the words from ${action.source} to the Lyrics panel.`); break
       case 'savePreset': {
         const current = projectRef.current
         const target = current.tracks.find((track) => track.id === selectedTrackId && track.kind === 'vocal') ?? current.tracks.find((track) => track.kind === 'vocal')
@@ -522,7 +652,7 @@ export function Studio() {
         break
       }
     }
-  }, [addTrack, applyToSelected, exportAudio, muteVocals, pickPresetsNow, play, record, selectedTrackId, stop, update])
+  }, [addTrack, applyToSelected, exportAudio, muteVocals, pickPresetsNow, play, record, selectedTrackId, setTune, editClip, stop, update])
 
   // Fret's actions wait until the saved session has loaded, so they aren't overwritten by it.
   useEffect(() => (loaded ? registerStudioHandler(handleAction) : undefined), [handleAction, loaded])
@@ -705,6 +835,7 @@ export function Studio() {
         onSelectTrack={(id) => { setSelectedTrackId(id); setSelectedClip(undefined) }}
         onSelectClip={(trackId, clipId) => { setSelectedTrackId(trackId); setSelectedClip({ trackId, clipId }) }}
         onMoveClip={(trackId, clipId, start) => update((current) => moveClip(current, trackId, clipId, start))}
+        onTrimClip={(trackId, clipId, edges) => update((current) => trimClip(current, trackId, clipId, edges))}
         onTrack={onTrack}
         onRemoveTrack={onRemoveTrack}
       />
@@ -758,7 +889,17 @@ export function Studio() {
               )
             })}
           </ul>
-          <p className="mt-3 text-xs text-foreground/45">The ★ take plays. Record again starting at this clip's position to add more takes, or turn on Loop to record several in a row.</p>
+          <p className="mt-3 text-xs text-foreground/45">The ★ take plays. Record again starting at this clip's position to add more takes, or turn on Loop to record several in a row. To comp, split the clip and pick a different ★ take for each part.</p>
+          <div className="mt-4 grid gap-3 rounded-2xl border border-foreground/10 bg-background/40 p-3 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]" data-testid="clip-edit">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setNotice(editClip({ type: 'edit', op: 'split' }))} className="rounded-full border border-primary/50 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/10" title="Cut the clip in two at the playhead">✂ Split at playhead</button>
+              <button type="button" onClick={() => setNotice(editClip({ type: 'edit', op: 'trimStart' }))} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:text-foreground" title="Cut off everything before the playhead">Start here</button>
+              <button type="button" onClick={() => setNotice(editClip({ type: 'edit', op: 'trimEnd' }))} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:text-foreground" title="Cut off everything after the playhead">End here</button>
+              <span className="w-full font-mono text-[11px] text-foreground/45">Plays {clock(clipLength(clipInfo.clip))} · drag the clip's edges to trim</span>
+            </div>
+            <Slider label="Fade in" value={clipInfo.clip.fadeIn ?? 0} min={0} max={Math.min(4, clipLength(clipInfo.clip))} step={0.01} display={`${(clipInfo.clip.fadeIn ?? 0).toFixed(2)} s`} onChange={(fadeIn) => update((current) => setClipFades(current, clipInfo.track.id, clipInfo.clip.id, { fadeIn }))} />
+            <Slider label="Fade out" value={clipInfo.clip.fadeOut ?? 0} min={0} max={Math.min(4, clipLength(clipInfo.clip))} step={0.01} display={`${(clipInfo.clip.fadeOut ?? 0).toFixed(2)} s`} onChange={(fadeOut) => update((current) => setClipFades(current, clipInfo.track.id, clipInfo.clip.id, { fadeOut }))} />
+          </div>
         </Panel>
       )}
 
@@ -767,6 +908,8 @@ export function Studio() {
           track={selectedTrack}
           onPreset={(id) => update((current) => applyPreset(current, selectedTrack.id, id))}
           onChange={(changes) => update((current) => updateChain(current, selectedTrack.id, changes))}
+          onTune={(amount) => setNotice(setTune(selectedTrack.id, amount))}
+          tuning={tuning}
           matching={matching}
           matchAudio={matchAudio}
           onMatching={(open) => { setMatching(open); if (!open) setMatchAudio(undefined) }}
@@ -783,7 +926,7 @@ export function Studio() {
         onChange={(changes) => update((current) => ({ ...current, masterPresetId: 'custom', master: { ...current.master, ...changes } }))}
         onVolume={(masterVolume) => update((current) => ({ ...current, masterVolume }))}
       />
-      <p className="pb-4 text-center text-xs text-foreground/35">Coming next: pitch correction, take comping, clip trimming and fades, automation, and key/BPM detection.</p>
+      <p className="pb-4 text-center text-xs text-foreground/35">Coming next: automation, an arrangement view, and key/BPM detection.</p>
     </div>
   )
 }

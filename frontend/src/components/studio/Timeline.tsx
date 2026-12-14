@@ -1,5 +1,6 @@
-import { useRef } from 'react'
-import { activeTake, type Clip, type StudioProject, type Track } from '../../studio/project'
+import { useRef, useState } from 'react'
+import { moveAutoPoint, removeAutoPoint, setAutoPoint, type AutoPoint } from '../../studio/automation'
+import { activeTake, clipEnd, clipLength, type Clip, type StudioProject, type Track } from '../../studio/project'
 import { secondsPerBar, snapToBeat } from '../../studio/timing'
 import { Waveform } from './Waveform'
 import { useAppTheme } from '../../theme/store'
@@ -20,9 +21,15 @@ interface TimelineProps {
   onSelectTrack: (id: string) => void
   onSelectClip: (trackId: string, clipId: string) => void
   onMoveClip: (trackId: string, clipId: string, start: number) => void
+  /** Drags a clip's left or right edge. */
+  onTrimClip?: (trackId: string, clipId: string, edges: { start?: number; end?: number }) => void
   onTrack: (id: string, changes: Partial<Track>) => void
   onRemoveTrack: (id: string) => void
 }
+
+const AUTO_LANE = 56
+const AUTO_TOP = 6
+const AUTO_BOTTOM = -40
 
 /** Multitrack arrangement: sticky track headers on the left, scrolling clip lanes on the right. */
 export function Timeline(props: TimelineProps) {
@@ -31,6 +38,8 @@ export function Timeline(props: TimelineProps) {
   const width = length * pps
   const bar = secondsPerBar(project.bpm, project.beatsPerBar)
   const bars = Math.ceil(length / bar)
+  const [openLanes, setOpenLanes] = useState<Set<string>>(() => new Set())
+  const toggleLane = (id: string) => setOpenLanes((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const barStep = bar * pps < 28 ? 4 : bar * pps < 56 ? 2 : 1
 
   const seekFromEvent = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -52,7 +61,10 @@ export function Timeline(props: TimelineProps) {
           </div>
         </div>
         {props.project.tracks.map((track) => (
-          <TrackRow key={track.id} {...props} track={track} width={width} bar={bar} header={HEADER} />
+          <div key={track.id}>
+            <TrackRow {...props} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} />
+            {openLanes.has(track.id) && <AutoLane {...props} track={track} width={width} bar={bar} header={HEADER} />}
+          </div>
         ))}
         {props.project.tracks.length === 0 && <p className="p-6 text-sm text-foreground/50">No tracks yet. Import an instrumental or add a vocal track.</p>}
         {/* Playhead, moved by the Studio every frame without re-rendering. */}
@@ -62,7 +74,7 @@ export function Timeline(props: TimelineProps) {
   )
 }
 
-function TrackRow({ track, width, bar, header, ...props }: TimelineProps & { track: Track; width: number; bar: number; header: number }) {
+function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, ...props }: TimelineProps & { track: Track; width: number; bar: number; header: number; laneOpen: boolean; onToggleLane: () => void }) {
   const selected = props.selectedTrackId === track.id
   const vocal = track.kind === 'vocal'
   return (
@@ -77,6 +89,7 @@ function TrackRow({ track, width, bar, header, ...props }: TimelineProps & { tra
           {vocal && <SmallToggle on={track.monitor} label="🎧" title="Hear yourself through the effects (use headphones)" activeClass="border-secondary bg-secondary text-background" onClick={() => props.onTrack(track.id, { monitor: !track.monitor, armed: true })} name={`Monitor ${track.name}`} />}
           <SmallToggle on={track.mute} label="M" title="Mute" activeClass="border-yellow-400 bg-yellow-400 text-background" onClick={() => props.onTrack(track.id, { mute: !track.mute })} name={`Mute ${track.name}`} />
           <SmallToggle on={track.solo} label="S" title="Solo" activeClass="border-primary bg-primary text-background" onClick={() => props.onTrack(track.id, { solo: !track.solo })} name={`Solo ${track.name}`} />
+          <SmallToggle on={laneOpen} label={track.automation?.length ? 'A•' : 'A'} title="Volume automation: draw how loud this track is over time" activeClass="border-secondary bg-secondary text-background" onClick={onToggleLane} name={`Automation for ${track.name}`} />
           <input type="range" min={-40} max={6} step={0.5} value={track.volume} onChange={(event) => props.onTrack(track.id, { volume: Number(event.target.value) })} aria-label={`${track.name} volume`} title={`Volume ${track.volume.toFixed(1)} dB`} className="ml-1 w-10 accent-primary sm:w-16" />
           <input type="range" min={-1} max={1} step={0.05} value={track.pan} onChange={(event) => props.onTrack(track.id, { pan: Number(event.target.value) })} onDoubleClick={() => props.onTrack(track.id, { pan: 0 })} aria-label={`${track.name} pan`} title={`Pan ${track.pan === 0 ? 'center' : track.pan < 0 ? `${Math.round(-track.pan * 100)} L` : `${Math.round(track.pan * 100)} R`}`} className="hidden w-12 accent-secondary sm:block" />
         </div>
@@ -92,7 +105,7 @@ function ClipView({ clip, track, ...props }: TimelineProps & { clip: Clip; track
   const accent = useAppTheme().colors.primary
   const take = activeTake(clip)
   const pps = props.pixelsPerSecond
-  const length = Math.max(0.05, take.duration - clip.offset)
+  const length = Math.max(0.05, clipLength(clip))
   const drag = useRef<{ x: number; start: number; moved: boolean }>(undefined)
   const selected = props.selectedClipId === clip.id
   const vocal = track.kind === 'vocal'
@@ -125,8 +138,106 @@ function ClipView({ clip, track, ...props }: TimelineProps & { clip: Clip; track
       }}
     >
       <span className="absolute left-1.5 top-0.5 z-10 truncate text-[10px] font-bold text-foreground/80">{take.name}{clip.takes.length > 1 ? ` · ${clip.takes.length} takes` : ''}</span>
-      <Waveform buffer={props.buffers.get(take.audioId)} from={clip.offset} to={take.duration} width={length * pps} height={LANE - 14} color={vocal ? accent : '#7DD3FC'} />
+      <Waveform buffer={props.buffers.get(take.audioId)} from={clip.offset} to={clip.offset + length} width={length * pps} height={LANE - 14} color={vocal ? accent : '#7DD3FC'} />
+      {Boolean(clip.fadeIn) && <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-background/80 to-transparent" style={{ width: (clip.fadeIn ?? 0) * pps }} />}
+      {Boolean(clip.fadeOut) && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 bg-gradient-to-l from-background/80 to-transparent" style={{ width: (clip.fadeOut ?? 0) * pps }} />}
+      {props.onTrimClip && selected && (['start', 'end'] as const).map((edge) => <TrimHandle key={edge} edge={edge} clip={clip} track={track} {...props} />)}
     </div>
+  )
+}
+
+const autoY = (db: number) => {
+  const clamped = Math.max(AUTO_BOTTOM, Math.min(AUTO_TOP, db))
+  return 4 + ((AUTO_TOP - clamped) / (AUTO_TOP - AUTO_BOTTOM)) * (AUTO_LANE - 8)
+}
+const autoDb = (y: number) => {
+  const db = AUTO_TOP - ((y - 4) / (AUTO_LANE - 8)) * (AUTO_TOP - AUTO_BOTTOM)
+  return db <= AUTO_BOTTOM + 0.5 ? -60 : Math.round(db * 2) / 2
+}
+const dbLabel = (db: number) => (db <= -60 ? 'silent' : `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`)
+
+/**
+ * A track's volume automation under its lane. Click to add a point, drag to move it, double-click
+ * to delete it. The line is the level on top of the fader: the middle line is "no change".
+ */
+function AutoLane({ track, width, header, ...props }: TimelineProps & { track: Track; width: number; bar: number; header: number }) {
+  const points = track.automation ?? []
+  const pps = props.pixelsPerSecond
+  const drag = useRef<{ index: number }>(undefined)
+  const svg = useRef<SVGSVGElement>(null)
+  const at = (event: React.PointerEvent) => {
+    const rect = svg.current!.getBoundingClientRect()
+    return { time: Math.max(0, (event.clientX - rect.left) / pps), db: autoDb(event.clientY - rect.top) }
+  }
+  const save = (next: AutoPoint[]) => props.onTrack(track.id, { automation: next.length ? next : undefined })
+  const line = points.length
+    ? [`M0 ${autoY(points[0].db)}`, ...points.map((point) => `L${point.time * pps} ${autoY(point.db)}`), `L${width} ${autoY(points[points.length - 1].db)}`].join(' ')
+    : `M0 ${autoY(0)} L${width} ${autoY(0)}`
+  return (
+    <div className="flex border-b border-foreground/10 bg-background/40" style={{ height: AUTO_LANE }} data-testid={`automation-${track.id}`}>
+      <div className="sticky left-0 z-20 flex shrink-0 flex-col justify-center gap-1 border-r border-foreground/10 bg-surface px-3" style={{ width: header }}>
+        <span className="text-[10px] font-black uppercase tracking-[0.18em] text-secondary">Volume ride</span>
+        <span className="text-[10px] text-foreground/45">{points.length ? `${points.length} point${points.length > 1 ? 's' : ''} · ` : 'Click to add a point'}{points.length > 0 && <button type="button" onClick={() => save([])} className="font-bold text-foreground/60 underline hover:text-foreground">clear</button>}</span>
+      </div>
+      <svg
+        ref={svg}
+        width={width}
+        height={AUTO_LANE}
+        className="touch-none"
+        role="img"
+        aria-label={`${track.name} volume automation, ${points.length} points`}
+        onPointerDown={(event) => {
+          if (event.target !== event.currentTarget && (event.target as Element).tagName !== 'path') return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          const point = at(event)
+          const next = setAutoPoint(points, point)
+          drag.current = { index: next.findIndex((candidate) => Math.abs(candidate.time - point.time) < 0.001) }
+          save(next)
+        }}
+        onPointerMove={(event) => {
+          if (!drag.current) return
+          const next = moveAutoPoint(points, drag.current.index, at(event))
+          drag.current = { index: next.findIndex((candidate) => Math.abs(candidate.time - at(event).time) < 0.001) }
+          save(next)
+        }}
+        onPointerUp={() => { drag.current = undefined }}
+      >
+        <line x1={0} x2={width} y1={autoY(0)} y2={autoY(0)} stroke="currentColor" className="text-foreground/15" strokeDasharray="4 4" />
+        <path d={line} fill="none" stroke="currentColor" strokeWidth={2} className="text-secondary" />
+        {points.map((point, index) => (
+          <circle key={`${point.time}-${index}`} cx={point.time * pps} cy={autoY(point.db)} r={5} className="cursor-grab fill-secondary stroke-background" strokeWidth={2}
+            onPointerDown={(event) => { event.stopPropagation(); svg.current?.setPointerCapture(event.pointerId); drag.current = { index } }}
+            onDoubleClick={(event) => { event.stopPropagation(); save(removeAutoPoint(points, index)) }}>
+            <title>{`${point.time.toFixed(2)} s · ${dbLabel(point.db)} (double-click to delete)`}</title>
+          </circle>
+        ))}
+      </svg>
+    </div>
+  )
+}
+
+/** A grip on a selected clip's edge: drag to trim (free; hold Shift to snap to beats). */
+function TrimHandle({ edge, clip, track, ...props }: TimelineProps & { edge: 'start' | 'end'; clip: Clip; track: Track }) {
+  const drag = useRef<{ x: number; at: number }>(undefined)
+  const pps = props.pixelsPerSecond
+  return (
+    <div
+      role="separator"
+      aria-label={`Trim ${edge === 'start' ? 'start' : 'end'} of clip`}
+      title="Drag to trim. Hold Shift to snap to beats."
+      className={`absolute inset-y-0 z-20 w-2.5 cursor-ew-resize touch-none bg-primary/70 hover:bg-primary ${edge === 'start' ? 'left-0 rounded-l-lg' : 'right-0 rounded-r-lg'}`}
+      onPointerDown={(event) => {
+        event.stopPropagation()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { x: event.clientX, at: edge === 'start' ? clip.start : clipEnd(clip) }
+      }}
+      onPointerMove={(event) => {
+        if (!drag.current) return
+        const at = snapToBeat(drag.current.at + (event.clientX - drag.current.x) / pps, props.project.bpm, event.shiftKey)
+        props.onTrimClip?.(track.id, clip.id, edge === 'start' ? { start: at } : { end: at })
+      }}
+      onPointerUp={(event) => { event.stopPropagation(); drag.current = undefined }}
+    />
   )
 }
 

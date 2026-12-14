@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.control import router as control_router
+from app.api.links import router as links_router
 from app.api.projects import router as projects_router
 from app.api.separation import router as separation_router
 from app.api.transcription import router as transcription_router
@@ -52,11 +53,13 @@ def create_app(
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Riffmancer-Title"],
     )
     app.include_router(projects_router)
     app.include_router(separation_router)
     app.include_router(transcription_router)
     app.include_router(control_router)
+    app.include_router(links_router)
 
     @app.get("/health")
     def health() -> dict[str, str | bool]:

@@ -10,6 +10,8 @@ import { Slider, Toggle } from '../beatmaker/Slider'
 import { SynthPanel } from '../beatmaker/SynthPanel'
 import { InstrumentPicker } from './InstrumentPicker'
 import { PlayAlong } from './PlayAlong'
+import { EvenSpread } from './EvenSpread'
+import { GuitarRig } from './GuitarRig'
 
 export type HoodTab = 'part' | 'sounds' | 'mix' | 'play'
 type Tab = HoodTab
@@ -25,12 +27,16 @@ interface UnderTheHoodProps {
   onAudition: (voice: DrumVoice) => void
   /** The tab to open on. */
   startTab?: Tab
+  /** Runs the self-fixing mix. */
+  onFixMix?: () => void
+  /** What the self-fixing mix is doing right now, while it runs. */
+  mixing?: string
 }
 
 const PART_LABELS = { drums: 'Drums', bass: 'Bass', chords: 'Chords', lead: 'Melody' } as const
 
 /** Every manual control, kept out of the way until someone wants it. */
-export function UnderTheHood({ song, section: index, playStep, onSection, onEdit, onSong, onAudition, startTab = 'part' }: UnderTheHoodProps) {
+export function UnderTheHood({ song, section: index, playStep, onSection, onEdit, onSong, onAudition, startTab = 'part', onFixMix, mixing }: UnderTheHoodProps) {
   const [tab, setTab] = useState<Tab>(startTab)
   const [synthPart, setSynthPart] = useState<SynthPart>('chords')
   const section = song.sections[index] ?? song.sections[0]
@@ -83,12 +89,14 @@ export function UnderTheHood({ song, section: index, playStep, onSection, onEdit
             Chords: {section.progression.map((degree) => chordLabel(degree, song.root, song.scale, genre.voicing).name).join(' → ')}
           </p>
           <DrumGrid grid={parseDrumPattern(section.drums)} playStep={playStep} onToggle={toggleStep} onAudition={onAudition} />
+          <EvenSpread key={section.id} section={section} position={position} name={name} onEdit={onEdit} />
         </div>
       )}
 
       {tab === 'sounds' && (
         <>
         <InstrumentPicker song={song} onEdit={onEdit} />
+        <GuitarRig song={song} onEdit={onEdit} />
         <SynthPanel part={synthPart} patches={song.sounds} onPart={setSynthPart} onChange={(part, patch: SynthPatch) => onSong({ ...song, sounds: { ...song.sounds, [part]: patch } }, `tweaked the ${part} sound`)} />
         </>
       )}
@@ -97,6 +105,22 @@ export function UnderTheHood({ song, section: index, playStep, onSection, onEdit
 
       {tab === 'mix' && (
         <div className="grid gap-4 sm:grid-cols-2">
+          {onFixMix && (
+            <div className="rounded-2xl border border-primary/30 bg-primary/5 p-3 sm:col-span-2" data-testid="fix-mix">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-black text-foreground">Fix my mix</p>
+                  <p className="text-xs leading-5 text-foreground/55">Measures every part, sets the levels, carves out clashes like kick vs bass, and sets streaming loudness ({song.mix?.lufs !== undefined ? `now about ${song.mix.lufs} LUFS` : 'about -14 LUFS'}).</p>
+                </div>
+                <button type="button" disabled={Boolean(mixing)} onClick={onFixMix} className="btn-primary shrink-0 disabled:opacity-60">{mixing ?? (song.mix ? 'Mix it again' : '🎚️ Fix my mix')}</button>
+              </div>
+              {song.mix && song.mix.notes.length > 0 && (
+                <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs leading-5 text-foreground/60">
+                  {song.mix.notes.map((note) => <li key={note}>{note}</li>)}
+                </ul>
+              )}
+            </div>
+          )}
           <Slider label="Tempo" value={song.bpm} min={60} max={240} step={1} display={`${song.bpm} BPM`} onChange={(bpm) => onSong({ ...song, bpm }, 'changed the tempo')} />
           <Slider label="Swing" value={song.swing} min={0} max={0.6} display={`${Math.round(song.swing * 100)}%`} onChange={(swing) => onSong({ ...song, swing }, 'changed the swing')} />
           <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">Key
