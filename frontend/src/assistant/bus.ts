@@ -99,6 +99,8 @@ export type StudioAction =
   /** Pitch correction on the selected vocal track; no amount turns it off. */
   | { type: 'tune'; amount?: 'subtle' | 'natural' | 'hard' }
   /** Edits the selected clip (or the one under the playhead): split for comping, trim to the playhead, fades. */
+  /** Words from an attached lyric sheet: added under the lyrics already there. */
+  | { type: 'addLyrics'; text: string; source: string }
   | { type: 'edit'; op: 'split' | 'trimStart' | 'trimEnd' | 'fadeIn' | 'fadeOut'; seconds?: number }
 
 export interface StudioStatus {

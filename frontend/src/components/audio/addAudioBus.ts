@@ -18,8 +18,8 @@ export const PURPOSE_ROUTE: Record<AudioPurpose, string> = { like: '#/create', f
 export const OPEN_ADD_AUDIO_EVENT = 'riffmancer:add-audio'
 
 /** Opens the dialog; with a purpose it skips the "what should I do with it?" question. */
-export function openAddAudio(purpose?: AudioPurpose) {
-  window.dispatchEvent(new CustomEvent(OPEN_ADD_AUDIO_EVENT, { detail: { purpose } }))
+export function openAddAudio(purpose?: AudioPurpose, audio?: { audio: Blob; label: string; fileName?: string }) {
+  window.dispatchEvent(new CustomEvent(OPEN_ADD_AUDIO_EVENT, { detail: { purpose, audio } }))
 }
 
 type Handler = (handOff: AudioHandOff) => void

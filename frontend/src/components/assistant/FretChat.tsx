@@ -16,6 +16,7 @@ import { openAddAudio } from '../audio/addAudioBus'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
 import { FretBot } from './FretBot'
+import { attachmentKind, fetchLinkAudio, findLinks, labelFor, LINK_NAMES, linkKind, looksLikeLyrics, readDocText, RIGHTS_NOTE } from '../../assistant/attachments'
 import { goalFrom, wantsPilot, wantsPilotStop } from '../../assistant/pilot/intent'
 import { runPilot } from '../../assistant/pilot/run'
 import { getPilot, stopPilot } from '../../assistant/pilot/store'
@@ -157,6 +158,60 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const working = busy || Boolean(page?.busy)
   const mood: Mood = page?.mood ?? (working ? 'thinking' : flash ? flash.mood : draft.trim() ? 'listening' : 'idle')
 
+  const fileInput = useRef<HTMLInputElement>(null)
+  /** Files from the 📎 button or dropped on the chat: audio/video goes to Add audio, documents become lyrics. */
+  const attachFiles = useCallback(async (files: File[]) => {
+    if (!files.length) return
+    setOpen(true)
+    for (const file of files) {
+      const kind = attachmentKind(file)
+      addUser(`📎 ${file.name}`)
+      if (kind === 'audio' || kind === 'video') {
+        addBot(kind === 'video' ? `🎬 Got the video "${labelFor(file.name)}". I'll use its sound. What should I do with it?` : `🎧 Got "${labelFor(file.name)}". What should I do with it?`)
+        openAddAudio(undefined, { audio: file, label: `"${labelFor(file.name)}"`, fileName: file.name })
+        // One dialog at a time: the rest wait for the next attach.
+        if (files.length > 1) addBot('Attach the other files one at a time once this one is sorted.')
+        return
+      }
+      if (kind === 'doc') {
+        try {
+          const text = await readDocText(file)
+          if (!text) { addBot(`I couldn't find any text in "${file.name}". If it's a scan, copy the words in by hand.`); continue }
+          const lines = text.split('\n').filter((line) => line.trim()).length
+          if (looksLikeLyrics(text)) {
+            dispatchStudio({ type: 'addLyrics', text, source: `"${labelFor(file.name)}"` })
+            addBot(`📝 Read ${lines} lines from "${labelFor(file.name)}" and put them in the Studio's Lyrics panel, where I can count syllables, check stresses and rhymes, and show them karaoke-style while you record.`)
+            if (route !== 'studio') window.location.hash = hrefFor('studio')
+          } else {
+            addBot(`📝 Read "${labelFor(file.name)}" (${lines} lines). It reads like notes rather than a lyric sheet, so I left the Lyrics panel alone. Paste the parts you want me to use, or tell me what to make from it.`)
+          }
+        } catch {
+          addBot(`I couldn't read "${file.name}". Try saving it as .txt, .docx or .pdf.`)
+        }
+        continue
+      }
+      addBot(`I can't use "${file.name}" yet. Attach audio (MP3, WAV, M4A…), video (MP4, MOV, WEBM) or a document (TXT, DOCX, PDF).`)
+    }
+  }, [route])
+
+  /** Links in a message: get their audio and ask what to do with it. */
+  const attachLinks = useCallback(async (urls: string[]) => {
+    const url = urls[0]
+    const kind = linkKind(url)
+    const pendingId = addBot(`🔗 Getting the audio from that ${LINK_NAMES[kind]} link…`, { pending: true })
+    setBusy(true)
+    try {
+      const got = await fetchLinkAudio(url)
+      resolveMessage(pendingId, `🎧 Got ${got.label}. What should I do with it? ${RIGHTS_NOTE}`)
+      openAddAudio(undefined, got)
+    } catch (reason) {
+      resolveMessage(pendingId, reason instanceof Error ? reason.message : 'Couldn\'t get audio from that link.')
+    } finally {
+      setBusy(false)
+    }
+    if (urls.length > 1) addBot('I took the first link. Send the others one at a time.')
+  }, [])
+
   const send = useCallback(async (raw: string) => {
     const text = raw.trim()
     if (!text || working) return
@@ -164,6 +219,8 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     setDraft('')
     if (inputRef.current) inputRef.current.style.height = 'auto'
     addUser(text)
+    const links = findLinks(text)
+    if (links.length) { await attachLinks(links); return }
     if (startPilot(text)) return
     if (routeElsewhere(text, route)) return
     if (ADD_AUDIO.test(text.toLowerCase()) && !page) { addBot('🎧 Drop in or record the audio, then tell me what to do with it.'); openAddAudio(); return }
@@ -202,7 +259,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     if (reply.theme) applyThemeRequest(reply.theme)
     addBot(reply.text)
     setFlash({ mood: reply.mood, until: Date.now() + (reply.mood === 'confused' ? 3000 : 2400) })
-  }, [live, page, route, working])
+  }, [attachLinks, live, page, route, working])
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     event.stopPropagation()
@@ -224,12 +281,16 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     </div>
   )
   const composer = (withHead: boolean) => (
-    <div className={`flex items-end gap-2 border bg-background px-3 py-2 focus-within:border-primary ${withHead ? 'rounded-[28px] border-foreground/20 bg-surface shadow-[0_18px_48px_rgba(0,0,0,0.55)]' : 'm-3 mt-0 rounded-[24px] border-foreground/20'}`}>
+    <div
+      onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
+      onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void attachFiles([...event.dataTransfer.files]) }}
+      className={`flex items-end gap-2 border bg-background px-3 py-2 focus-within:border-primary ${withHead ? 'rounded-[28px] border-foreground/20 bg-surface shadow-[0_18px_48px_rgba(0,0,0,0.55)]' : 'm-3 mt-0 rounded-[24px] border-foreground/20'}`}>
       {withHead && (
         <button type="button" onClick={() => setOpen((value) => !value)} aria-label={open ? `Hide ${ASSISTANT_NAME}` : `Talk to ${ASSISTANT_NAME}`} aria-expanded={open} className="-mt-4 shrink-0 drop-shadow-[0_6px_10px_rgba(0,0,0,0.5)]">
           <FretBot mood={mood} size={42} />
         </button>
       )}
+      <button type="button" onClick={() => fileInput.current?.click()} disabled={working} aria-label="Attach files" title="Attach music, video or a lyric sheet (or paste a link)" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full text-lg text-foreground/60 transition hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">📎</button>
       <label className="sr-only" htmlFor={docked ? 'fret-docked-input' : 'fret-input'}>Message {ASSISTANT_NAME}</label>
       <textarea
         id={docked ? 'fret-docked-input' : 'fret-input'}
@@ -244,6 +305,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         onFocus={() => { if (!docked && messages.length === 0) setOpen(true) }}
         className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-foreground/35 focus:outline-none sm:text-sm"
       />
+      <input ref={fileInput} type="file" multiple hidden accept="audio/*,video/*,.txt,.md,.lrc,.rtf,.docx,.pdf,text/plain,application/pdf" data-testid="fret-attach" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; void attachFiles(files) }} />
       <button type="button" onClick={() => void send(draft)} disabled={!draft.trim() || working} aria-label="Send" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-background transition hover:bg-secondary disabled:opacity-40">↑</button>
     </div>
   )

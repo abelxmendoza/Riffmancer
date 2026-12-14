@@ -634,6 +634,10 @@ export function Studio() {
       case 'pickPresets': pickPresetsNow(); break
       case 'tune': setNotice(setTune(selectedTrackId, action.amount)); break
       case 'edit': setNotice(editClip(action)); break
+      case 'addLyrics': update((current) => {
+        const before = current.lyrics ?? emptyLyrics()
+        return { ...current, lyrics: { ...before, text: before.text.trim() ? `${before.text.trim()}\n\n${action.text}` : action.text } }
+      }); setNotice(`Added the words from ${action.source} to the Lyrics panel.`); break
       case 'savePreset': {
         const current = projectRef.current
         const target = current.tracks.find((track) => track.id === selectedTrackId && track.kind === 'vocal') ?? current.tracks.find((track) => track.kind === 'vocal')
