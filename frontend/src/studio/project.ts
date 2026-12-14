@@ -27,6 +27,11 @@ export interface Clip {
   offset: number
   takes: Take[]
   activeTakeId: string
+  /** Seconds the clip plays (trimmed end). Missing: to the end of the take. */
+  length?: number
+  /** Fade in and out, in seconds. */
+  fadeIn?: number
+  fadeOut?: number
 }
 
 export type TrackKind = 'instrumental' | 'vocal'
@@ -236,8 +241,63 @@ export function activeTake(clip: Clip): Take {
   return clip.takes.find((take) => take.id === clip.activeTakeId) ?? clip.takes[clip.takes.length - 1]
 }
 
+/** Seconds of audio the clip plays: the active take after the offset, cut at the trimmed end. */
+export function clipLength(clip: Clip): number {
+  return Math.max(0, Math.min(clip.length ?? Infinity, activeTake(clip).duration - clip.offset))
+}
+
 export function clipEnd(clip: Clip): number {
-  return clip.start + Math.max(0, activeTake(clip).duration - clip.offset)
+  return clip.start + clipLength(clip)
+}
+
+/** Shortest clip a trim or split leaves. */
+export const MIN_CLIP = 0.05
+
+/**
+ * Trims a clip by moving its edges on the timeline. Moving the start also moves where the audio
+ * starts, so everything stays where it was sung; neither edge goes past the audio.
+ */
+export function trimClip(project: StudioProject, trackId: string, clipId: string, edges: { start?: number; end?: number }): StudioProject {
+  return mapClip(project, trackId, clipId, (clip) => {
+    const audioStart = clip.start - clip.offset
+    const audioEnd = audioStart + Math.max(...clip.takes.map((take) => take.duration))
+    const end = Math.min(audioEnd, Math.max(clip.start + MIN_CLIP, edges.end ?? clipEnd(clip)))
+    const start = Math.max(audioStart, Math.min(end - MIN_CLIP, edges.start ?? clip.start))
+    const length = end - start
+    return withFades({ ...clip, start, offset: start - audioStart, length: end >= audioEnd - 0.001 && edges.end === undefined && clip.length === undefined ? undefined : length })
+  })
+}
+
+/** Keeps fades inside the clip. */
+function withFades(clip: Clip): Clip {
+  const length = clipLength(clip)
+  const fadeIn = Math.min(clip.fadeIn ?? 0, length)
+  const fadeOut = Math.min(clip.fadeOut ?? 0, length - fadeIn)
+  return { ...clip, fadeIn: fadeIn || undefined, fadeOut: fadeOut || undefined }
+}
+
+export function setClipFades(project: StudioProject, trackId: string, clipId: string, fades: { fadeIn?: number; fadeOut?: number }): StudioProject {
+  return mapClip(project, trackId, clipId, (clip) => withFades({ ...clip, ...fades }))
+}
+
+/**
+ * Splits a clip in two at a point on the timeline. Both halves keep every take, so you can pick a
+ * different take for each part: that's comping (the verse from take 2, the chorus from take 4).
+ */
+export function splitClip(project: StudioProject, trackId: string, clipId: string, at: number): StudioProject {
+  const track = project.tracks.find((candidate) => candidate.id === trackId)
+  const clip = track?.clips.find((candidate) => candidate.id === clipId)
+  if (!track || !clip || at <= clip.start + MIN_CLIP || at >= clipEnd(clip) - MIN_CLIP) return project
+  const end = clipEnd(clip)
+  const first: Clip = withFades({ ...clip, length: at - clip.start, fadeOut: undefined })
+  const second: Clip = withFades({ ...clip, id: newId('clip'), start: at, offset: clip.offset + (at - clip.start), length: end - at, fadeIn: undefined })
+  const clips = track.clips.flatMap((candidate) => (candidate.id === clipId ? [first, second] : [candidate]))
+  return updateTrack(project, trackId, { clips })
+}
+
+/** The clip on a track under a point on the timeline. */
+export function clipAt(track: Track, at: number): Clip | undefined {
+  return track.clips.find((clip) => at > clip.start && at < clipEnd(clip))
 }
 
 /**
@@ -250,10 +310,10 @@ export function addTakes(project: StudioProject, trackId: string, start: number,
   const track = project.tracks.find((candidate) => candidate.id === trackId)
   if (!track) return project
   const newest = takes[takes.length - 1]
-  const match = track.clips.find((clip) => Math.abs(clip.start - start) < 0.05)
+  const match = track.clips.find((clip) => Math.abs(clip.start - start) < 0.05 && clip.offset < 0.001 && clip.length === undefined)
   let clips: Clip[]
   if (match) {
-    clips = track.clips.map((clip) => (clip.id === match.id ? { ...clip, offset: 0, takes: [...clip.takes, ...takes], activeTakeId: newest.id } : clip))
+    clips = track.clips.map((clip) => (clip.id === match.id ? { ...clip, takes: [...clip.takes, ...takes], activeTakeId: newest.id } : clip))
   } else {
     clips = [...track.clips, { id: newId('clip'), start, offset: 0, takes, activeTakeId: newest.id }].sort((a, b) => a.start - b.start)
   }
@@ -319,7 +379,12 @@ export function playableAudioId(track: Pick<Track, 'tune'>, take: Take): string 
 export function takesToTune(track: Track): Take[] {
   if (!track.tune) return []
   const signature = tuneSignature(track.tune)
-  return track.clips.flatMap((clip) => clip.takes).filter((take) => take.tuned?.signature !== signature)
+  const seen = new Set<string>()
+  return track.clips.flatMap((clip) => clip.takes).filter((take) => {
+    if (seen.has(take.id) || take.tuned?.signature === signature) return false
+    seen.add(take.id)
+    return true
+  })
 }
 
 /** Turns tuning on (or off with undefined) for a track. Tuned copies are kept so switching back is instant. */

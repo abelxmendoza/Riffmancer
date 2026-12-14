@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { activeTake, playableAudioId, armedTrack, audibleTrackIds, type StudioProject, type Track } from '../project'
+import { activeTake, clipLength, playableAudioId, armedTrack, audibleTrackIds, type Clip, type StudioProject, type Track } from '../project'
 import type { StoredAudio } from '../storage'
 import { secondsPerBar, splitPasses, takeStartSample } from '../timing'
 import { CaptureNode, loadCaptureWorklet } from './capture'
@@ -20,6 +20,19 @@ export async function decodeStored(stored: StoredAudio): Promise<AudioBuffer> {
 }
 
 /** One track's signal path: clips → (vocal chain) → pan → fader → master. */
+/** A few ms of fade on every edge so a cut never clicks. */
+const EDGE_FADE = 0.005
+
+/** A player for one clip, with its fades. */
+export function clipPlayer(buffer: AudioBuffer | Tone.ToneAudioBuffer, clip: Clip): Tone.Player {
+  return new Tone.Player({ url: buffer, fadeIn: Math.max(EDGE_FADE, clip.fadeIn ?? 0), fadeOut: Math.max(EDGE_FADE, clip.fadeOut ?? 0) })
+}
+
+/** How long to play before the fade out starts (Tone fades out after the stop time). */
+export function playLength(clip: Clip): number {
+  return Math.max(0.01, clipLength(clip) - Math.max(EDGE_FADE, clip.fadeOut ?? 0))
+}
+
 export class TrackGraph {
   readonly input = new Tone.Gain(1)
   readonly chain?: VocalChainNode
@@ -174,12 +187,12 @@ export class StudioEngine {
         if (!buffer) continue
         const key = `${track.id}:${clip.id}`
         liveClips.add(key)
-        const signature = `${this.buffers.has(audioId) ? audioId : take.audioId}|${clip.start}|${clip.offset}`
+        const signature = `${this.buffers.has(audioId) ? audioId : take.audioId}|${clip.start}|${clip.offset}|${clip.length ?? ''}|${clip.fadeIn ?? 0}|${clip.fadeOut ?? 0}`
         const existing = this.players.get(key)
         if (existing?.signature === signature) continue
         existing?.player.unsync().dispose()
-        const player = new Tone.Player(buffer).connect(graph.input)
-        player.sync().start(clip.start, clip.offset)
+        const player = clipPlayer(buffer, clip).connect(graph.input)
+        player.sync().start(clip.start, clip.offset, playLength(clip))
         this.players.set(key, { player, signature })
       }
     }

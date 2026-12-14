@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { activeTake, type Clip, type StudioProject, type Track } from '../../studio/project'
+import { activeTake, clipEnd, clipLength, type Clip, type StudioProject, type Track } from '../../studio/project'
 import { secondsPerBar, snapToBeat } from '../../studio/timing'
 import { Waveform } from './Waveform'
 import { useAppTheme } from '../../theme/store'
@@ -20,6 +20,8 @@ interface TimelineProps {
   onSelectTrack: (id: string) => void
   onSelectClip: (trackId: string, clipId: string) => void
   onMoveClip: (trackId: string, clipId: string, start: number) => void
+  /** Drags a clip's left or right edge. */
+  onTrimClip?: (trackId: string, clipId: string, edges: { start?: number; end?: number }) => void
   onTrack: (id: string, changes: Partial<Track>) => void
   onRemoveTrack: (id: string) => void
 }
@@ -92,7 +94,7 @@ function ClipView({ clip, track, ...props }: TimelineProps & { clip: Clip; track
   const accent = useAppTheme().colors.primary
   const take = activeTake(clip)
   const pps = props.pixelsPerSecond
-  const length = Math.max(0.05, take.duration - clip.offset)
+  const length = Math.max(0.05, clipLength(clip))
   const drag = useRef<{ x: number; start: number; moved: boolean }>(undefined)
   const selected = props.selectedClipId === clip.id
   const vocal = track.kind === 'vocal'
@@ -125,8 +127,36 @@ function ClipView({ clip, track, ...props }: TimelineProps & { clip: Clip; track
       }}
     >
       <span className="absolute left-1.5 top-0.5 z-10 truncate text-[10px] font-bold text-foreground/80">{take.name}{clip.takes.length > 1 ? ` · ${clip.takes.length} takes` : ''}</span>
-      <Waveform buffer={props.buffers.get(take.audioId)} from={clip.offset} to={take.duration} width={length * pps} height={LANE - 14} color={vocal ? accent : '#7DD3FC'} />
+      <Waveform buffer={props.buffers.get(take.audioId)} from={clip.offset} to={clip.offset + length} width={length * pps} height={LANE - 14} color={vocal ? accent : '#7DD3FC'} />
+      {Boolean(clip.fadeIn) && <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-background/80 to-transparent" style={{ width: (clip.fadeIn ?? 0) * pps }} />}
+      {Boolean(clip.fadeOut) && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 bg-gradient-to-l from-background/80 to-transparent" style={{ width: (clip.fadeOut ?? 0) * pps }} />}
+      {props.onTrimClip && selected && (['start', 'end'] as const).map((edge) => <TrimHandle key={edge} edge={edge} clip={clip} track={track} {...props} />)}
     </div>
+  )
+}
+
+/** A grip on a selected clip's edge: drag to trim (free; hold Shift to snap to beats). */
+function TrimHandle({ edge, clip, track, ...props }: TimelineProps & { edge: 'start' | 'end'; clip: Clip; track: Track }) {
+  const drag = useRef<{ x: number; at: number }>(undefined)
+  const pps = props.pixelsPerSecond
+  return (
+    <div
+      role="separator"
+      aria-label={`Trim ${edge === 'start' ? 'start' : 'end'} of clip`}
+      title="Drag to trim. Hold Shift to snap to beats."
+      className={`absolute inset-y-0 z-20 w-2.5 cursor-ew-resize touch-none bg-primary/70 hover:bg-primary ${edge === 'start' ? 'left-0 rounded-l-lg' : 'right-0 rounded-r-lg'}`}
+      onPointerDown={(event) => {
+        event.stopPropagation()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { x: event.clientX, at: edge === 'start' ? clip.start : clipEnd(clip) }
+      }}
+      onPointerMove={(event) => {
+        if (!drag.current) return
+        const at = snapToBeat(drag.current.at + (event.clientX - drag.current.x) / pps, props.project.bpm, event.shiftKey)
+        props.onTrimClip?.(track.id, clip.id, edge === 'start' ? { start: at } : { end: at })
+      }}
+      onPointerUp={(event) => { event.stopPropagation(); drag.current = undefined }}
+    />
   )
 }
 

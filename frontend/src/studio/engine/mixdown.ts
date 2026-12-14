@@ -3,7 +3,7 @@ import audioBufferToWav from 'audiobuffer-to-wav'
 import { zipSync } from 'fflate'
 import { activeTake, playableAudioId, audibleTrackIds, projectDuration, type StudioProject } from '../project'
 import { MasterBus } from './chain'
-import { TrackGraph } from './StudioEngine'
+import { clipPlayer, playLength, TrackGraph } from './StudioEngine'
 
 /** Seconds added after the last clip so reverb and delay tails ring out. */
 const TAIL = 3
@@ -34,7 +34,7 @@ export async function renderProject(project: StudioProject, buffers: Map<string,
         const take = activeTake(clip)
         const buffer = buffers.get(playableAudioId(track, take)) ?? buffers.get(take.audioId)
         if (!buffer) continue
-        new Tone.Player(buffer).connect(graph.input).start(clip.start, clip.offset)
+        clipPlayer(buffer, clip).connect(graph.input).start(clip.start, clip.offset, playLength(clip))
       }
     }
     await Promise.all(waits)

@@ -98,6 +98,8 @@ export type StudioAction =
   | { type: 'pickPresets' }
   /** Pitch correction on the selected vocal track; no amount turns it off. */
   | { type: 'tune'; amount?: 'subtle' | 'natural' | 'hard' }
+  /** Edits the selected clip (or the one under the playhead): split for comping, trim to the playhead, fades. */
+  | { type: 'edit'; op: 'split' | 'trimStart' | 'trimEnd' | 'fadeIn' | 'fadeOut'; seconds?: number }
 
 export interface StudioStatus {
   ready: boolean

@@ -12,7 +12,7 @@ const ANSWERS: [RegExp, string][] = [
   [/\blatency\b|\bout of (time|sync)\b|\b(late|early|behind|ahead)\b|\boff ?beat\b|\bdrag(ging)?\b/, 'If your takes land late, open Settings in the Studio transport and raise "Latency fix" until a clap on the beat lines up with the grid. Bluetooth headphones add 150–250 ms, so wired headphones make life much easier.'],
   [/\bheadphones?\b|\bfeedback\b|\bbleed\b|\becho(es)? of the beat\b/, 'Wear headphones while recording, otherwise the mic picks up the instrumental and you get echoes and feedback. Wired is best: Bluetooth adds a lot of delay.'],
   [/\bhow\b.*\brecord\b|\brecord(ing)? (my )?vocals?\b|\bget started\b/, 'Import your instrumental, check the lead track has the red ● armed, put on headphones and hit Record. You get a one-bar count-in, then sing. Hit Stop when done. Record again at the same spot and the new take stacks on top; pick your favourite from the take list.'],
-  [/\btakes?\b|\bcomp(ing)?\b/, 'Every time you record over the same spot, the new take stacks into the same clip. Click a clip to see its takes, audition each one, and keep the best. Turn on Loop to record take after take without stopping; each pass becomes its own take.'],
+  [/\btakes?\b|\bcomp(ing)?\b|\btrim(ming)?\b|\bfades?\b|\bsplit\b/, 'Every time you record over the same spot, the new take stacks into the same clip. Click a clip to see its takes and pick the ★ one. To comp, put the playhead where you want to switch, hit "Split at playhead", and pick a different take for each part. Drag a selected clip\'s edges to trim it (hold Shift to snap to beats), or use "Start here" / "End here", and set fades with the Fade in and Fade out sliders. Or tell me: "split here", "fade out the vocal over 2 seconds".'],
   [/\bauto ?tune\b|\bpitch (correction|fix)\b|\bmelodyne\b/, 'Pick a vocal track and set Pitch correction to Subtle (a light touch-up), Natural (in tune like a modern record) or Hard (the robotic autotune effect). It tunes to the song\'s key from the lyrics helper, or the key you sing in, and keeps your original takes. Or just say "autotune my vocals".'],
   [/\bstems?\b|\bexport\b|\bbounce\b|\bmix ?down\b|\bdownload\b/, '"Export mix" renders the whole song through the master bus as a WAV. "Export stems" gives a zip with every track on its own, effects included, plus an all-vocals file, ready for another DAW or a mixing engineer.'],
   [/\b(import|suno|instrumental|beat from)\b/, 'Hit "Import instrumental" and pick an MP3 or WAV (Suno exports work great). You can import several stems as separate tracks too, or send a take straight from the Beat Maker with "Send to Studio".'],
@@ -75,6 +75,17 @@ export const PICK_PRESETS = /\b(pick|choose|find|select|set( up)?|give me|recomm
 
 const SAVE_PRESET = /\bsave (this|it|that|the (current )?(sound|chain|effects?)) as (a |my )?(new )?preset(?: called| named)?\s*["“]?([^"”]*)["”]?$/
 
+/** "split here", "cut the clip at the playhead", "trim the start", "fade out over 2 seconds". */
+export function clipEditFrom(text: string): Extract<StudioAction, { type: 'edit' }> | undefined {
+  const seconds = Number(text.match(/(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)\b/)?.[1]) || undefined
+  if (/\bfade[- ]?in\b|\bfade (it |the \w+ )?in\b/.test(text)) return { type: 'edit', op: 'fadeIn', seconds }
+  if (/\bfade[- ]?out\b|\bfade (it |the \w+ )?out\b/.test(text)) return { type: 'edit', op: 'fadeOut', seconds }
+  if (/\b(split|cut|chop)\b.*\b(clip|here|playhead|take|in two|in half)\b|^split( it)?$/.test(text)) return { type: 'edit', op: 'split' }
+  if (/\b(trim|cut)\b.*\b(start|beginning|front|before)\b|\bstart (it |the clip )?here\b/.test(text)) return { type: 'edit', op: 'trimStart' }
+  if (/\b(trim|cut)\b.*\b(end|tail|after)\b|\bend (it |the clip )?here\b/.test(text)) return { type: 'edit', op: 'trimEnd' }
+  return undefined
+}
+
 /** "autotune my vocals", "hard autotune", "fix my pitch", "turn off autotune". */
 export const TUNE_REQUEST = /\bauto-?tun(e|ed|ing)\b|\bpitch[- ]?correct(ion|ed)?\b|\b(fix|correct|tune)\b.*\b(pitch|my vocals?|my voice|my singing|the vocals?|notes)\b|\bt-?pain\b/
 
@@ -119,6 +130,12 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
       mood: 'ready',
     }
   }
+  const edit = onStudio && !isQuestion(text) ? clipEditFrom(text) : undefined
+  if (edit) {
+    const say = { split: 'Splitting the clip at the playhead.', trimStart: 'Trimming the clip to start at the playhead.', trimEnd: 'Trimming the clip to end at the playhead.', fadeIn: 'Adding a fade in.', fadeOut: 'Adding a fade out.' }[edit.op]
+    return { text: say, studioActions: [edit], mood: 'ready' }
+  }
+
   // Described vocal sounds work from any page: the preset waits for the Studio to open.
   if (!isQuestion(text) && /\b(vocals?|voice|preset|singing)\b/.test(text) && !PRESET_WORDS.some(([pattern]) => pattern.test(text))) {
     const described = describedVocalAction(text, context.studio?.genre ?? 'post-punk')
