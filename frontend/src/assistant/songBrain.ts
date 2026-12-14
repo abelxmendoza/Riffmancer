@@ -420,6 +420,7 @@ export const HELP = `I write whole songs and change them when you ask. Try:
 • "make a post punk song" or "drum and bass at 174 in F minor"
 • "heavier chorus", "chill the verse out", "half-time bridge"
 • "new drums", "new chords for the chorus", "new melody"
+• "Fix my mix": balances the levels, carves out clashes and sets streaming loudness
 • Fresh grooves: "5 kicks spread evenly", "tresillo kick", "euclidean 7 on the hats, shifted 2"
 • "add a breakdown", "cut the last chorus", "make the intro longer"
 • "faster", "key of D minor", "make it darker", "brighter synth"

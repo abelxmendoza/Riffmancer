@@ -46,7 +46,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     intro: 'The music is made from patterns and recorded instruments, and the levels have not been set by ear yet.',
     tone: 'warn',
     items: [
-      { title: 'Instrument levels', detail: 'Volumes between drums, bass, guitar and synths have not been balanced by ear. Some parts may be too loud or too quiet.' },
+      { title: 'Instrument levels', detail: '"Fix my mix" (under the hood on Create, or ask Fret) now measures every part and balances the levels and EQ, but nobody has checked the results by ear yet, and songs start unmixed until you use it.' },
       { title: 'Instruments from the web', detail: '30 recorded instruments come built in. Others load from a free online library the first time you pick them, and those have not been checked.' },
       { title: 'Not AI audio', detail: 'Songs are written as notes and played by built-in instruments. It is not an AI audio generator like Suno, so it will not sound like a finished record.' },
     ],

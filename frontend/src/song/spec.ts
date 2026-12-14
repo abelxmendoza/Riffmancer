@@ -1,4 +1,5 @@
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
+import type { SongMix } from '../mix/plan'
 import { DRUM_VOICES, type DrumPatternText, type KitPatch, type SynthPatch } from '../beatmaker/genres'
 import { SCALES, type ScaleName } from '../beatmaker/theory'
 import type { SongSamples } from './samples'
@@ -137,6 +138,8 @@ export interface SongSpec {
   /** Real recorded drum hits (from Freesound) that replace synthesized drums. */
   samples?: SongSamples
   levels: Record<MixPart, number>
+  /** The self-fixing mix: EQ per part and master gain (see mix/plan.ts). */
+  mix?: SongMix
   /** The person's own riff from the Riff Lab, played in place of the lead or bass pattern. */
   riff?: SongRiff
   /** Parts written as notes (the song kit), played instead of the section patterns for that part. */

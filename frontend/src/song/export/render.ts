@@ -1,10 +1,12 @@
 import * as Tone from 'tone'
 import { DrumKit } from '../../beatmaker/engine/DrumKit'
+import { PartEqStage } from '../../beatmaker/engine/PartEqStage'
 import { LIFT_GAIN, SynthChannel } from '../../beatmaker/engine/SynthChannel'
 import type { DrumVoice } from '../../beatmaker/genres'
 import { SongConductor } from '../player'
 import { totalBars, type SongSpec } from '../spec'
 import type { MidiPart } from './midi'
+import { limit } from '../../mix/limit'
 
 const VOICES = { bass: 4, chords: 12, lead: 10 } as const
 
@@ -17,7 +19,9 @@ export async function renderPart(song: SongSpec, part: MidiPart, samples: Partia
   const bars = totalBars(song)
   const seconds = (bars * 4 * 60) / song.bpm + tail
   const rendered = await Tone.Offline(async ({ transport, destination }) => {
-    const volume = new Tone.Volume(Tone.gainToDb(Math.max(1e-4, song.levels[part] ?? 1))).connect(destination)
+    const eq = new PartEqStage(song.mix?.eq[part])
+    eq.output.connect(destination)
+    const volume = new Tone.Volume(Tone.gainToDb(Math.max(1e-4, song.levels[part] ?? 1))).connect(eq.input)
     let lift: (on: boolean, time: number) => void = () => undefined
     let play: (event: ReturnType<SongConductor['tick']>['events'][number], time: number) => void
     if (part === 'drums') {
@@ -71,5 +75,23 @@ export function sumBuffers(buffers: AudioBuffer[], make: (channels: number, leng
     for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(target[i]))
   }
   if (peak > 0.98) for (let channel = 0; channel < 2; channel++) { const data = out.getChannelData(channel); for (let i = 0; i < length; i++) data[i] *= 0.98 / peak }
+  return out
+}
+
+/** Adds stems, applies the master gain and limits peaks to -1 dBFS (the self-fixing mix's master). */
+export function limitedMix(buffers: AudioBuffer[], masterDb: number, make: (channels: number, length: number, rate: number) => AudioBuffer): AudioBuffer {
+  const length = Math.max(...buffers.map((buffer) => buffer.length))
+  const rate = buffers[0].sampleRate
+  const sum = [0, 1].map((channel) => {
+    const data = new Float32Array(length)
+    for (const buffer of buffers) {
+      const source = buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1))
+      for (let i = 0; i < source.length; i++) data[i] += source[i]
+    }
+    return data
+  })
+  const limited = limit(sum, rate, -1, masterDb)
+  const out = make(2, length, rate)
+  limited.forEach((data, channel) => out.getChannelData(channel).set(data))
   return out
 }

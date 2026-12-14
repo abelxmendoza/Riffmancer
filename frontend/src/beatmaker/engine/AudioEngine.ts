@@ -5,6 +5,8 @@ import { DrumKit } from './DrumKit'
 import { LIFT_GAIN, SynthChannel } from './SynthChannel'
 
 import type { MixPart, SynthPart } from './types'
+import { PartEqStage } from './PartEqStage'
+import type { SongMix } from '../../mix/plan'
 
 export type { MixPart, SynthPart }
 
@@ -23,6 +25,10 @@ type TickOf<T> = T extends Ticker<infer K> ? K : Tick
 export class AudioEngine<T extends Ticker = Conductor> {
   private readonly master = new Tone.Limiter(-1)
   private readonly masterVolume = new Tone.Volume(-2)
+  /** The self-fixing mix's master gain (to release loudness), before the volume and limiter. */
+  private readonly masterTrim = new Tone.Volume(0)
+  /** The self-fixing mix's EQ per part. Flat until a mix is made. */
+  private readonly eqs: Record<MixPart, PartEqStage> = { drums: new PartEqStage(), bass: new PartEqStage(), chords: new PartEqStage(), lead: new PartEqStage() }
   private readonly recorder = new Tone.Recorder()
   private readonly bandKit = new DrumKit()
   private readonly liveKit = new DrumKit()
@@ -35,12 +41,14 @@ export class AudioEngine<T extends Ticker = Conductor> {
   private constructor(readonly conductor: T, patches: Record<SynthPart, SynthPatch>, private readonly onTick: (tick: TickOf<T>) => void) {
     this.masterVolume.chain(this.master, Tone.getDestination())
     this.master.connect(this.recorder)
+    this.masterTrim.connect(this.masterVolume)
     this.mixers = {
-      drums: new Tone.Volume(0).connect(this.masterVolume),
-      bass: new Tone.Volume(0).connect(this.masterVolume),
-      chords: new Tone.Volume(0).connect(this.masterVolume),
-      lead: new Tone.Volume(0).connect(this.masterVolume),
+      drums: new Tone.Volume(0).connect(this.eqs.drums.input),
+      bass: new Tone.Volume(0).connect(this.eqs.bass.input),
+      chords: new Tone.Volume(0).connect(this.eqs.chords.input),
+      lead: new Tone.Volume(0).connect(this.eqs.lead.input),
     }
+    for (const eq of Object.values(this.eqs)) eq.output.connect(this.masterTrim)
     this.bandKit.output.connect(this.mixers.drums)
     this.liveKit.output.connect(this.mixers.drums)
     this.channels = {
@@ -171,6 +179,12 @@ export class AudioEngine<T extends Ticker = Conductor> {
     node.volume.value = level <= 0 ? -Infinity : Tone.gainToDb(level)
   }
 
+  /** Applies a self-fixing mix's EQ and master gain (no mix: flat, 0 dB). */
+  setMix(mix?: SongMix) {
+    for (const part of Object.keys(this.eqs) as MixPart[]) this.eqs[part].apply(mix?.eq[part])
+    this.masterTrim.volume.value = Math.max(-12, Math.min(12, mix?.masterDb ?? 0))
+  }
+
   setMasterLevel(level: number) {
     this.masterVolume.volume.value = level <= 0 ? -Infinity : Tone.gainToDb(level)
   }
@@ -201,6 +215,8 @@ export class AudioEngine<T extends Ticker = Conductor> {
     Object.values(this.mixers).forEach((node) => node.dispose())
     this.master.dispose()
     this.masterVolume.dispose()
+    this.masterTrim.dispose()
+    for (const eq of Object.values(this.eqs)) eq.dispose()
     this.recorder.dispose()
   }
 }

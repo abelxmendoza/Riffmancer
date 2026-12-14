@@ -3,7 +3,7 @@ import { zipSync } from 'fflate'
 import type { DrumVoice } from '../../beatmaker/genres'
 import type { SongSpec } from '../spec'
 import { bandlabReadme, MIDI_PARTS, partMidis, patternsToMidi, songToMidi, trackName, type MidiPart } from './midi'
-import { renderPart, sumBuffers } from './render'
+import { limitedMix, renderPart, sumBuffers } from './render'
 
 /**
  * "Send to BandLab": one zip with the song as MIDI (whole and per part), the song kit's drum
@@ -30,7 +30,9 @@ export async function bandlabZip(song: SongSpec, options: { samples?: Partial<Re
     }
     if (stems.length) {
       options.onStage?.('Mixing…')
-      const mix = sumBuffers(stems, (channels, length, rate) => new AudioBuffer({ numberOfChannels: channels, length, sampleRate: rate }))
+      const make = (channels: number, length: number, rate: number) => new AudioBuffer({ numberOfChannels: channels, length, sampleRate: rate })
+      // With a self-fixed mix, the master gain and a limiter bring it to release loudness; otherwise the plain sum.
+      const mix = song.mix ? limitedMix(stems, song.mix.masterDb, make) : sumBuffers(stems, make)
       files['mix.wav'] = new Uint8Array(audioBufferToWav(mix))
     }
   }
