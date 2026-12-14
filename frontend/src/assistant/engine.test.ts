@@ -126,4 +126,14 @@ describe('assistant brain', () => {
     const sendToLab = respond('send my take to stem lab', ctx)
     expect(sendToLab.actions).toEqual([{ type: 'ingestTake', separate: false }])
   })
+
+  it('switches between keyboard, guitar, and bass fretboards and tunings without muting bass', () => {
+    expect(respond('switch to guitar fretboard', ctx).actions).toEqual([{ type: 'instrument', view: 'guitar', tuning: undefined, playMode: undefined }])
+    expect(respond('drop d bass', ctx).actions).toEqual([{ type: 'instrument', view: 'bass', tuning: 'bass-drop-d', playMode: undefined }])
+    expect(respond('5 string bass', ctx).actions).toEqual([{ type: 'instrument', view: 'bass', tuning: 'bass-5-string', playMode: undefined }])
+    expect(respond('drop c with power chords', ctx).actions).toEqual([{ type: 'instrument', view: 'guitar', tuning: 'guitar-drop-c', playMode: 'power' }])
+    expect(respond('show keyboard', ctx).actions).toEqual([{ type: 'instrument', view: 'keyboard', tuning: undefined, playMode: undefined }])
+    // Still mutes bass when asked to drop the bass.
+    expect(respond('drop the bass', ctx).actions).toEqual([{ type: 'part', part: 'bass', on: false }])
+  })
 })

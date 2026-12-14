@@ -1,3 +1,4 @@
+import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/fretboard'
 import type { KeyboardMode } from '../beatmaker/input/keymap'
 import type { ScaleName } from '../beatmaker/theory'
 
@@ -14,6 +15,7 @@ export type BeatAction =
   | { type: 'key'; root?: number; scale?: ScaleName }
   | { type: 'part'; part: 'drums' | 'bass' | 'chords'; on: boolean }
   | { type: 'keyboardMode'; mode: KeyboardMode }
+  | { type: 'instrument'; view?: InstrumentView; tuning?: TuningId; playMode?: FretboardPlayMode }
   | { type: 'synth'; tweak: SynthTweak }
   | { type: 'record'; on: boolean }
   | { type: 'ingestTake'; separate?: boolean }

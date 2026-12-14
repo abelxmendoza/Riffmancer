@@ -1,3 +1,4 @@
+import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/fretboard'
 import { GENRES, getGenre } from '../beatmaker/genres'
 import { NOTE_NAMES, SCALE_LABELS, type ScaleName } from '../beatmaker/theory'
 import type { Route } from '../lib/route'
@@ -109,7 +110,8 @@ const ANSWERS: [RegExp, string][] = [
   [/\bstem ?lab\b|\bstems?\b|\bsplit (a )?song\b/, 'The Stem Lab splits a finished song into vocals, drums, bass and everything else so a band can rehearse it. It needs the local Riffmancer server running. Say "open the stem lab" to go there.'],
   [/\bwhat genres\b|\bwhich genres\b|\blist (the )?genres\b|\bgenres\?/, `I can play ${GENRES.filter((genre) => genre.primary).map((genre) => genre.name).join(', ')}, plus ${GENRES.filter((genre) => !genre.primary).map((genre) => genre.name).join(' and ')}. Just say one, like "make it reggaeton".`],
   [/\bwho are you\b|\bwhat are you\b|\byour name\b/, `I'm ${ASSISTANT_NAME}, Riffmancer's roadie. Bone head, headstock hair, piano-key teeth. I set up the band, explain the buttons, and keep you out of music-theory homework.`],
-  [/\bwhat (is|does) riffmancer\b|\bwhat can (you|i) do\b|\bhelp\b|\bhow (does this|do i start|does it work)\b/, `Pick a genre, press play, and the band starts. Left side of your keyboard picks chords (the band follows), right side plays the synth, and every note fits. Ask me things like "make a punk beat at 190", "add a fill", "switch to beat B", "make the synth darker", "no bass" or "start recording".`],
+  [/\bfretboard\b|\bguitar neck\b|\bbass neck\b|\bdrop [dc]\b|\bpower chord mode\b/, 'Switch Panel 2 between Keyboard, Guitar (6-string), and Bass (4- or 5-string). Click any fret or drag along a string to slide, use Power Chords for one-click power chords that guide the band, or tap Strum on the right edge. Your computer keyboard rows (1–0, Q–P, A–;, Z–/) also play the 4 lowest strings fret-by-fret.'],
+  [/\bwhat (is|does) riffmancer\b|\bwhat can (you|i) do\b|\bhelp\b|\bhow (does this|do i start|does it work)\b/, `Pick a genre, press play, and the band starts. Play on the keyboard, guitar fretboard, or bass neck — every note snaps into the key. Ask me things like "make a punk beat at 190", "switch to guitar fretboard", "drop d bass", "add a fill", "make the synth darker", or "start recording".`],
 ]
 
 const isQuestion = (text: string) => /\?$|^(how|what|why|where|when|can|does|do|is|which|who)\b/.test(text)
@@ -206,15 +208,44 @@ export function respond(input: string, context: EngineContext): Reply {
   if (/\b(mutate|surprise me|remix|shake (it )?up|randomi[sz]e|variation)\b/.test(text)) { actions.push({ type: 'mutate' }); said.push('mutated the drums') }
   if (/\b(reset|start over|default)\b/.test(text)) { actions.push({ type: 'reset' }); said.push('reset to the genre preset') }
 
+  const partText = text.replace(/\bdrop [dc]\b|\bpower chords?( mode)?\b/g, '')
   for (const [pattern, part] of PART_WORDS) {
-    if (!pattern.test(text)) continue
-    if (/\b(no|mute|drop|kill|remove|without|turn off|lose)\b/.test(text)) { actions.push({ type: 'part', part, on: false }); said.push(`muted the ${part}`) }
-    else if (/\b(bring back|unmute|add|turn on|with)\b/.test(text) && !/\badd (a )?fill\b/.test(text)) { actions.push({ type: 'part', part, on: true }); said.push(`${part} are back`) }
+    if (!pattern.test(partText)) continue
+    if (/\b(no|mute|drop|kill|remove|without|turn off|lose)\b/.test(partText)) { actions.push({ type: 'part', part, on: false }); said.push(`muted the ${part}`) }
+    else if (/\b(bring back|unmute|add|turn on|with)\b/.test(partText) && !/\badd (a )?fill\b/.test(partText)) { actions.push({ type: 'part', part, on: true }); said.push(`${part} are back`) }
   }
 
   if (/\bdrum pads? mode\b|\bkeys? (as|are) drums\b|\bevery key (a|is a) drum\b/.test(text)) { actions.push({ type: 'keyboardMode', mode: 'drums' }); said.push('every key is a drum now') }
   else if (/\bsynth only\b|\bmelody mode\b/.test(text)) { actions.push({ type: 'keyboardMode', mode: 'synth' }); said.push('every key plays the synth now') }
   else if (/\bband mode\b/.test(text)) { actions.push({ type: 'keyboardMode', mode: 'band' }); said.push('back to Band mode') }
+
+  let instrumentView: InstrumentView | undefined
+  let tuning: TuningId | undefined
+  let playMode: FretboardPlayMode | undefined
+  if (/\b(5[\s-]?string|five[\s-]?string)\s+bass\b/.test(text)) { instrumentView = 'bass'; tuning = 'bass-5-string' }
+  else if (/\bdrop d\s+bass\b|\bbass\s+(in\s+)?drop d\b/.test(text)) { instrumentView = 'bass'; tuning = 'bass-drop-d' }
+  else if (/\bdrop c\b/.test(text)) { instrumentView = 'guitar'; tuning = 'guitar-drop-c' }
+  else if (/\bdrop d\b/.test(text)) { instrumentView = 'guitar'; tuning = 'guitar-drop-d' }
+  else if (/\b(bass (fretboard|neck|view)|switch to bass|show (the )?bass( fretboard| neck)?|use bass)\b/.test(text)) { instrumentView = 'bass' }
+  else if (/\b(guitar (fretboard|neck|view)|switch to guitar|show (the )?guitar( fretboard| neck)?|use guitar|fretboard)\b/.test(text)) { instrumentView = 'guitar' }
+  else if (/\b(switch to (the )?(keyboard|piano)|show (the )?(keyboard|piano)|(keyboard|piano) view)\b/.test(text)) { instrumentView = 'keyboard' }
+
+  if (/\bpower chords?( mode)?\b/.test(text)) playMode = 'power'
+  else if (/\b(riff mode|single notes? mode)\b/.test(text)) playMode = 'notes'
+
+  if (instrumentView || tuning || playMode) {
+    actions.push({ type: 'instrument', view: instrumentView, tuning, playMode })
+    const partsSaid: string[] = []
+    if (instrumentView === 'guitar') partsSaid.push('switched to the guitar fretboard')
+    else if (instrumentView === 'bass') partsSaid.push('switched to the bass fretboard')
+    else if (instrumentView === 'keyboard') partsSaid.push('switched back to the keyboard')
+    if (tuning === 'guitar-drop-d' || tuning === 'bass-drop-d') partsSaid.push('tuned to Drop D')
+    else if (tuning === 'guitar-drop-c') partsSaid.push('tuned to Drop C')
+    else if (tuning === 'bass-5-string') partsSaid.push('loaded the 5-string bass')
+    if (playMode === 'power') partsSaid.push('turned on Power Chords mode')
+    else if (playMode === 'notes') partsSaid.push('switched to Riff / Notes mode')
+    said.push(partsSaid.join(', '))
+  }
 
   if (/\b(start|begin) recording\b|^record\b|\brecord (a take|this|it)\b/.test(text)) { actions.push({ type: 'record', on: true }); said.push('recording') }
   else if (/\bstop recording\b/.test(text)) { actions.push({ type: 'record', on: false }); said.push('stopped recording; your take is saved in the recorder above me') }

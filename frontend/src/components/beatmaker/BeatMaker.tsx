@@ -2,6 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BandSong, Tick } from '../../beatmaker/conductor'
 import type { AudioEngine } from '../../beatmaker/engine/AudioEngine'
 import type { MixPart, SynthPart } from '../../beatmaker/engine/types'
+import {
+  FRET_COUNT,
+  getTuning,
+  mapComputerKeyToFret,
+  powerChordForFret,
+  resolveFretMidi,
+  tuningsFor,
+  type FretboardPlayMode,
+  type InstrumentView,
+  type TuningId,
+} from '../../beatmaker/fretboard'
 import { getGenre, type DrumVoice, type SynthPatch } from '../../beatmaker/genres'
 import { mapComputerKey, mapMidiNote, type KeyboardMode, type PlayAction } from '../../beatmaker/input/keymap'
 import { MidiInput, type MidiStatus } from '../../beatmaker/input/midi'
@@ -14,12 +25,51 @@ import { addTake, getTakes, ingestTake } from '../../takes/store'
 import { PauseIcon, PlayIcon } from '../Icons'
 import { DrumGrid } from './DrumGrid'
 import { DrumPads } from './DrumPads'
+import { FretboardView, fretKey } from './FretboardView'
 import { GenrePicker } from './GenrePicker'
 import { KeyboardView } from './KeyboardView'
 import { Panel, Slider, Toggle } from './Slider'
 import { SynthPanel } from './SynthPanel'
 
 type Held = { action: PlayAction; notes: number[] }
+type HeldFret = { channel: 'lead' | 'chords' | 'bass'; notes: number[]; positions: string[]; stringIndex: number }
+
+interface InstrumentPrefs {
+  view: InstrumentView
+  guitarTuning: TuningId
+  bassTuning: TuningId
+  playMode: FretboardPlayMode
+  fretOffset: number
+}
+
+const INSTRUMENT_STORAGE_KEY = 'riffmancer.beatmaker.instrument'
+const DEFAULT_INSTRUMENT: InstrumentPrefs = {
+  view: 'keyboard',
+  guitarTuning: 'guitar-standard',
+  bassTuning: 'bass-standard',
+  playMode: 'notes',
+  fretOffset: 0,
+}
+
+function loadInstrumentPrefs(): InstrumentPrefs {
+  try {
+    const raw = window.localStorage.getItem(INSTRUMENT_STORAGE_KEY)
+    if (!raw) return DEFAULT_INSTRUMENT
+    const parsed = JSON.parse(raw) as Partial<InstrumentPrefs>
+    const view: InstrumentView = parsed.view === 'guitar' || parsed.view === 'bass' || parsed.view === 'keyboard' ? parsed.view : 'keyboard'
+    const playMode: FretboardPlayMode = parsed.playMode === 'power' ? 'power' : 'notes'
+    const fretOffset = typeof parsed.fretOffset === 'number' ? Math.max(0, Math.min(FRET_COUNT - 9, Math.round(parsed.fretOffset))) : 0
+    return {
+      view,
+      guitarTuning: parsed.guitarTuning?.startsWith('guitar-') ? parsed.guitarTuning : DEFAULT_INSTRUMENT.guitarTuning,
+      bassTuning: parsed.bassTuning?.startsWith('bass-') ? parsed.bassTuning : DEFAULT_INSTRUMENT.bassTuning,
+      playMode,
+      fretOffset,
+    }
+  } catch {
+    return DEFAULT_INSTRUMENT
+  }
+}
 
 const SPLITS = [48, 60, 72]
 
@@ -46,12 +96,24 @@ export function BeatMaker() {
   const [synthPart, setSynthPart] = useState<SynthPart>('lead')
   const [midiStatus, setMidiStatus] = useState<MidiStatus>({ state: 'pending' })
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set())
+  const [activeFretPositions, setActiveFretPositions] = useState<Set<string>>(new Set())
   const [activePads, setActivePads] = useState<Set<DrumVoice>>(new Set())
+  const [instrument, setInstrument] = useState<InstrumentPrefs>(loadInstrumentPrefs)
+  const instrumentRef = useRef(instrument)
+  instrumentRef.current = instrument
   const held = useRef(new Map<string, Held>())
+  const heldFrets = useRef(new Map<string, HeldFret>())
   /** Keys currently down, including ones pressed before audio finished starting. */
   const pressed = useRef(new Set<string>())
 
   useEffect(() => { saveSession(session) }, [session])
+  useEffect(() => {
+    try { window.localStorage.setItem(INSTRUMENT_STORAGE_KEY, JSON.stringify(instrument)) } catch { /* storage blocked */ }
+  }, [instrument])
+
+  const updateInstrument = useCallback((changes: Partial<InstrumentPrefs> | ((current: InstrumentPrefs) => InstrumentPrefs)) => {
+    setInstrument((current) => (typeof changes === 'function' ? changes(current) : { ...current, ...changes }))
+  }, [])
 
   const update = useCallback((changes: Partial<Session> | ((current: Session) => Partial<Session>)) => {
     setSession((current) => ({ ...current, ...(typeof changes === 'function' ? changes(current) : changes) }))
@@ -182,6 +244,84 @@ export function BeatMaker() {
     }
   }, [])
 
+  const stopFret = useCallback((source: string) => {
+    pressed.current.delete(source)
+    const entry = heldFrets.current.get(source)
+    if (!entry) return
+    heldFrets.current.delete(source)
+    const engine = engineRef.current
+    if (entry.channel === 'bass') engine?.releaseBass(entry.notes)
+    else if (entry.channel === 'chords') engine?.releaseChord(entry.notes)
+    else entry.notes.forEach((midi) => engine?.releaseLead(midi))
+    setActiveNotes((now) => { const next = new Set(now); entry.notes.forEach((note) => next.delete(note)); return next })
+    setActiveFretPositions((now) => { const next = new Set(now); entry.positions.forEach((pos) => next.delete(pos)); return next })
+  }, [])
+
+  const startFret = useCallback(async (source: string, stringIndex: number, fret: number, velocity = 0.85) => {
+    pressed.current.add(source)
+    let engine: AudioEngine
+    try { engine = await ensureEngine() } catch { return }
+    if (!pressed.current.has(source)) return
+
+    // Enforce per-string monophony like a real neck: fretting a string replaces any other note on that string.
+    for (const [otherSource, entry] of heldFrets.current.entries()) {
+      if (otherSource !== source && entry.stringIndex === stringIndex) {
+        stopFret(otherSource)
+      }
+    }
+
+    const current = sessionRef.current
+    const prefs = instrumentRef.current
+    const activeTuning = getTuning(prefs.view === 'bass' ? prefs.bassTuning : prefs.guitarTuning)
+    const isBass = activeTuning.instrument === 'bass'
+
+    if (prefs.playMode === 'power') {
+      const shape = powerChordForFret(activeTuning, stringIndex, fret, current.root, current.scale, current.keyboard.scaleLock)
+      if (shape.degree !== undefined) {
+        setDegree(shape.degree)
+        if (captureRef.current && engine.playing) {
+          const slot = engine.conductor.bar % current.progression.length
+          setSession((now) => ({ ...now, progression: now.progression.map((degree, index) => (index === slot ? shape.degree! : degree)) }))
+        }
+      }
+      const channel = isBass ? 'bass' : 'chords'
+      if (isBass) engine.pressBass(shape.notes, velocity)
+      else engine.pressChord(shape.notes, velocity)
+      const positions = shape.positions.map((pos) => fretKey(pos.stringIndex, pos.fret))
+      heldFrets.current.set(source, { channel, notes: shape.notes, positions, stringIndex })
+      setActiveNotes((now) => new Set([...now, ...shape.notes]))
+      setActiveFretPositions((now) => new Set([...now, ...positions]))
+      return
+    }
+
+    const midi = resolveFretMidi(activeTuning, stringIndex, fret, current.root, current.scale, current.keyboard.scaleLock)
+    const resolvedFret = Math.max(0, Math.min(FRET_COUNT, midi - activeTuning.strings[stringIndex]))
+    const posKey = fretKey(stringIndex, resolvedFret)
+    const channel = isBass ? 'bass' : 'lead'
+    if (isBass) engine.pressBass([midi], velocity)
+    else engine.pressLead(midi, velocity)
+    heldFrets.current.set(source, { channel, notes: [midi], positions: [posKey], stringIndex })
+    setActiveNotes((now) => new Set(now).add(midi))
+    setActiveFretPositions((now) => new Set(now).add(posKey))
+  }, [ensureEngine, setDegree, stopFret])
+
+  const strumCurrentChord = useCallback(async () => {
+    let engine: AudioEngine
+    try { engine = await ensureEngine() } catch { return }
+    const current = sessionRef.current
+    const prefs = instrumentRef.current
+    const degree = tick?.degree ?? liveDegree ?? current.progression[0]
+    const activeGenre = getGenre(current.genreId)
+    const baseNotes = chordNotesFor({ root: current.root, scale: current.scale, degree }, activeGenre.voicing)
+    const isBass = prefs.view === 'bass'
+    const notes = isBass ? [baseNotes[0] - 12, baseNotes[0] - 5] : baseNotes
+    engine.strum(notes, 0.88, isBass ? 'bass' : 'chords')
+    setActiveNotes((now) => new Set([...now, ...notes]))
+    window.setTimeout(() => {
+      setActiveNotes((now) => { const next = new Set(now); notes.forEach((note) => next.delete(note)); return next })
+    }, 220)
+  }, [ensureEngine, liveDegree, tick?.degree])
+
   const keymapSettings = useCallback(() => {
     const current = sessionRef.current
     return { ...current.keyboard, root: current.root, scale: current.scale }
@@ -204,16 +344,30 @@ export function BeatMaker() {
     const down = (event: KeyboardEvent) => {
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return
       if (event.code === 'Space') { event.preventDefault(); void togglePlay(); return }
+      const prefs = instrumentRef.current
+      if (prefs.view !== 'keyboard') {
+        if (event.key === '[') { event.preventDefault(); updateInstrument((cur) => ({ ...cur, fretOffset: Math.max(0, cur.fretOffset - 3) })); return }
+        if (event.key === ']') { event.preventDefault(); updateInstrument((cur) => ({ ...cur, fretOffset: Math.min(FRET_COUNT - 9, cur.fretOffset + 3) })); return }
+        const activeTuning = getTuning(prefs.view === 'bass' ? prefs.bassTuning : prefs.guitarTuning)
+        const position = mapComputerKeyToFret(event.key, activeTuning, prefs.fretOffset)
+        if (!position) return
+        event.preventDefault()
+        void startFret(`key:${event.code}`, position.stringIndex, position.fret, 0.85)
+        return
+      }
       const action = mapComputerKey(event.key, keymapSettings())
       if (!action) return
       event.preventDefault()
       void start(`key:${event.code}`, action, 0.85)
     }
-    const up = (event: KeyboardEvent) => stop(`key:${event.code}`)
+    const up = (event: KeyboardEvent) => {
+      stop(`key:${event.code}`)
+      stopFret(`key:${event.code}`)
+    }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
-  }, [start, stop, togglePlay, keymapSettings])
+  }, [start, stop, startFret, stopFret, togglePlay, keymapSettings, updateInstrument])
 
   const changeGenre = (id: string) => {
     const next = sessionForGenre(getGenre(id), sessionRef.current)
@@ -289,6 +443,19 @@ export function BeatMaker() {
       case 'key': update((current) => ({ root: action.root ?? current.root, scale: action.scale ?? current.scale })); break
       case 'part': update((current) => ({ parts: { ...current.parts, [action.part]: action.on } })); break
       case 'keyboardMode': setKeyboard({ mode: action.mode }); break
+      case 'instrument':
+        updateInstrument((current) => {
+          const nextView: InstrumentView = action.view
+            ?? (action.tuning?.startsWith('bass-') ? 'bass' : action.tuning?.startsWith('guitar-') ? 'guitar' : current.view === 'keyboard' ? 'guitar' : current.view)
+          return {
+            ...current,
+            view: nextView,
+            guitarTuning: action.tuning?.startsWith('guitar-') ? action.tuning : current.guitarTuning,
+            bassTuning: action.tuning?.startsWith('bass-') ? action.tuning : current.bassTuning,
+            playMode: action.playMode ?? current.playMode,
+          }
+        })
+        break
       case 'synth': update((current) => ({ patches: { ...current.patches, lead: tweakPatch(current.patches.lead, action.tweak), chords: tweakPatch(current.patches.chords, action.tweak) } })); break
       case 'record': if (Boolean(engineRef.current?.isRecording) !== action.on) void toggleRecording(); break
       case 'ingestTake': {
@@ -356,33 +523,121 @@ export function BeatMaker() {
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Panel title="2 · Play your keyboard" actions={<MidiBadge status={midiStatus} />}>
+        <Panel
+          title={instrument.view === 'keyboard' ? '2 · Play your keyboard' : instrument.view === 'guitar' ? '2 · Play your guitar' : '2 · Play your bass'}
+          actions={<MidiBadge status={midiStatus} />}
+        >
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            {([['band', 'Band mode'], ['synth', 'Synth only'], ['drums', 'Drum pads']] as [KeyboardMode, string][]).map(([mode, label]) => (
-              <Toggle key={mode} on={session.keyboard.mode === mode} label={label} onClick={() => setKeyboard({ mode })} />
-            ))}
-            {session.keyboard.mode === 'band' && (
-              <label className="ml-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-foreground/50">Split at
-                <select className="rounded-lg border border-foreground/10 bg-background px-2 py-1 text-xs text-foreground" value={session.keyboard.splitNote} onChange={(event) => setKeyboard({ splitNote: Number(event.target.value) })}>
-                  {SPLITS.map((note) => <option key={note} value={note}>{noteName(note)}</option>)}
-                </select>
-              </label>
+            <div className="inline-flex rounded-full border border-foreground/15 bg-background/70 p-0.5" role="group" aria-label="Instrument view">
+              {([['keyboard', 'Keyboard'], ['guitar', 'Guitar'], ['bass', 'Bass']] as [InstrumentView, string][]).map(([view, label]) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={instrument.view === view}
+                  onClick={() => updateInstrument({ view })}
+                  className={`rounded-full px-3 py-1 text-xs font-black uppercase tracking-wider transition ${
+                    instrument.view === view
+                      ? 'bg-primary text-background'
+                      : 'text-foreground/55 hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <span className="h-5 w-px bg-foreground/10" />
+
+            {instrument.view === 'keyboard' ? (
+              <>
+                {([['band', 'Band mode'], ['synth', 'Synth only'], ['drums', 'Drum pads']] as [KeyboardMode, string][]).map(([mode, label]) => (
+                  <Toggle key={mode} on={session.keyboard.mode === mode} label={label} onClick={() => setKeyboard({ mode })} />
+                ))}
+                {session.keyboard.mode === 'band' && (
+                  <label className="ml-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-foreground/50">Split at
+                    <select className="rounded-lg border border-foreground/10 bg-background px-2 py-1 text-xs text-foreground" value={session.keyboard.splitNote} onChange={(event) => setKeyboard({ splitNote: Number(event.target.value) })}>
+                      {SPLITS.map((note) => <option key={note} value={note}>{noteName(note)}</option>)}
+                    </select>
+                  </label>
+                )}
+              </>
+            ) : (
+              <>
+                {([['notes', 'Riff / Notes'], ['power', 'Power Chords']] as [FretboardPlayMode, string][]).map(([mode, label]) => (
+                  <Toggle key={mode} on={instrument.playMode === mode} label={label} onClick={() => updateInstrument({ playMode: mode })} />
+                ))}
+                <label className="ml-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-foreground/50">Tuning
+                  <select
+                    aria-label="Fretboard tuning"
+                    className="rounded-lg border border-foreground/10 bg-background px-2 py-1 text-xs normal-case tracking-normal text-foreground"
+                    value={instrument.view === 'bass' ? instrument.bassTuning : instrument.guitarTuning}
+                    onChange={(event) => {
+                      const nextTuning = event.target.value as TuningId
+                      updateInstrument(instrument.view === 'bass' ? { bassTuning: nextTuning } : { guitarTuning: nextTuning })
+                    }}
+                  >
+                    {tuningsFor(instrument.view).map((option) => (
+                      <option key={option.id} value={option.id}>{option.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="inline-flex items-center gap-1 rounded-full border border-foreground/10 bg-background/60 px-2 py-0.5 text-[11px] font-bold text-foreground/60">
+                  <button
+                    type="button"
+                    aria-label="Shift fret window down"
+                    onClick={() => updateInstrument((cur) => ({ ...cur, fretOffset: Math.max(0, cur.fretOffset - 3) }))}
+                    disabled={instrument.fretOffset <= 0}
+                    className="px-1 text-foreground/70 hover:text-primary disabled:opacity-30"
+                  >
+                    −
+                  </button>
+                  <span className="font-mono text-[10px]">Frets {instrument.fretOffset}–{instrument.fretOffset + 9}</span>
+                  <button
+                    type="button"
+                    aria-label="Shift fret window up"
+                    onClick={() => updateInstrument((cur) => ({ ...cur, fretOffset: Math.min(FRET_COUNT - 9, cur.fretOffset + 3) }))}
+                    disabled={instrument.fretOffset >= FRET_COUNT - 9}
+                    className="px-1 text-foreground/70 hover:text-primary disabled:opacity-30"
+                  >
+                    +
+                  </button>
+                </div>
+              </>
             )}
-            <Toggle on={session.keyboard.scaleLock} label="No wrong notes" onClick={() => setKeyboard({ scaleLock: !session.keyboard.scaleLock })} title="Every key snaps to the song's key" />
+
+            <Toggle on={session.keyboard.scaleLock} label="No wrong notes" onClick={() => setKeyboard({ scaleLock: !session.keyboard.scaleLock })} title="Every key or fret snaps to the song's key" />
           </div>
-          <KeyboardView
-            low={pianoRange.low}
-            high={pianoRange.high}
-            mode={session.keyboard.mode}
-            splitNote={session.keyboard.splitNote}
-            root={session.root}
-            scale={session.scale}
-            scaleLock={session.keyboard.scaleLock}
-            active={activeNotes}
-            onPress={(note) => void start(`screen:${note}`, mapMidiNote(note, 0, keymapSettings()), 0.85)}
-            onRelease={(note) => stop(`screen:${note}`)}
-          />
-          <HowTo mode={session.keyboard.mode} />
+
+          {instrument.view === 'keyboard' ? (
+            <KeyboardView
+              low={pianoRange.low}
+              high={pianoRange.high}
+              mode={session.keyboard.mode}
+              splitNote={session.keyboard.splitNote}
+              root={session.root}
+              scale={session.scale}
+              scaleLock={session.keyboard.scaleLock}
+              active={activeNotes}
+              onPress={(note) => void start(`screen:${note}`, mapMidiNote(note, 0, keymapSettings()), 0.85)}
+              onRelease={(note) => stop(`screen:${note}`)}
+            />
+          ) : (
+            <FretboardView
+              tuning={getTuning(instrument.view === 'bass' ? instrument.bassTuning : instrument.guitarTuning)}
+              playMode={instrument.playMode}
+              root={session.root}
+              scale={session.scale}
+              scaleLock={session.keyboard.scaleLock}
+              fretOffset={instrument.fretOffset}
+              activeNotes={activeNotes}
+              activePositions={activeFretPositions}
+              currentChordLabel={chord.name}
+              onFretDown={(stringIndex, fret, key) => void startFret(key, stringIndex, fret, 0.85)}
+              onFretUp={(key) => stopFret(key)}
+              onStrum={() => void strumCurrentChord()}
+            />
+          )}
+          <HowTo view={instrument.view} mode={session.keyboard.mode} playMode={instrument.playMode} />
         </Panel>
 
         <Panel title="Drum pads">
@@ -491,7 +746,21 @@ function MidiBadge({ status }: { status: MidiStatus }) {
   )
 }
 
-function HowTo({ mode }: { mode: KeyboardMode }) {
+function HowTo({ view, mode, playMode }: { view: InstrumentView; mode: KeyboardMode; playMode: FretboardPlayMode }) {
+  if (view !== 'keyboard') {
+    const label = view === 'bass' ? 'bass' : 'guitar'
+    return (
+      <div className="mt-4 grid gap-3 text-xs leading-5 text-foreground/55 sm:grid-cols-3">
+        {playMode === 'power' ? (
+          <p><strong className="text-foreground">Power Chords mode</strong> voices a full power chord from any fret you click (adapting automatically for Drop D / Drop C) and guides the backing band.</p>
+        ) : (
+          <p><strong className="text-foreground">Riff / Notes mode</strong> plays single {label} notes with real per-string muting. Drag horizontally along any string to slide.</p>
+        )}
+        <p><strong className="text-foreground">Scale guide &amp; Strum:</strong> lime dots are the key root, green dots fit the scale. Hit <strong className="text-foreground">Strum</strong> on the right to strum the band’s current chord.</p>
+        <p><strong className="text-foreground">Computer keys:</strong> rows 1–0, Q–P, A–;, Z–/ map to the 4 lowest strings fret-by-fret. Press <strong className="text-foreground">[</strong> / <strong className="text-foreground">]</strong> to shift up or down the neck, Space to play.</p>
+      </div>
+    )
+  }
   return (
     <div className="mt-4 grid gap-3 text-xs leading-5 text-foreground/55 sm:grid-cols-3">
       {mode === 'band' && (
