@@ -80,6 +80,8 @@ export function CreateScreen() {
   const [live, setLive] = useState<LiveState>('checking')
   const [flash, setFlash] = useState<Mood>()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [exportingPack, setExportingPack] = useState(false)
+  const [exportError, setExportError] = useState<string>()
   const [drawerTab, setDrawerTab] = useState<HoodTab>('part')
   /** The genre asked for with "make one like a song" (e.g. "…as punk"), used when the audio arrives. */
   const listenGenre = useRef<string | undefined>(undefined)
@@ -119,6 +121,27 @@ export function CreateScreen() {
     if (command.type === 'loop') { player.setLoopSection(index); setSelected(index) } else if (command.section) setSelected(index)
     void player.play(index, current)
   }, [player])
+
+  const exportDawPack = useCallback(async () => {
+    const current = currentVersion(historyRef.current)?.song
+    if (!current || exportingPack) return
+    setExportingPack(true)
+    setExportError(undefined)
+    try {
+      player.stop()
+      const [{ exportSongDawPack }, { download }] = await Promise.all([
+        import('../../export/engine/dawPackAudio'),
+        import('../../studio/engine/mixdown'),
+      ])
+      const result = await exportSongDawPack(current)
+      download(result.blob, result.name)
+      addBot(`📦 Exported ${result.name} — mix, stems, MIDI and README inside. Drop the stems at bar 1 in Ableton, FL Studio, Audacity, GarageBand, Reaper or any other DAW and they line up.`)
+    } catch (reason) {
+      setExportError(reason instanceof Error ? reason.message : 'DAW export failed.')
+    } finally {
+      setExportingPack(false)
+    }
+  }, [exportingPack, player])
 
   /** Records the song once in real time, hands it to the Studio with a fitting vocal preset, and opens the Studio. */
   const singOver = useCallback(async (current: SongSpec, actions?: StudioAction[]) => {
@@ -373,6 +396,7 @@ export function CreateScreen() {
       addBot(reply.text)
       return
     }
+    if (reply.exportDawPack) void exportDawPack()
     const result = runEdits(reply.edits, base)
     const isNew = reply.edits.some((edit) => edit.type === 'new_song')
     const body = isNew && result.song ? `${reply.text.replace(/song coming up(.*?)\./, `song$1: "${result.song.title}".`)}` : result.text || reply.text
@@ -380,7 +404,7 @@ export function CreateScreen() {
     setFlash(reply.mood)
     if (isNew) { player.setLoopSection(undefined); setSelected(undefined) }
     runPlay(reply.play, result.song ?? base)
-  }, [busy, live, player, runEdits, runPlay, singOver, findSamples])
+  }, [busy, exportDawPack, live, player, runEdits, runPlay, singOver, findSamples])
 
   const sendToBandlabRef = useRef<() => Promise<void>>(async () => undefined)
   const placeSoundRef = useRef<(wants?: SamplerTarget) => Promise<void>>(async () => undefined)
@@ -584,6 +608,8 @@ export function CreateScreen() {
             onRedo={() => setHistory(redo)}
             onVersion={(index) => setHistory((current) => goTo(current, index))}
             onToggleDrawer={() => setDrawerOpen((open) => !open)}
+            onExportDawPack={() => void exportDawPack()}
+            exportingDawPack={exportingPack}
             onNext={() => {
               const result = runEdits([{ type: 'next_song' }], song)
               if (result.song && result.song !== song) {
@@ -598,6 +624,7 @@ export function CreateScreen() {
             bouncing={player.bouncing}
             onSingOver={() => { if (player.bouncing) player.stop(); else { addBot(`🎤 Recording "${song.title}" into the Studio. It plays through once, then the Studio opens with a vocal preset that fits.`); void singOver(song) } }}
           />
+          {exportError && <p role="alert" className="alert-error">{exportError}</p>}
           {player.error && <p role="alert" className="alert-error">{player.error}</p>}
           <BandStagePanel guitarStrings={getGuitarTuning(song.guitar?.tuning).strings} />
           {song.songKit && <SongKitPanel song={song} busy={busy} exporting={exporting} onPiece={(piece) => kitEdit({ type: 'song_kit', piece })} onDials={(dials) => kitEdit({ type: 'song_kit', dials })} onBandlab={() => void sendToBandlab()} />}

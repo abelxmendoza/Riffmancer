@@ -10,10 +10,15 @@ import { CreateScreen } from './components/create/CreateScreen'
 import { RiffLab } from './components/riff/RiffLab'
 import { LiveMode } from './components/live/LiveMode'
 import { Workstation } from './components/workstation/Workstation'
+import { Library } from './components/library/Library'
 import { BuildBanner } from './components/BuildBanner'
 import { BuildStatus } from './components/BuildStatus'
 
-/** Four places: Create (songs), Riff Lab (your playing), Studio (vocals), Player (listen and split). One Fret everywhere. */
+/**
+ * Create (songs, incl. Play along), Riff Lab (your playing), Studio (vocals),
+ * Player (listen and split stems), Live, Keys, Library, Status. One Fret everywhere.
+ * Old #/beats and #/stems links redirect in route.ts (Create / Player).
+ */
 export default function App() {
   const route = useRoute()
   const docked = route === 'create' || route === 'riff'
@@ -29,6 +34,7 @@ export default function App() {
         {route === 'player' && <Player />}
         {route === 'live' && <LiveMode />}
         {route === 'workstation' && <Workstation />}
+        {route === 'library' && <Library />}
         {route === 'status' && <BuildStatus />}
       </div>
       {!docked && <FretChat route={route} />}

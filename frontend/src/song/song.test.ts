@@ -47,7 +47,7 @@ describe('generateSong', () => {
 describe('applyEdit', () => {
   it('targets every section of a kind', () => {
     const song = metal()
-    expect(resolveTarget(song, { kind: 'chorus' })).toEqual([2, 4, 6])
+    expect(resolveTarget(song, { kind: 'chorus' })).toEqual([2, 4, 7])
     expect(resolveTarget(song, { section: 2 })).toEqual([1])
     expect(() => resolveTarget(song, { kind: 'drop' })).toThrow(EditError)
     expect(() => resolveTarget(song, { section: 99 })).toThrow(/no section 99/)
@@ -102,7 +102,7 @@ describe('applyEdit', () => {
     ])
     expect(outcome.song.bpm).toBe(160)
     expect(outcome.summaries).toHaveLength(2)
-    expect(outcome.errors).toEqual(['there is no section 40; the song has 8'])
+    expect(outcome.errors).toEqual(['there is no section 40; the song has 9'])
     expect(outcome.song.sounds.chords.cutoff).toBeLessThan(metal().sounds.chords.cutoff)
   })
 

@@ -4,6 +4,7 @@ import { describeVocal, vocalName } from '../studio/vocalSound'
 import type { StudioAction } from './bus'
 import { parseAutomationAsk } from '../studio/automation'
 import { findGenre, findTempo, type EngineContext, type Reply } from './engine'
+import { singingTip } from '../studio/lyricEdit'
 
 type StudioReply = Pick<Reply, 'text'> & Partial<Reply>
 
@@ -13,11 +14,11 @@ const ANSWERS: [RegExp, string][] = [
   [/\blatency\b|\bout of (time|sync)\b|\b(late|early|behind|ahead)\b|\boff ?beat\b|\bdrag(ging)?\b/, 'If your takes land late, open Settings in the Studio transport and raise "Latency fix" until a clap on the beat lines up with the grid. Bluetooth headphones add 150–250 ms, so wired headphones make life much easier.'],
   [/\bheadphones?\b|\bfeedback\b|\bbleed\b|\becho(es)? of the beat\b/, 'Wear headphones while recording, otherwise the mic picks up the instrumental and you get echoes and feedback. Wired is best: Bluetooth adds a lot of delay.'],
   [/\bhow\b.*\brecord\b|\brecord(ing)? (my )?vocals?\b|\bget started\b/, 'Import your instrumental, check the lead track has the red ● armed, put on headphones and hit Record. You get a one-bar count-in, then sing. Hit Stop when done. Record again at the same spot and the new take stacks on top; pick your favourite from the take list.'],
-  [/\btakes?\b|\bcomp(ing)?\b|\btrim(ming)?\b|\bfades?\b|\bsplit\b/, 'Every time you record over the same spot, the new take stacks into the same clip. Click a clip to see its takes and pick the ★ one. To comp, put the playhead where you want to switch, hit "Split at playhead", and pick a different take for each part. Drag a selected clip\'s edges to trim it (hold Shift to snap to beats), or use "Start here" / "End here", and set fades with the Fade in and Fade out sliders. Or tell me: "split here", "fade out the vocal over 2 seconds".'],
+  [/\btakes?\b|\bcomp(ing)?\b|\btrim(ming)?\b|\bfades?\b|\bsplit\b/, 'Every time you record over the same spot, the new take stacks into the same clip. Click a clip to see its takes and pick the ★ one. To comp, put the playhead where you want to switch, hit "Split at playhead", and pick a different take for each part. Drag a selected clip\'s edges to trim it (hold Shift to snap to beats), or use "Start here" / "End here", and set fades with the Fade in and Fade out sliders. Or tell me: "split here", "fade out the vocal over 2 seconds". Turn on Loop to record take after take without stopping; each pass becomes its own take.'],
   [/\bautomat(e|ion|ing)\b|\bride\b.*\b(level|volume|fader)\b|\bvolume (changes?|over time)\b/, 'Each track has an A button that opens its volume lane. Click the lane to add a point, drag points up and down, double-click one to remove it. Or tell me: "fade the song out at the end", "duck the beat 6 dB from 0:40 to 0:55", "turn the vocal up 3 dB from 1:00 to 1:30", "clear the automation". Pan and effects can\'t be automated yet.'],
   [/\bauto ?tune\b|\bpitch (correction|fix)\b|\bmelodyne\b/, 'Pick a vocal track and set Pitch correction to Subtle (a light touch-up), Natural (in tune like a modern record) or Hard (the robotic autotune effect). It tunes to the song\'s key from the lyrics helper, or the key you sing in, and keeps your original takes. Or just say "autotune my vocals".'],
-  [/\bstems?\b|\bexport\b|\bbounce\b|\bmix ?down\b|\bdownload\b/, '"Export mix" renders the whole song through the master bus as a WAV. "Export stems" gives a zip with every track on its own, effects included, plus an all-vocals file, ready for another DAW or a mixing engineer.'],
-  [/\b(import|suno|instrumental|beat from)\b/, 'Hit "Import instrumental" and pick an MP3 or WAV (Suno exports work great). You can import several stems as separate tracks too, or send a take straight from the Beat Maker with "Send to Studio".'],
+  [/\bstems?\b|\bexport\b|\bbounce\b|\bmix ?down\b|\bdownload\b|\bableton\b|\bfl studio\b|\bfruity ?loops\b|\baudacity\b|\bgarage ?band\b|\breaper\b|\blogic\b|\bcubase\b|\bstudio one\b|\bbitwig\b|\bcakewalk\b|\bband ?lab\b|\bdaw\b/, '"Export mix" renders the whole song through the master bus as a WAV. "Export stems" gives a zip with every track on its own, effects included, plus an all-vocals file. "DAW export pack" bundles mix + stems + lyrics + a README with tempo and per-DAW import steps for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab — WAV stems line up at bar 1 in all of them, ready for any DAW or a mixing engineer. Say "export for Ableton" (or any DAW) and I will build the pack.'],
+  [/\b(import|suno|udio|instrumental|beat from)\b/, 'Hit "Import instrumental" and pick an MP3 or WAV — a song Fret generated in Create works great, as do Stem Lab stems, and Suno/Udio exports work too if you already have one (only import songs you have the rights to use). You can import several stems as separate tracks too, or send a take straight from the Beat Maker with "Send to Studio".'],
   [/\bpresets?\b|\bwhich (sound|effect)s?\b|\bvocal chain\b/, ''],
 ]
 
@@ -120,6 +121,31 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
   if (/\b(go|take me|open|show|switch)\b.*\b(studio|vocal booth)\b/.test(text) && !onStudio) {
     return { text: 'Opening the Studio. Import your instrumental, arm a vocal track and hit Record.', navigate: 'studio' }
   }
+  if (!onStudio && /\b(export|bounce|render|download|send|open|take|put)\b/.test(text) && /\bableton\b|\bfl studio\b|\bfruity ?loops\b|\baudacity\b|\bgarage ?band\b|\breaper\b|\blogic\b|\bcubase\b|\bstudio one\b|\bbitwig\b|\bcakewalk\b|\bband ?lab\b|\bdaw pack\b/.test(text)) {
+    return { text: 'Opening the Studio to build your DAW export pack — mix, stems, lyrics and an import README for Ableton, FL Studio, Audacity, GarageBand, Reaper and every other DAW.', navigate: 'studio', studioActions: [{ type: 'export', what: 'dawPack' }] }
+  }
+  if (/\b(suno|udio)\b/.test(text)) {
+    return { text: 'You don\'t need Suno — Fret generates whole songs in Create, in 20+ genres. But if you already have a Suno song, bring it in: download it as WAV or MP3, then import it in Stem Lab to split it into stems — rehearse in Live Mode with your part muted, turn stems into MIDI, sing along in the Studio, and export a DAW pack for Ableton, FL Studio, Audacity, GarageBand, Reaper or any other DAW. Only import songs you have the rights to use; your Suno plan terms govern commercial use.', navigate: 'stems' }
+  }
+  if (/\bsinging tips?\b|\bhow (do i|to) sing\b|\bvocal tips?\b/.test(text)) {
+    return { text: `🎤 ${singingTip()} Ask again for another.`, navigate: onStudio ? undefined : 'studio' }
+  }
+  const draft = text.match(/\b(?:write|draft|make)(?: me)? (?:some )?lyrics(?: about (.+))?/)
+  if (draft) {
+    return { text: 'Drafting a starter lyric scaffold in the Studio sing-along view — edit it into yours. (Offline draft: structure, not magic.)', navigate: 'studio', studioActions: [{ type: 'draftLyrics', topic: (draft[1] ?? '').trim() }] }
+  }
+  if (/\blyrics?\b|\bsing-?along\b/.test(text)) {
+    const op = /\bdarker\b|\bdark\b/.test(text) ? 'darker' as const
+      : /\bbrighter\b|\bhappier\b/.test(text) ? 'brighter' as const
+      : /\bshorter\b|\btighten\b|\btrim\b/.test(text) ? 'shorter' as const
+      : /\brhyme\b/.test(text) ? 'rhyme' as const
+      : /\bmetal\b/.test(text) ? 'metal' as const
+      : /\bgoth\b/.test(text) ? 'goth' as const
+      : /\bhook\b|\bchorus\b/.test(text) ? 'hook' as const
+      : undefined
+    if (op) return { text: `On it — ${op} lyrics (honest rule-based edit, check the sing-along view).`, navigate: 'studio', studioActions: [{ type: 'lyrics', op }] }
+    return { text: 'Lyrics live in the Studio sing-along view. I can make them darker, brighter, shorter, more metal or goth, check rhymes, or build a hook chorus.', navigate: 'studio' }
+  }
   if (!onStudio && /\b(record|track|cut) (my |some )?vocals\b/.test(text)) {
     return { text: 'Vocals happen in the Studio. Opening it now: import your instrumental, put on headphones and hit Record.', navigate: 'studio' }
   }
@@ -204,7 +230,10 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
     }
   }
 
-  if (/\b(export|bounce|mix ?down|render)\b|\bdownload\b/.test(text)) {
+  if (/\b(export|bounce|mix ?down|render|send|open|take|put)\b|\bdownload\b/.test(text) && /\bableton\b|\bfl studio\b|\bfruity ?loops\b|\baudacity\b|\bgarage ?band\b|\breaper\b|\blogic\b|\bcubase\b|\bstudio one\b|\bbitwig\b|\bcakewalk\b|\bband ?lab\b|\bdaw\b|\bpack\b/.test(text)) {
+    actions.push({ type: 'export', what: 'dawPack' })
+    said.push('building your DAW export pack (mix, stems, lyrics and import README — works in Ableton, FL Studio, Audacity, GarageBand, Reaper and every other DAW)')
+  } else if (/\b(export|bounce|mix ?down|render)\b|\bdownload\b/.test(text)) {
     const what = /\bstems?\b|\bacapella\b|\bseparate\b/.test(text) ? 'stems' : 'mix'
     actions.push({ type: 'export', what })
     said.push(what === 'stems' ? 'exporting the stems' : 'exporting the mix')

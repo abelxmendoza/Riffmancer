@@ -3,6 +3,7 @@ import { DRUM_VOICES, getGenre, GENRES, type DrumPatternText, type DrumVoice, ty
 import type { ScaleName } from '../beatmaker/theory'
 import { pick, seededRandom, newSeed, type Random } from './random'
 import type { Energy, Section, SectionKind, SongSpec } from './spec'
+import { soloLeadPattern } from '../beatmaker/solo'
 
 /**
  * Turns a genre preset into a whole song: an arrangement of sections, each with its own drums,
@@ -24,7 +25,7 @@ export const STRUCTURES: Record<string, StructureItem[]> = {
   'post-punk': POP_FORM,
   metal: [
     { kind: 'intro', bars: 4 }, { kind: 'verse', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'verse', bars: 8 },
-    { kind: 'chorus', bars: 8 }, { kind: 'breakdown', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'outro', bars: 4 },
+    { kind: 'chorus', bars: 8 }, { kind: 'solo', bars: 8 }, { kind: 'breakdown', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'outro', bars: 4 },
   ],
   punk: [
     { kind: 'intro', bars: 2 }, { kind: 'verse', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'verse', bars: 8 },
@@ -65,7 +66,7 @@ const PROGRESSIONS: Record<string, number[][]> = {
 const GENERIC_PROGRESSIONS = [[1, 6, 4, 5], [1, 4, 6, 5], [6, 4, 1, 5], [1, 5, 6, 4]]
 
 export function progressionPool(genre: GenreDefinition): number[][] {
-  return [genre.progression, ...(PROGRESSIONS[genre.id] ?? GENERIC_PROGRESSIONS)]
+  return [genre.progression, ...(PROGRESSIONS[genre.id] ?? (genre.family === 'metal' ? PROGRESSIONS.metal : GENERIC_PROGRESSIONS))]
 }
 
 /** Note rhythms for the melody: `n` starts a note, `-` holds, `.` rests. */
@@ -206,13 +207,14 @@ export function drumsForSection(genre: GenreDefinition, kind: SectionKind, energ
       break
     case 'chorus':
     case 'drop':
+    case 'solo':
       drums = pumpDrums(genre.id === 'drum-and-bass' || genre.id === 'house' || genre.id === 'ebm' ? main : alt)
       break
     case 'bridge':
       drums = genre.id === 'punk' || genre.id === 'reggaeton' ? varyDrums(alt, random, 0.2) : halfTimeDrums(main)
       break
     case 'breakdown':
-      drums = genre.id === 'metal' ? METAL_BREAKDOWN : halfTimeDrums(main)
+      drums = genre.family === 'metal' ? METAL_BREAKDOWN : halfTimeDrums(main)
       break
     case 'break':
       drums = thinDrums(main)
@@ -225,14 +227,14 @@ export function drumsForSection(genre: GenreDefinition, kind: SectionKind, energ
 }
 
 export function chordsForSection(genre: GenreDefinition, kind: SectionKind): string {
-  if (kind === 'intro' || kind === 'break' || kind === 'outro') return genre.id === 'metal' || genre.id === 'punk' ? 'X-------X-------' : 'X---------------'
-  if (kind === 'breakdown' && genre.id === 'metal') return 'X..X..X.X..X..X.'
+  if (kind === 'intro' || kind === 'break' || kind === 'outro') return genre.family === 'metal' || genre.id === 'punk' ? 'X-------X-------' : 'X---------------'
+  if (kind === 'breakdown' && genre.family === 'metal') return 'X..X..X.X..X..X.'
   if (kind === 'bridge' && genre.id !== 'punk') return 'X-------X-------'
   return genre.chords
 }
 
 export function bassForSection(genre: GenreDefinition, kind: SectionKind): string {
-  if (kind === 'breakdown' && genre.id === 'metal') return 'R..R..R.R..R..R.'
+  if (kind === 'breakdown' && genre.family === 'metal') return 'R..R..R.R..R..R.'
   if (kind === 'bridge' && genre.id !== 'punk') return 'R-------R-------'
   if (kind === 'outro') return 'R---------------'
   return genre.bass
@@ -243,7 +245,7 @@ const PASSING = [1, 3, 5, 6]
 
 /** A two-bar melody that follows the chords, in the genre's rhythm. */
 export function generateLead(genre: GenreDefinition, random: Random): string {
-  const rhythm = pick(random, LEAD_RHYTHMS[genre.id] ?? GENERIC_RHYTHMS)
+  const rhythm = pick(random, LEAD_RHYTHMS[genre.id] ?? (genre.family === 'metal' ? LEAD_RHYTHMS.metal : GENERIC_RHYTHMS))
   let current = pick(random, [0, 4, 7])
   const bar = (ending: boolean) => rhythm.split('').map((char, step) => {
     if (char !== 'n') return char
@@ -257,7 +259,7 @@ export function generateLead(genre: GenreDefinition, random: Random): string {
   return bar(false) + bar(true)
 }
 
-const ENERGY_FOR: Record<SectionKind, Energy> = { intro: 1, verse: 2, build: 2, chorus: 3, drop: 3, bridge: 2, breakdown: 3, break: 1, outro: 1 }
+const ENERGY_FOR: Record<SectionKind, Energy> = { intro: 1, verse: 2, build: 2, chorus: 3, drop: 3, bridge: 2, breakdown: 3, break: 1, solo: 3, outro: 1 }
 
 let sectionCounter = 0
 export function sectionId(): string {
@@ -303,12 +305,12 @@ export function buildSection(genre: GenreDefinition, kind: SectionKind, bars: nu
     drums: drumsForSection(genre, kind, energy, random),
     bass: bassForSection(genre, kind),
     chords: chordsForSection(genre, kind),
-    lead: loud ? material.chorusLead : material.verseLead,
+    lead: kind === 'solo' ? soloLeadPattern(genre, Math.floor(random() * 2 ** 31)) : loud ? material.chorusLead : material.verseLead,
     parts: {
       drums: kind !== 'break',
       bass: kind !== 'intro' && kind !== 'break',
       chords: true,
-      lead: loud || (kind === 'bridge' && genre.id !== 'metal'),
+      lead: loud || kind === 'solo' || (kind === 'bridge' && genre.family !== 'metal'),
     },
     fill: bars >= 4 && kind !== 'outro',
   }
@@ -328,7 +330,7 @@ export function generateSong(genreId: string, options: GenerateOptions = {}): So
   const seed = options.seed ?? newSeed()
   const random = seededRandom(seed)
   const material = songMaterial(genre, random)
-  const structure = options.structure?.length ? options.structure : STRUCTURES[genre.id] ?? POP_FORM
+  const structure = options.structure?.length ? options.structure : STRUCTURES[genre.id] ?? (genre.family === 'metal' ? STRUCTURES.metal : POP_FORM)
   return {
     version: 1,
     title: options.title?.trim() || songTitle(random),

@@ -90,7 +90,7 @@ export class SynthChannel {
     } as never)
     this.acid.apply(patch.acid ? { ...ACID_EBM, amount: patch.acid } : ACID_OFF)
     this.drive.set(driveSettings(patch, 1))
-    this.cabinet.frequency.value = Math.min(16000, (patch.drive > 0.4 ? 5200 : 12000) * (this.lifted ? LIFT.open : 1))
+    this.cabinet.frequency.value = Math.min(16000, (patch.cabinet ?? (patch.drive > 0.4 ? 5200 : 12000)) * (this.lifted ? LIFT.open : 1))
     this.chorus.wet.value = patch.chorus
     const squeeze = Math.max(0, Math.min(1, patch.compress ?? 0))
     this.compressor.threshold.value = -28 * squeeze
@@ -114,7 +114,7 @@ export class SynthChannel {
     const open = on ? LIFT.open : 1
     const sampleHz = Math.max(400, Math.min(18000, this.patch.cutoff * 4)) * open
     this.sampleTone.frequency.linearRampTo(Math.min(18000, sampleHz), ramp, time)
-    this.cabinet.frequency.linearRampTo(Math.min(16000, (this.patch.drive > 0.4 ? 5200 : 12000) * open), ramp, time)
+    this.cabinet.frequency.linearRampTo(Math.min(16000, (this.patch.cabinet ?? (this.patch.drive > 0.4 ? 5200 : 12000)) * open), ramp, time)
     this.reverb.wet.linearRampTo(Math.min(1, this.patch.reverb + (on ? LIFT.reverb : 0)), ramp, time)
     this.liftGain.volume.linearRampTo(on ? gainDb : 0, ramp, time)
   }
@@ -199,8 +199,19 @@ export class SynthChannel {
     return notes.map((note) => midiToFrequency(note + this.patch.octave * 12))
   }
 
-  play(notes: number[], duration: number, time: number, velocity: number) {
-    this.source.triggerAttackRelease(this.frequencies(notes), duration, time, velocity)
+  play(notes: number[], duration: number, time: number, velocity: number, bendSemitones = 0) {
+    const frequencies = this.frequencies(notes)
+    if (bendSemitones > 0 && duration > 0.08 && !this.sampler?.loaded) {
+      // Guitar bend: start at pitch, glide up to the bend target over the note.
+      // (A recorded instrument can't bend this way, so it plays straight below.)
+      const target = frequencies.map((frequency) => frequency * 2 ** (bendSemitones / 12))
+      this.synth.triggerAttack(frequencies, time, velocity)
+      const voices = (this.synth as unknown as { _voices?: { oscillator?: { frequency: { rampTo: (value: number, rampTime: number, startTime: number) => void } } }[] })._voices ?? []
+      voices.forEach((voice, index) => voice.oscillator?.frequency.rampTo(target[index % target.length], duration * 0.7, time))
+      this.synth.triggerRelease(target, time + duration)
+    } else {
+      this.source.triggerAttackRelease(frequencies, duration, time, velocity)
+    }
   }
 
   /** Starts notes that keep sounding until `release` (for keys held on the keyboard). */

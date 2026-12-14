@@ -13,6 +13,8 @@ import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { FxPanel, MasterPanel } from './FxPanel'
 import { Timeline } from './Timeline'
+import { SingAlong } from './SingAlong'
+import { draftLyrics, editLyrics } from '../../studio/lyricEdit'
 import { LevelMeter } from './Waveform'
 import { followGenre } from '../../theme/store'
 import { EYEBROW, PAGE_TITLE, PlayButton } from '../ui/PlayButton'
@@ -417,7 +419,7 @@ export function Studio() {
 
   // ---- Export ----
   const mixModule = useRef<Promise<MixModule> | undefined>(undefined)
-  const exportAudio = useCallback(async (what: 'mix' | 'stems') => {
+  const exportAudio = useCallback(async (what: 'mix' | 'stems' | 'dawPack') => {
     setError(undefined)
     try {
       // Finish a take in progress first, so it's saved and included in the export.
@@ -427,10 +429,12 @@ export function Studio() {
       engine.stop()
       setPlaying(false)
       const mix = await (mixModule.current ??= import('../../studio/engine/mixdown'))
-      setBusy(what === 'mix' ? 'Rendering the mix…' : 'Rendering stems…')
+      setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
       const result = what === 'mix'
         ? await mix.exportMix(projectRef.current, engine.buffers)
-        : await mix.exportStems(projectRef.current, engine.buffers, (done, total) => setBusy(`Rendering stems… ${done}/${total}`))
+        : what === 'dawPack'
+          ? await (await import('../../export/engine/dawPackAudio')).exportStudioDawPack(projectRef.current, engine.buffers, (done, total) => setBusy(`Building DAW export pack… ${done}/${total}`))
+          : await mix.exportStems(projectRef.current, engine.buffers, (done, total) => setBusy(`Rendering stems… ${done}/${total}`))
       mix.download(result.blob, result.name)
       setNotice(`Exported ${result.name}.`)
     } catch (reason) {
@@ -623,6 +627,8 @@ export function Studio() {
       case 'loop': update((current) => ({ ...current, loop: { ...current.loop, on: action.on, end: current.loop.end > current.loop.start ? current.loop.end : current.loop.start + secondsPerBar(current.bpm) * 4 } })); break
       case 'tempo': update((current) => ({ ...current, bpm: Math.max(50, Math.min(240, action.bpm ?? current.bpm + (action.delta ?? 0))) })); break
       case 'import': fileInput.current?.click(); break
+      case 'lyrics': update((current) => { const result = editLyrics(current.lyrics?.text ?? '', action.op); setNotice(result.summary); return { ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text: result.lyrics } } }); break
+      case 'draftLyrics': update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text: draftLyrics(action.topic, current.genre) } })); setNotice('Drafted a starter lyric scaffold — make it yours in the sing-along view.'); break
       case 'customPreset': applyToSelected(saveUserPreset(action.name, action.chain, action.description).id); break
       case 'matchReference': {
         const current = projectRef.current
@@ -807,14 +813,21 @@ export function Studio() {
         <section className="grid gap-4 rounded-3xl border border-dashed border-foreground/15 bg-foreground/[0.015] p-6 sm:grid-cols-[120px_minmax(0,1fr)] sm:items-center">
           <img src="/riffmancer-emblem.webp" width={120} height={120} alt="" className="emblem mx-auto hidden w-28 rounded-2xl sm:block" />
           <ol className="space-y-1.5 text-sm text-foreground/70">
-            <li><strong className="text-foreground">1. Import</strong> your instrumental (a Suno MP3 or WAV, Stem Lab stems, or a Beat Maker take).</li>
+            <li><strong className="text-foreground">1. Import</strong> your instrumental (a song Fret generated in Create, Stem Lab stems, a Beat Maker take — or, optionally, an MP3/WAV from elsewhere like Suno). Only import songs you have the rights to use.</li>
             <li><strong className="text-foreground">2. Pick your genre</strong> above. Every vocal track gets that genre's chain.</li>
             <li><strong className="text-foreground">3. Record:</strong> headphones on, hit ● (or R). You get a count-in, then sing. Record again at the same spot to stack takes.</li>
-            <li><strong className="text-foreground">4. Export</strong> the mix or stems as WAV when it slaps.</li>
+            <li><strong className="text-foreground">4. Export</strong> the mix, stems, or a DAW export pack (mix + stems + lyrics + README) for Ableton, FL Studio, Audacity, GarageBand, Reaper and every other DAW.</li>
           </ol>
         </section>
       )}
 
+      <SingAlong
+        lyrics={project.lyrics?.text ?? ''}
+        genre={project.genre}
+        durationSeconds={length}
+        getSeconds={() => (engineRef.current && (engineRef.current.playing || engineRef.current.isRecording) ? engineRef.current.position : playheadRef.current)}
+        onLyrics={(text) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text } }))}
+      />
       {project.tracks.some((track) => track.kind === 'instrumental' && track.clips.length) && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-secondary/30 bg-secondary/5 px-4 py-2 text-xs">
           <span className="font-black uppercase tracking-wider text-secondary">🎙️ Karaoke</span>
@@ -848,6 +861,7 @@ export function Studio() {
         <span className="ml-auto flex gap-2">
           <button type="button" onClick={() => void exportAudio('mix')} disabled={Boolean(busy)} className="btn-primary">Export mix (WAV)</button>
           <button type="button" onClick={() => void exportAudio('stems')} disabled={Boolean(busy)} className="rounded-full border border-secondary px-4 py-2 text-xs font-black uppercase tracking-wider text-secondary hover:bg-secondary hover:text-background disabled:opacity-40">Export stems (zip)</button>
+          <button type="button" onClick={() => void exportAudio('dawPack')} disabled={Boolean(busy)} title="One zip: mix WAV, per-track stems that line up at bar 1, lyrics, and a README with tempo and import steps for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab" className="rounded-full border border-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background disabled:opacity-40">DAW export pack (any DAW)</button>
         </span>
       </div>
 

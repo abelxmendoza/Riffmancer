@@ -6,6 +6,18 @@ import { findTarget, respondSong } from './songBrain'
 const song = generateSong('metal', { seed: 5 })
 
 describe('respondSong', () => {
+  it('exports a DAW pack for any named DAW and explains Suno import', () => {
+    for (const ask of ['export for Ableton', 'export for FL Studio', 'send it to Reaper', 'export the stems and midi', 'download the daw pack']) {
+      const reply = respondSong(ask, song)
+      expect(reply.exportDawPack).toBe(true)
+      expect(reply.unknown).toBe(false)
+    }
+    const suno = respondSong('I have a Suno song', song)
+    expect(suno.text).toMatch(/Stem Lab/)
+    expect(suno.text).toMatch(/rights to use/)
+    expect(suno.text).toMatch(/don't need Suno/)
+  })
+
   it('writes a new song in the asked genre, tempo and key', () => {
     const reply = respondSong('make me a drum and bass track at 172 in F minor', undefined)
     expect(reply.edits).toEqual([{ type: 'new_song', genre: 'drum-and-bass', bpm: 172, root: 5, scale: 'minor' }])
@@ -28,14 +40,14 @@ describe('respondSong', () => {
 
   it('understands specific sections', () => {
     expect(findTarget('second verse', song)).toEqual({ section: 4 })
-    expect(findTarget('the last chorus', song)).toEqual({ section: 7 })
+    expect(findTarget('the last chorus', song)).toEqual({ section: 8 })
     expect(findTarget('verse 1', song)).toEqual({ section: 2 })
     expect(findTarget('the bridge', song)).toEqual({ kind: 'bridge' })
   })
 
   it('handles arrangement and part requests', () => {
     expect(respondSong('add a bridge', song).edits).toEqual([{ type: 'add_section', kind: 'bridge' }])
-    expect(respondSong('cut the last chorus', song).edits).toEqual([{ type: 'remove_section', section: 7 }])
+    expect(respondSong('cut the last chorus', song).edits).toEqual([{ type: 'remove_section', section: 8 }])
     expect(respondSong('new drums in the verse', song).edits).toEqual([{ type: 'regenerate', what: 'drums', kind: 'verse' }])
     expect(respondSong('no bass in the intro', song).edits).toEqual([{ type: 'parts', part: 'bass', on: false, kind: 'intro' }])
     expect(respondSong('half time breakdown', song).edits).toEqual([{ type: 'feel', feel: 'half', kind: 'breakdown' }])

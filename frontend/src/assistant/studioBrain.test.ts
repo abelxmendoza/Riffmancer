@@ -33,6 +33,25 @@ describe('Fret in the Studio', () => {
     expect(respond('tempo 95', studio).studioActions).toEqual([{ type: 'tempo', bpm: 95 }])
   })
 
+  it('exports a DAW pack for any named DAW', () => {
+    for (const ask of ['export for Ableton', 'export for FL Studio', 'send it to Reaper', 'export for GarageBand', 'bounce for Audacity', 'export the daw pack']) {
+      expect(respond(ask, studio).studioActions).toEqual([{ type: 'export', what: 'dawPack' }])
+    }
+    const fromHome = respond('export for Ableton', { ...studio, route: 'home' })
+    expect(fromHome.navigate).toBe('studio')
+    expect(fromHome.studioActions).toEqual([{ type: 'export', what: 'dawPack' }])
+  })
+
+  it('points Suno songs at Stem Lab with the full chain', () => {
+    const reply = respond('I have a Suno song', { ...studio, route: 'home' })
+    expect(reply.navigate).toBe('stems')
+    expect(reply.text).toMatch(/Suno/)
+    expect(reply.text).toMatch(/don't need Suno/)
+    expect(reply.text).toMatch(/Stem Lab/)
+    expect(reply.text).toMatch(/rights to use/)
+    expect(respond('import from Suno', studio).navigate).toBe('stems')
+  })
+
   it('answers studio questions', () => {
     expect(respond('How do I fix latency?', studio).text).toMatch(/Latency fix/)
     expect(respond('what presets are there?', studio).text).toMatch(/Cold Baritone/)

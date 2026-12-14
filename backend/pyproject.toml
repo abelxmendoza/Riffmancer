@@ -28,6 +28,9 @@ transcription = [
 links = [
   "yt-dlp>=2025.1.1",
 ]
+transcription = [
+  "basic-pitch>=0.4,<1",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]

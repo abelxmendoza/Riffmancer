@@ -157,6 +157,67 @@ export const VOCAL_PRESETS: VocalPreset[] = [
     tip: 'Keep it short and punchy; long held lows turn to mud in a dense mix.',
     chain: chain({ gate: true, gateThreshold: -40, lowCut: 70, highCut: 9000, low: 4, mid: -2, midFreq: 900, compThreshold: -30, compRatio: 10, compAttack: 0.002, drive: 0.6, driveMix: 0.5, octaveDown: 0.55, reverbDecay: 1, reverbMix: 0.08 }),
   },
+  // Metal kinds (one signature preset each; plain metal keeps clean/scream/guttural above)
+  {
+    id: 'thrash-shout', name: 'Thrash Shout', genre: 'metal-thrash', role: 'scream',
+    description: 'Barked, mid-forward shout with a short slap echo.',
+    tip: 'Shout from the diaphragm, short phrases, mic a fist away.',
+    chain: chain({ gate: true, gateThreshold: -42, lowCut: 140, mid: 4, midFreq: 2000, compThreshold: -26, compRatio: 7, drive: 0.4, driveMix: 0.45, delayTime: 'slap', delayMix: 0.14, reverbDecay: 1.1, reverbMix: 0.1 }),
+  },
+  {
+    id: 'death-guttural', name: 'Death Guttural', genre: 'metal-death', role: 'scream',
+    description: 'Lowest growl: heavy octave layer, dark and dry.',
+    tip: 'Short bursts. Long lows turn to mud under blast beats.',
+    chain: chain({ gate: true, gateThreshold: -40, lowCut: 65, highCut: 8500, low: 4, mid: -2, midFreq: 850, compThreshold: -30, compRatio: 10, drive: 0.65, driveMix: 0.55, octaveDown: 0.6, reverbDecay: 0.9, reverbMix: 0.07 }),
+  },
+  {
+    id: 'black-shriek', name: 'Black Shriek', genre: 'metal-black', role: 'scream',
+    description: 'Thin, cold shriek buried in frosty reverb.',
+    tip: 'Higher and thinner than feels natural; the reverb is the sound.',
+    chain: chain({ lowCut: 300, highCut: 11000, mid: 3, midFreq: 2800, high: 2, compThreshold: -26, compRatio: 6, drive: 0.35, driveMix: 0.35, delayTime: '8n.', delayFeedback: 0.35, delayMix: 0.2, reverbDecay: 4.8, reverbMix: 0.5 }),
+  },
+  {
+    id: 'doom-chant', name: 'Doom Chant', genre: 'metal-doom', role: 'lead',
+    description: 'Slow, huge clean chant in a cavern.',
+    tip: 'Sing long notes and let the room carry them. Do not rush.',
+    chain: chain({ lowCut: 80, low: 2, mid: -1, midFreq: 500, high: 1, compThreshold: -20, compRatio: 4, drive: 0.15, driveMix: 0.25, delayTime: '4n.', delayFeedback: 0.3, delayMix: 0.18, reverbDecay: 5, reverbMix: 0.42 }),
+  },
+  {
+    id: 'metalcore-clean', name: 'Metalcore Clean', genre: 'metal-metalcore', role: 'lead',
+    description: 'Polished clean chorus vocal, wide and bright.',
+    tip: 'Double the chorus and pan the takes apart.',
+    chain: chain({ lowCut: 100, mid: -1.5, midFreq: 400, high: 3.5, compThreshold: -22, compRatio: 5, deess: 0.5, doubler: 0.35, delayTime: '4n', delayFeedback: 0.25, delayMix: 0.12, reverbDecay: 2.6, reverbMix: 0.22 }),
+  },
+  {
+    id: 'djent-bark', name: 'Djent Bark', genre: 'metal-djent', role: 'scream',
+    description: 'Dry, gated, percussive bark locked to the chugs.',
+    tip: 'Rhythmic and short. Silence between lines is part of it.',
+    chain: chain({ gate: true, gateThreshold: -38, lowCut: 130, mid: 4, midFreq: 1800, compThreshold: -28, compRatio: 8, compRelease: 0.06, drive: 0.45, driveMix: 0.45, octaveDown: 0.2, reverbDecay: 0.8, reverbMix: 0.06 }),
+  },
+  {
+    id: 'nu-rap-scream', name: 'Nu Rap-Scream', genre: 'metal-nu', role: 'lead',
+    description: 'Bounce rap that flips into a scream, slap echo on top.',
+    tip: 'Ride the groove, then push the last word of each line.',
+    chain: chain({ lowCut: 110, mid: 3, midFreq: 1600, high: 2, compThreshold: -24, compRatio: 6, drive: 0.3, driveMix: 0.35, delayTime: 'slap', delayMix: 0.16, reverbDecay: 1.3, reverbMix: 0.12 }),
+  },
+  {
+    id: 'groove-roar', name: 'Groove Roar', genre: 'metal-groove', role: 'scream',
+    description: 'Mid-tempo roar with weight and a short room.',
+    tip: 'Plant your feet. Roar on the downbeat with the kick.',
+    chain: chain({ gate: true, gateThreshold: -42, lowCut: 110, low: 2, mid: 3.5, midFreq: 1900, compThreshold: -27, compRatio: 7, drive: 0.5, driveMix: 0.5, octaveDown: 0.25, reverbDecay: 1.2, reverbMix: 0.1 }),
+  },
+  {
+    id: 'heavy-arena', name: 'Arena Lead', genre: 'metal-heavy', role: 'lead',
+    description: 'Classic arena clean: bright, wide, long hall.',
+    tip: 'Sing out like the back row paid for it.',
+    chain: chain({ lowCut: 95, mid: -1, midFreq: 450, high: 3, compThreshold: -21, compRatio: 4.5, deess: 0.4, doubler: 0.3, chorus: 0.15, delayTime: '4n', delayFeedback: 0.28, delayMix: 0.14, reverbDecay: 3.2, reverbMix: 0.26 }),
+  },
+  {
+    id: 'power-soar', name: 'Power Soar', genre: 'metal-power', role: 'lead',
+    description: 'Soaring high clean with heroic delay trails.',
+    tip: 'Warm up first. The high notes are the whole job.',
+    chain: chain({ lowCut: 100, high: 3.5, compThreshold: -22, compRatio: 5, deess: 0.5, doubler: 0.25, delayTime: '8n.', delayFeedback: 0.35, delayMix: 0.18, reverbDecay: 3.6, reverbMix: 0.3 }),
+  },
   // Punk
   {
     id: 'punk-raw', name: 'Raw Snarl', genre: 'punk', role: 'lead',
@@ -354,7 +415,7 @@ export function getMasterPreset(id: string): MasterPreset {
 
 /** Presets for a genre (lead presets first), followed by the utility presets. */
 export function presetsForGenre(genre: string): VocalPreset[] {
-  const own = VOCAL_PRESETS.filter((preset) => preset.genre === genre)
+  const own = VOCAL_PRESETS.filter((preset) => preset.genre === genre || (genre.startsWith('metal-') && preset.genre === 'metal'))
   return [...own, ...VOCAL_PRESETS.filter((preset) => preset.genre === 'utility')]
 }
 

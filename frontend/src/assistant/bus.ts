@@ -21,7 +21,8 @@ export type BeatAction =
   | { type: 'keyboardMode'; mode: KeyboardMode }
   | { type: 'synth'; tweak: SynthTweak }
   | { type: 'record'; on: boolean }
-
+  | { type: 'solo' }
+  | { type: 'nextSong' }
 
 export interface BeatStatus {
   ready: boolean
@@ -81,12 +82,14 @@ export type StudioAction =
   | { type: 'genre'; id: string }
   | { type: 'preset'; id: string }
   | { type: 'addTrack'; role: 'lead' | 'double' | 'ad-lib' | 'scream' | 'gang' | 'harmony' | 'fx' }
-  | { type: 'export'; what: 'mix' | 'stems' }
+  | { type: 'export'; what: 'mix' | 'stems' | 'dawPack' }
   | { type: 'metronome'; on: boolean }
   | { type: 'countIn'; bars: number }
   | { type: 'loop'; on: boolean }
   | { type: 'tempo'; bpm?: number; delta?: number }
   | { type: 'import' }
+  | { type: 'lyrics'; op: 'darker' | 'brighter' | 'shorter' | 'rhyme' | 'metal' | 'goth' | 'hook' }
+  | { type: 'draftLyrics'; topic: string }
   /** Saves a described or copied vocal sound as one of the person's presets and puts it on the selected track. */
   | { type: 'customPreset'; name: string; chain: VocalChain; description?: string }
   /** Opens "copy a song's vocal sound" on the selected vocal track. */
