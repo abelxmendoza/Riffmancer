@@ -3,6 +3,7 @@ import { activeTake, clipLength, playableAudioId, armedTrack, audibleTrackIds, t
 import type { StoredAudio } from '../storage'
 import { secondsPerBar, splitPasses, takeStartSample } from '../timing'
 import { CaptureNode, loadCaptureWorklet } from './capture'
+import { autoSteps, autoValueAt, dbToGain, type AutoPoint } from '../automation'
 import { MasterBus, VocalChainNode } from './chain'
 
 /**
@@ -38,6 +39,9 @@ export class TrackGraph {
   readonly chain?: VocalChainNode
   private readonly panner = new Tone.Panner(0)
   private readonly fader = new Tone.Volume(0)
+  /** Volume automation rides this gain, after the fader. */
+  private readonly ride = new Tone.Gain(1)
+  private automation: AutoPoint[] | undefined
 
   constructor(track: Track, bpm: number, destination: Tone.InputNode) {
     if (track.chain) {
@@ -47,7 +51,7 @@ export class TrackGraph {
     } else {
       this.input.connect(this.panner)
     }
-    this.panner.chain(this.fader, destination)
+    this.panner.chain(this.fader, this.ride, destination)
   }
 
   update(track: Track, bpm: number, audible: boolean) {
@@ -55,11 +59,27 @@ export class TrackGraph {
     this.panner.pan.value = track.pan
     this.fader.volume.value = track.volume
     this.fader.mute = !audible
+    this.automation = track.automation?.length ? track.automation : undefined
+    if (!this.automation) { this.ride.gain.cancelScheduledValues(0); this.ride.gain.value = 1 }
+  }
+
+  /** Follows the automation at a song position (called a few times a second while playing). */
+  rideAt(songSeconds: number, time: number) {
+    if (!this.automation) return
+    this.ride.gain.setTargetAtTime(dbToGain(autoValueAt(this.automation, songSeconds)), time, 0.012)
+  }
+
+  /** Writes the whole automation into an offline render, which starts at song time 0. */
+  renderAutomation(duration: number) {
+    const steps = autoSteps(this.automation, duration)
+    if (!steps.length) return
+    this.ride.gain.setValueAtTime(steps[0].gain, 0)
+    for (const step of steps.slice(1)) this.ride.gain.linearRampToValueAtTime(step.gain, step.time)
   }
 
   dispose() {
     this.chain?.dispose()
-    for (const node of [this.input, this.panner, this.fader]) node.dispose()
+    for (const node of [this.input, this.panner, this.fader, this.ride]) node.dispose()
   }
 }
 
@@ -112,6 +132,12 @@ export class StudioEngine {
     this.master.output.toDestination()
     this.micGain.connect(this.micMeter)
     this.micGain.connect(this.monitor)
+    // Automation follows the song position, so it's right after seeks and loop jumps too.
+    const transport = Tone.getTransport()
+    transport.scheduleRepeat((time) => {
+      const at = transport.getSecondsAtTime(time)
+      for (const graph of this.graphs.values()) graph.rideAt(at, time)
+    }, 0.025, 0)
   }
 
   /** Call from a click: browsers only start audio after a user gesture. */

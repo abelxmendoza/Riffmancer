@@ -61,7 +61,7 @@ const GENRE_ALIASES: [RegExp, string][] = [
 const NOTE_LOOKUP: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }
 
 export function normalize(text: string) {
-  return text.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9#&'.\s-]/g, ' ').replace(/(?<!\d)\.|\.(?!\d)/g, ' ').replace(/\s+/g, ' ').trim()
+  return text.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9#&'.:\s-]/g, ' ').replace(/(?<!\d)[.:]|[.:](?!\d)/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
 export function findGenre(text: string): string | undefined {

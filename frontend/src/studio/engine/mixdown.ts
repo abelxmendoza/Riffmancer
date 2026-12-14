@@ -29,6 +29,7 @@ export async function renderProject(project: StudioProject, buffers: Map<string,
       if (!include.has(track.id)) continue
       const graph = new TrackGraph(track, project.bpm, destination)
       graph.update(track, project.bpm, true)
+      graph.renderAutomation(duration)
       if (graph.chain) waits.push(graph.chain.ready)
       for (const clip of track.clips) {
         const take = activeTake(clip)

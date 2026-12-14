@@ -38,6 +38,7 @@ import { trackPitch } from '../../studio/tune/pitch'
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
 import type { LyricsGuideSettings } from '../../studio/project'
+import { applyAutomationAsk } from '../../studio/automation'
 
 /** Before the beat has been heard: E minor for the heavy genres, A minor otherwise, a low voice. */
 const defaultGuide = (genre: string): LyricsGuideSettings => ({ root: ['post-punk', 'metal', 'punk'].includes(genre) ? 4 : 9, scale: 'minor', voice: 'low', notes: false })
@@ -634,6 +635,12 @@ export function Studio() {
       case 'pickPresets': pickPresetsNow(); break
       case 'tune': setNotice(setTune(selectedTrackId, action.amount)); break
       case 'edit': setNotice(editClip(action)); break
+      case 'automate': {
+        const result = applyAutomationAsk(projectRef.current, action.ask)
+        if (result.project !== projectRef.current) update(() => result.project)
+        setNotice(result.said)
+        break
+      }
       case 'addLyrics': update((current) => {
         const before = current.lyrics ?? emptyLyrics()
         return { ...current, lyrics: { ...before, text: before.text.trim() ? `${before.text.trim()}\n\n${action.text}` : action.text } }

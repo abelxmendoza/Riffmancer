@@ -1,3 +1,4 @@
+import type { AutomationAsk } from '../studio/automation'
 import type { VocalChain } from '../studio/presets'
 import type { KeyboardMode } from '../beatmaker/input/keymap'
 import type { ScaleName } from '../beatmaker/theory'
@@ -98,10 +99,12 @@ export type StudioAction =
   | { type: 'pickPresets' }
   /** Pitch correction on the selected vocal track; no amount turns it off. */
   | { type: 'tune'; amount?: 'subtle' | 'natural' | 'hard' }
-  /** Edits the selected clip (or the one under the playhead): split for comping, trim to the playhead, fades. */
   /** Words from an attached lyric sheet: added under the lyrics already there. */
   | { type: 'addLyrics'; text: string; source: string }
+  /** Edits the selected clip (or the one under the playhead): split for comping, trim to the playhead, fades. */
   | { type: 'edit'; op: 'split' | 'trimStart' | 'trimEnd' | 'fadeIn' | 'fadeOut'; seconds?: number }
+  /** Volume automation from words: fade the song out, duck the beat, push the vocal up for a part. */
+  | { type: 'automate'; ask: AutomationAsk }
 
 export interface StudioStatus {
   ready: boolean

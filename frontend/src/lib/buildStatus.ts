@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-14'
+export const STATUS_VERSION = '2026-12-14b'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -38,6 +38,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Real instruments', detail: 'Riff Lab note and tab detection was tested on computer-made audio, not a real guitar, bass or voice.' },
       { title: 'Real songs', detail: '"Make one like a song you love", copying a song\'s vocal or instrument sound, muting a song\'s vocals and stems to MIDI were tested on computer-made audio. Tempo, key and sound are estimates and can be off.' },
       { title: 'Pitch correction (autotune)', detail: 'Subtle, Natural and Hard tuning in the Studio were tested on computer-made tones, not a real voice. It tunes after you stop recording, not live while you sing.' },
+      { title: 'Volume automation', detail: 'Drawing volume points in a track\'s A lane, and asking Fret to fade the song out or duck the beat, were tested with a fake mic and silent audio only, not checked by ear.' },
       { title: 'Editing takes', detail: 'Splitting clips to comp takes, trimming and fades were tested with a fake mic only.' },
       { title: 'Attachments', detail: 'Attaching audio, video and lyric sheets (TXT, DOCX, PDF) in Fret\'s chat was tested with small test files only. Getting audio from YouTube and other sites was tested against a stand-in, not the real sites.' },
       { title: 'Electric guitar amps', detail: 'The nine amps (clean to doom) and the tunings were checked in tests, not by ear. The guitar is a recorded General MIDI guitar through a distortion and cabinet model, not a real amp capture.' },
@@ -86,7 +87,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     intro: 'Planned, but not in the app today.',
     tone: 'todo',
     items: [
-      { title: 'Automation', detail: 'Volume, pan and effects can\'t change over time in the Studio yet. Clips can be split, comped, trimmed and faded.' },
+      { title: 'Pan and effect automation', detail: 'Volume can be automated, but pan and effect settings can\'t change over time yet.' },
       { title: 'Mastering and an arrangement view', detail: 'There is a master bus with presets, but no real mastering or full arrangement timeline yet.' },
       { title: 'Accounts and cloud saves', detail: 'No sign-in, sharing or saving across devices.' },
       { title: 'AI-generated audio', detail: 'Outside services like ElevenLabs are planned but not connected.' },

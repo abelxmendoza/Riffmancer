@@ -7,6 +7,7 @@ import { defaultPresetFor, getMasterPreset, getVocalPreset, MASTER_PRESETS, type
 
 import type { BeatMap, KeyScale, Voice } from '../lyrics/guide'
 import { tuneSignature, type TuneSettings } from './tune/tune'
+import type { AutoPoint } from './automation'
 
 export interface Take {
   id: string
@@ -57,6 +58,8 @@ export interface Track {
   clips: Clip[]
   /** Pitch correction. Off when missing. */
   tune?: TuneSettings
+  /** Volume automation (dB on top of the fader), sorted by time. */
+  automation?: AutoPoint[]
 }
 
 export interface LoopRegion {
