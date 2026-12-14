@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-14c'
+export const STATUS_VERSION = '2026-12-14d'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -38,6 +38,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Real instruments', detail: 'Riff Lab note and tab detection was tested on computer-made audio, not a real guitar, bass or voice.' },
       { title: 'Real songs', detail: '"Make one like a song you love", copying a song\'s vocal or instrument sound, muting a song\'s vocals and stems to MIDI were tested on computer-made audio. Tempo, key and sound are estimates and can be off.' },
       { title: 'Pitch correction (autotune)', detail: 'Subtle, Natural and Hard tuning in the Studio were tested on computer-made tones, not a real voice. It tunes after you stop recording, not live while you sing.' },
+      { title: 'Jam with Fret', detail: 'In the Riff Lab, Fret listens to your bass, guitar or keys through the mic, finds your tempo, key and riff, and brings in drums and a second part that follow you. Tested only with a recorded test bass riff played through a fake mic, not with a real instrument, and the timing has not been checked by ear. Use headphones so the band doesn\'t feed back into the mic.' },
       { title: '3D band view', detail: 'The drums, bass, guitar and keys on Create and Keys move with the notes. Checked only in a headless browser with software 3D, not on real screens or phones.' },
       { title: 'Volume automation', detail: 'Drawing volume points in a track\'s A lane, and asking Fret to fade the song out or duck the beat, were tested with a fake mic and silent audio only, not checked by ear.' },
       { title: 'Editing takes', detail: 'Splitting clips to comp takes, trimming and fades were tested with a fake mic only.' },

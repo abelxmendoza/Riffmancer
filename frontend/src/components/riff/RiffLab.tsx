@@ -5,6 +5,10 @@ import { NOTE_NAMES, SCALES } from '../../beatmaker/theory'
 import { cleanUp, keyName, pickLine, regrid, sortNotes, soundsLikeBass, type RawNote, type Riff } from '../../riff/notes'
 import { makeBetter, nextParts, riffProgression, variations, type NextPart, type Variation } from '../../riff/improve'
 import { respondRiff, type RiffCommand } from '../../riff/riffBrain'
+import { JamPanel } from './JamPanel'
+import { dispatchJam } from '../../jam/bus'
+import { jamReplyText, parseJamAsk } from '../../jam/words'
+import { normalize } from '../../assistant/engine'
 import { fingerRiff, getTuning, noteNames, renderTab, suggestTuning, TUNINGS } from '../../riff/tab'
 import { instrumentsFor } from '../../song/instruments'
 import { newSeed, seededRandom } from '../../song/random'
@@ -305,6 +309,12 @@ export function RiffLab() {
     const trimmed = text.trim()
     if (!trimmed) return
     if (echo) addUser(trimmed)
+    const jam = parseJamAsk(normalize(trimmed))
+    if (jam) {
+      say(jamReplyText(jam))
+      dispatchJam(jam)
+      return
+    }
     const reply = respondRiff(trimmed, Boolean(riff))
     const quiet = reply.commands.some((command) => command.type === 'better' || command.type === 'clean')
     if (!quiet) say(reply.text)
@@ -362,6 +372,8 @@ export function RiffLab() {
           )}
           <input ref={fileInput} type="file" accept="audio/*,video/mp4" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void transcribe(file, `"${file.name.replace(/\.[a-z0-9]+$/i, '')}"`) }} />
         </section>
+
+        <JamPanel />
 
         {riff && (
           <section aria-label="Your riff" className="space-y-4 rounded-3xl border border-foreground/10 bg-surface p-5">

@@ -90,13 +90,19 @@ export class AudioEngine<T extends Ticker = Conductor> {
   }
 
   play() {
+    this.playAt()
+  }
+
+  /** Starts at an exact audio-clock time (the jam starts the band on your downbeat), or right away. */
+  playAt(time?: number) {
     const transport = Tone.getTransport()
+    if (time !== undefined && transport.state === 'started') transport.stop()
     if (this.repeatId === undefined) {
-      this.repeatId = transport.scheduleRepeat((time) => this.step(time), '16n', 0)
+      this.repeatId = transport.scheduleRepeat((at) => this.step(at), '16n', 0)
     }
     this.conductor.reset()
     transport.position = 0
-    transport.start('+0.05')
+    transport.start(time === undefined ? '+0.05' : Math.max(time, Tone.now() + 0.01))
   }
 
   stop() {

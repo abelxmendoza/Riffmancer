@@ -4,6 +4,8 @@ import { NOTE_NAMES, SCALE_LABELS, type ScaleName } from '../beatmaker/theory'
 import type { Route } from '../lib/route'
 import type { BeatAction, BeatStatus, StudioAction, StudioStatus, SynthTweak } from './bus'
 import { respondStudio } from './studioBrain'
+import type { JamRequest } from '../jam/bus'
+import { jamReplyText, parseJamAsk } from '../jam/words'
 import type { PlayerAction } from '../player/bus'
 import type { LiveAction } from '../live/bus'
 import type { WorkstationAction } from '../workstation/bus'
@@ -29,6 +31,8 @@ export interface Reply {
   workstationActions?: WorkstationAction[]
   /** A page to open. */
   navigate?: Route
+  /** Starts, restarts or stops a jam on the Riff Lab. */
+  jam?: JamRequest
   /** True when the built-in brain didn't understand; the live model may take over. */
   unknown: boolean
   mood: Mood
@@ -280,6 +284,9 @@ export function respond(input: string, context: EngineContext): Reply {
 
   const look = themeReply(text)
   if (look) return reply(look.text, { theme: look.theme })
+
+  const jam = isQuestion(text.replace(/^(can|could|will|would) you /, '')) ? undefined : parseJamAsk(text)
+  if (jam) return reply(jamReplyText(jam), { navigate: 'riff', jam, mood: 'rocking' })
 
   const studio = respondStudio(text, context)
   if (studio) return reply(studio.text, { ...studio, actions: studio.actions ?? [] })
