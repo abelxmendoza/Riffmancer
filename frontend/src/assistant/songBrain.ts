@@ -1,5 +1,6 @@
 import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
-import { getGenre, GENRES } from '../beatmaker/genres'
+import { parseEuclidAsk } from '../song/euclid'
+import { DRUM_LABELS, getGenre, GENRES } from '../beatmaker/genres'
 import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
 import { DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types'
@@ -357,6 +358,13 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   }
   if (/\b(surprise me|remix|shake (it )?up|randomi[sz]e|mutate|switch it up)\b/.test(text)) edits.push({ type: 'regenerate', what: 'all', ...target })
 
+  // Even spreads (Euclidean rhythms): "5 kicks spread evenly", "tresillo kick", "euclidean 7 on the hats".
+  const spread = parseEuclidAsk(text)
+  if (spread) {
+    edits.push({ type: 'euclid', voice: spread.voice, hits: spread.hits, rotate: spread.rotate, cycle: spread.cycle, ...target })
+    said.push(spread.name ? `${spread.name.toLowerCase()} on the ${DRUM_LABELS[spread.voice].toLowerCase()}` : `${spread.hits} ${DRUM_LABELS[spread.voice].toLowerCase()} hits spread evenly${spread.rotate ? `, shifted ${spread.rotate}` : ''}`)
+  }
+
   // Arrangement.
   const add = text.match(/\b(?:add|another|one more|extra|put in|insert)\b(?: an?| one more| another)? (intro|verse|chorus|bridge|breakdown|drop|build|break|outro)/)
   if (add) edits.push({ type: 'add_section', kind: add[1] as SectionKind })
@@ -412,6 +420,7 @@ export const HELP = `I write whole songs and change them when you ask. Try:
 • "make a post punk song" or "drum and bass at 174 in F minor"
 • "heavier chorus", "chill the verse out", "half-time bridge"
 • "new drums", "new chords for the chorus", "new melody"
+• Fresh grooves: "5 kicks spread evenly", "tresillo kick", "euclidean 7 on the hats, shifted 2"
 • "add a breakdown", "cut the last chorus", "make the intro longer"
 • "faster", "key of D minor", "make it darker", "brighter synth"
 • Any style: "shoegaze song with fuzzy wide guitars", "trap beat with a deep gliding 808", "make it synthwave"

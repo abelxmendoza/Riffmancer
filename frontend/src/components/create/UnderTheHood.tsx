@@ -10,6 +10,7 @@ import { Slider, Toggle } from '../beatmaker/Slider'
 import { SynthPanel } from '../beatmaker/SynthPanel'
 import { InstrumentPicker } from './InstrumentPicker'
 import { PlayAlong } from './PlayAlong'
+import { EvenSpread } from './EvenSpread'
 
 export type HoodTab = 'part' | 'sounds' | 'mix' | 'play'
 type Tab = HoodTab
@@ -83,6 +84,7 @@ export function UnderTheHood({ song, section: index, playStep, onSection, onEdit
             Chords: {section.progression.map((degree) => chordLabel(degree, song.root, song.scale, genre.voicing).name).join(' → ')}
           </p>
           <DrumGrid grid={parseDrumPattern(section.drums)} playStep={playStep} onToggle={toggleStep} onAudition={onAudition} />
+          <EvenSpread key={section.id} section={section} position={position} name={name} onEdit={onEdit} />
         </div>
       )}
 

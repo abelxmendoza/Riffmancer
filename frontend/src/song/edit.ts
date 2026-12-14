@@ -14,6 +14,7 @@ import type { KitDials } from './spec'
 import { pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
 import { getStyle, type Style } from './styles'
 import { validSample, type SampleRef } from './samples'
+import { euclidLine, isDrumVoice, NAMED_RHYTHMS } from './euclid'
 import {
   MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, sectionProblems, SONG_PARTS,
   riffProblems, type Energy, type Section, type SectionKind, type SectionParts, type SongRiff, type SongSpec,
@@ -52,6 +53,8 @@ export type SongEdit =
   | ({ type: 'set_lift'; on: boolean } & Target)
   | ({ type: 'set_progression'; progression: number[] } & Target)
   | ({ type: 'set_drums'; drums: DrumPatternText } & Target)
+  /** Spreads `hits` evenly over the bar on one drum (a Euclidean rhythm); 0 hits clears that drum. */
+  | ({ type: 'euclid'; voice: DrumVoice; hits: number; rotate?: number; cycle?: 8 | 16 } & Target)
   | ({ type: 'set_bass'; pattern: string } & Target)
   | ({ type: 'set_chords'; pattern: string } & Target)
   | ({ type: 'set_lead'; pattern: string } & Target)
@@ -354,6 +357,24 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
     case 'set_drums': {
       if (!edit.drums || typeof edit.drums !== 'object') fail('drums must be an object of 16-character lines')
       return { song: mapSections(song, edit, (section) => ({ ...section, drums: { ...edit.drums } })), summary: `rewrote the drums in ${targetName(song, edit)}` }
+    }
+    case 'euclid': {
+      if (!isDrumVoice(edit.voice)) fail(`unknown drum "${String(edit.voice)}"`)
+      const hits = Math.round(Number(edit.hits))
+      if (!Number.isFinite(hits) || hits < 0 || hits > 16) fail('hits must be 0 to 16')
+      const cycle = edit.cycle === 8 ? 8 : 16
+      const line = euclidLine(hits, Number(edit.rotate) || 0, cycle)
+      const drumName = DRUM_LABELS[edit.voice].toLowerCase()
+      const named = NAMED_RHYTHMS.find((rhythm) => rhythm.hits === hits && rhythm.cycle === cycle && rhythm.rotate === ((Number(edit.rotate) || 0) % cycle))
+      return {
+        song: mapSections(song, edit, (section) => {
+          const drums = { ...section.drums }
+          if (hits === 0) delete drums[edit.voice]
+          else drums[edit.voice] = line
+          return { ...section, drums, parts: { ...section.parts, drums: true } }
+        }),
+        summary: hits === 0 ? `took the ${drumName} out of ${targetName(song, edit)}` : `spread ${hits} ${drumName} hits evenly${cycle === 8 ? ' (twice a bar)' : ''}${named ? `, a ${named.name.toLowerCase()},` : ''} in ${targetName(song, edit)}`,
+      }
     }
     case 'set_bass':
       return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, bass: String(edit.pattern) })), 'bass'), summary: `rewrote the bass line in ${targetName(song, edit)}` }
