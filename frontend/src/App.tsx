@@ -1,3 +1,4 @@
+import { DrumWorkstation } from './components/drums/DrumWorkstation'
 import { AddAudio } from './components/audio/AddAudio'
 import { FretChat } from './components/assistant/FretChat'
 import { PilotOverlay } from './components/assistant/PilotOverlay'
@@ -28,6 +29,7 @@ export default function App() {
         {route === 'studio' && <Studio />}
         {route === 'player' && <Player />}
         {route === 'live' && <LiveMode />}
+        {route === 'drums' && <DrumWorkstation />}
         {route === 'workstation' && <Workstation />}
         {route === 'status' && <BuildStatus />}
       </div>
