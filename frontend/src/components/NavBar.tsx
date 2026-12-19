@@ -12,6 +12,7 @@ const LINKS: { route: Route; label: string }[] = [
   { route: 'studio', label: 'Studio' },
   { route: 'player', label: 'Player' },
   { route: 'live', label: 'Live' },
+  { route: 'drums', label: 'Drums' },
   { route: 'workstation', label: 'Keys' },
 ]
 
