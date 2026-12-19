@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-14e'
+export const STATUS_VERSION = '2026-12-19a'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -44,7 +44,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Editing takes', detail: 'Splitting clips to comp takes, trimming and fades were tested with a fake mic only.' },
       { title: 'Attachments', detail: 'Attaching audio, video and lyric sheets (TXT, DOCX, PDF) in Fret\'s chat was tested with small test files only. Getting audio from YouTube and other sites was tested against a stand-in, not the real sites.' },
       { title: 'Electric guitar amps', detail: 'The nine amps (clean to doom) and the tunings were checked in tests, not by ear. The guitar is a recorded General MIDI guitar through a distortion and cabinet model, not a real amp capture.' },
-      { title: 'Ten metal kinds', detail: 'Thrash, death, black, doom, metalcore, djent, nu, groove, heavy and power metal each have their own riffs, drums, tuning and amp, with the bass doubling the riff and a shredding solo (ask Fret "I need to hear shredding", or pick a kind with the metal-kind pills on Create). The guitar is synthesized through distortion and a cabinet model, and the levels and solo bends have not been checked by ear.' },
+      { title: 'Ten metal kinds', detail: 'Thrash, death, black, doom, metalcore, djent, nu, groove, heavy and power metal each have their own riffs, drums, tuning and amp, with the bass doubling the riff and a shredding solo (ask Fret "I need to hear shredding", or pick a kind with the metal-kind pills on Create). On Create the riffs play on a recorded distorted guitar through the amp and tuning picked for each kind (drop C, C# standard, 7-string drop A and so on), with palm mutes, a recorded bass doubling the riff and a recorded lead guitar for the solo. Levels, palm-mute feel and solo bends have not been checked by ear.' },
       { title: 'Next song', detail: 'The Next button (or ask Fret for the next song) makes a completely different song: metal tours the ten kinds one per press, other genres get a new take and sometimes a sister style. It works in tests; nobody has judged the results by ear.' },
       { title: 'Studio sing-along', detail: 'The Rock Band-style sing-along view shows the current lyric line big with the next one queued and a delivery tip. Line timing is estimated from the song length and sections, not detected from the audio, so the karaoke fill can drift from a real take.' },
       { title: 'Library sound effects', detail: 'The Library holds project snapshots, recording takes, synthesized sound effects and your imported samples. The effects are made from oscillators and noise, not recordings, and have not been checked by ear.' },

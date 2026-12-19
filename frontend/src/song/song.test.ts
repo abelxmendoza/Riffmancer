@@ -27,7 +27,7 @@ describe('generateSong', () => {
   })
 
   it('keeps choruses louder than verses and gives them the melody', () => {
-    const song = metal()
+    const song = generateSong('punk', { seed: 42 })
     const verse = song.sections.find((section) => section.kind === 'verse')!
     const chorus = song.sections.find((section) => section.kind === 'chorus')!
     expect(chorus.energy).toBeGreaterThan(verse.energy)

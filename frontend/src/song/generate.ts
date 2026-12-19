@@ -1,8 +1,9 @@
 import { DEFAULT_LEVELS } from '../beatmaker/session'
-import { DRUM_VOICES, getGenre, GENRES, type DrumPatternText, type DrumVoice, type GenreDefinition } from '../beatmaker/genres'
+import { DRUM_VOICES, getGenre, GENRES, isMetalGenre, type DrumPatternText, type DrumVoice, type GenreDefinition } from '../beatmaker/genres'
 import type { ScaleName } from '../beatmaker/theory'
 import { pick, seededRandom, newSeed, type Random } from './random'
 import type { Energy, Section, SectionKind, SongSpec } from './spec'
+import { withRealGuitars } from './metalRiffs'
 import { soloLeadPattern } from '../beatmaker/solo'
 
 /**
@@ -331,7 +332,7 @@ export function generateSong(genreId: string, options: GenerateOptions = {}): So
   const random = seededRandom(seed)
   const material = songMaterial(genre, random)
   const structure = options.structure?.length ? options.structure : STRUCTURES[genre.id] ?? (genre.family === 'metal' ? STRUCTURES.metal : POP_FORM)
-  return {
+  const song: SongSpec = {
     version: 1,
     title: options.title?.trim() || songTitle(random),
     genreId: genre.id,
@@ -345,6 +346,8 @@ export function generateSong(genreId: string, options: GenerateOptions = {}): So
     levels: { ...DEFAULT_LEVELS },
     seed: Math.floor(random() * 2 ** 31),
   }
+  // Metal plays riffs on recorded guitars (own random stream, so the rest of the song is unchanged).
+  return isMetalGenre(genre.id) ? withRealGuitars(song, genre, seededRandom(seed ^ 0x6d74)) : song
 }
 
 export function clampTempo(bpm: number): number {

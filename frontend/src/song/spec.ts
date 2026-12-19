@@ -4,6 +4,7 @@ import { DRUM_VOICES, type DrumPatternText, type KitPatch, type SynthPatch } fro
 import { SCALES, type ScaleName } from '../beatmaker/theory'
 import type { SongSamples } from './samples'
 import type { GuitarSetup } from './guitar'
+import { RIFF_PATTERN } from './metalRiffs'
 
 /**
  * A whole song as plain data. Fret writes and edits it, the player reads it, and it is saved
@@ -63,6 +64,11 @@ export interface Section {
   fillDrums?: DrumPatternText
   /** Final-chorus lift: the written melody line plays an octave up. */
   lift?: boolean
+  /**
+   * A guitar riff (song/metalRiffs.ts notation) played on the chords part instead of chord hits:
+   * palm-muted chugs, single notes and power chords on the low string. The bass doubles it.
+   */
+  riff?: string
 }
 
 /**
@@ -213,6 +219,7 @@ export function sectionProblems(section: Section): string[] {
   if (!PATTERN.test(section.bass)) problems.push('bass must be 16 characters of R r 3 5 7 8 - .')
   if (!CHORD_PATTERN.test(section.chords)) problems.push('chords must be 16 characters of X x m - .')
   if (!LEAD_PATTERN.test(section.lead)) problems.push('lead must be 16, 32, 48 or 64 characters of 0-9 - .')
+  if (section.riff !== undefined && !RIFF_PATTERN.test(section.riff)) problems.push('a riff is 16–64 characters of m M 0-9 a-c P-W p-w - .')
   for (const [voice, line] of Object.entries(section.drums)) {
     if (!DRUM_VOICES.includes(voice as never)) problems.push(`unknown drum "${voice}"`)
     else if (typeof line !== 'string' || !DRUM_LINE.test(line)) problems.push(`drum line for ${voice} must be 16 characters of X x o .`)
