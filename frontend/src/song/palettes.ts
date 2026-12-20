@@ -14,9 +14,28 @@ export type Palette = Record<SoundPart, string[]>
 export const PALETTES: Record<string, Palette> = {
   'post-punk': {
     bass: ['post punk bass', 'post punk bass, fuzzy', 'picked bass, punchy', 'post punk bass, dark, echoey', 'bass guitar, dark', 'fuzz bass', 'synth bass, dark', 'fretless bass, spacey'],
-    chords: ['clean guitar, wide, echoey', 'clean guitar, spacey, dark', 'distorted guitar, thin', 'synth strings, dark', 'organ, thin', 'pad, dark, spacey', 'acoustic guitar, echoey'],
-    lead: ['clean guitar, echoey', 'bells, spacey', 'saw lead, dark', 'violin, spacey', 'electric piano, echoey', 'synth strings, high'],
+    chords: ['clean guitar, wide, echoey', 'clean guitar, spacey, dark', 'distorted guitar, thin', 'synth strings, dark', 'organ, thin', 'pad, dark, spacey', 'chorused clean guitars, dark'],
+    lead: ['clean guitar, echoey', 'bells, spacey', 'saw lead, dark', 'clean guitar, chorused, high', 'saw lead, thin, echoey', 'synth strings, high'],
     drums: ['live drums, dry, punchy', 'drum machine, roomy', 'live drums, roomy', 'drum machine, thin', '808 drums, dry'],
+  },
+  // Goth club: cold synths and drum machines, chorused guitars only where the genre allows them.
+  darkwave: {
+    bass: ['synth bass, punchy, dark', 'post punk bass, dark, echoey', 'acid bass, dark', 'synth bass, plucky, dark', 'post punk bass, chorused'],
+    chords: ['pad, dark, wide', 'synth strings, dark', 'chorused clean guitars, spacey, dark', 'synth stabs, dark', 'choir, dark, spacey'],
+    lead: ['saw lead, dark, echoey', 'saw lead, thin, echoey', 'clean guitar, echoey', 'bells, spacey, dark', 'pluck, echoey, dark'],
+    drums: ['drum machine, dry, punchy', 'drum machine, roomy', '808 drums, punchy', 'drum machine, punchy, roomy'],
+  },
+  ebm: {
+    bass: ['acid bass, distorted', 'synth bass, distorted, plucky', 'synth bass, punchy, dark', 'acid bass, dark'],
+    chords: ['synth stabs, distorted, dark', 'synth stabs, dark', 'pad, dark', 'synth strings, dark'],
+    lead: ['saw lead, distorted', 'saw lead, thin, dark', 'pluck, dark', 'saw lead, dark, echoey'],
+    drums: ['drum machine, distorted, dry, punchy', 'drum machine, punchy, dry', '808 drums, distorted'],
+  },
+  darksynth: {
+    bass: ['reese bass, distorted', 'synth bass, distorted, fat', 'reese bass, dark, wide', 'synth bass, punchy, dark'],
+    chords: ['pad, dark, wide', 'synth stabs, distorted, dark', 'synth strings, dark, wide', 'pad, dark, spacey'],
+    lead: ['supersaw lead, echoey, wide', 'saw lead, distorted, echoey', 'pluck, dark, echoey', 'saw lead, dark, wide'],
+    drums: ['drum machine, roomy, punchy', '808 drums, punchy, roomy', 'drum machine, distorted, punchy'],
   },
   metal: {
     bass: ['picked bass, distorted', 'bass guitar, distorted, dark', 'fuzz bass, fat', 'picked bass, dark'],
@@ -61,6 +80,17 @@ const GENERIC: Palette = {
   chords: ['clean guitar', 'distorted guitar', 'piano', 'electric piano', 'pad', 'strings', 'organ'],
   lead: ['bells', 'saw lead', 'flute', 'guitar solo', 'violin', 'saxophone'],
   drums: ['live drums', 'drum machine', '808 drums', 'breakbeat drums'],
+}
+
+/**
+ * dB added to a part whose sound came from the palette. The word-built synth pads and leads sit
+ * 10-20 dB under a goth club bass and kick, so they vanish; this lifts them to where they're heard.
+ */
+export const PALETTE_TRIM: Record<string, Partial<Record<'bass' | 'chords' | 'lead', number>>> = {
+  darkwave: { chords: 7, lead: 6, bass: -2 },
+  ebm: { chords: 1, lead: 1 },
+  darksynth: { chords: 9, lead: 7, bass: -3 },
+  'post-punk': { chords: 3, lead: 3 },
 }
 
 export function paletteFor(genreId: string): Palette {

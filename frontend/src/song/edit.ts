@@ -13,7 +13,7 @@ import { applyKitSettings, applyPatchSettings, designKit, designPatch, instrumen
 import { DRUM_SETS, getInstrument, isDrumSet } from './instruments'
 import { applySongKit, type KitPiece } from './kit'
 import type { KitDials } from './spec'
-import { pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
+import { PALETTE_TRIM, pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
 import { withRealGuitars } from './metalRiffs'
 import { getStyle, type Style } from './styles'
 import { validSample, type SampleRef } from './samples'
@@ -225,7 +225,7 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       // Metal kinds already come on their own recorded guitars, tuning and amp (song/metalRiffs.ts).
       const palette = style || isMetalGenre(genreId) ? undefined : pickSounds(genreId, seededRandom(seed ^ 0x5bd1))
       const described = describeSounds(withStyle(generated, style, label, edit), { ...palette, ...edit.sounds })
-      const next = described.song
+      const next = trimWordSounds(generated, described.song)
       const sound = described.labels.length ? ` with ${described.labels.join(', ')}` : ''
       return { song: next, summary: `wrote a new ${label ?? getGenre(genreId).name} song, "${next.title}"${sound}` }
     }
@@ -570,9 +570,20 @@ function nextSong(song: SongSpec): EditResult {
   const styled: SongSpec = { ...generated, style: genreId === song.genreId ? song.style : undefined, swing: keepStyle?.swing ?? generated.swing, levels: song.mix ? generated.levels : song.levels }
   // A known style keeps its signature sounds for the parts it names; the rest come from the palette.
   const described = describeSounds(keepStyle ? setFeel(styled, keepStyle.feel) : styled, { ...sounds, ...(keepStyle && random() < 0.5 ? keepStyle.sounds : {}) })
-  const next = described.song
+  const next = trimWordSounds(styled, described.song)
   const key = `${NOTE_NAMES[next.root]} ${SCALE_LABELS[next.scale].toLowerCase()}`
   return { song: next, summary: `something different: "${next.title}", ${next.bpm} BPM in ${key}, ${note}${described.labels.length ? `with ${described.labels.join(', ')}` : bandLine(next)}` }
+}
+
+/** Lifts the parts whose sound was built from words, where the genre needs it (see PALETTE_TRIM). */
+function trimWordSounds(before: SongSpec, after: SongSpec): SongSpec {
+  const trim = PALETTE_TRIM[after.genreId]
+  if (!trim) return after
+  const sounds = { ...after.sounds }
+  for (const part of ['bass', 'chords', 'lead'] as const) {
+    if (trim[part] && sounds[part] !== before.sounds[part]) sounds[part] = { ...sounds[part], volume: sounds[part].volume + trim[part]! }
+  }
+  return { ...after, sounds }
 }
 
 /** "on recorded guitars in drop C through a high-gain amp" for a song on the guitar rig. */
