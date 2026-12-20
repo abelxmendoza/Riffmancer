@@ -1,3 +1,4 @@
+import { findMood, moodEdit, MOODS } from '../song/moods'
 import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
 import { parseEuclidAsk } from '../song/euclid'
 import { parseGuitarAsk } from '../song/guitar'
@@ -218,6 +219,10 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   }
   const look = themeReply(text)
   if (look) return reply(look.text, { theme: look.theme })
+
+  // Feelings and moments ("something for driving at night", "I'm heartbroken") for people who don't know genre names.
+  const feeling = !findGenre(text) && !findStyle(soundText(text)) ? findMood(text, Boolean(song)) : undefined
+  if (feeling) return reply(`${feeling.emoji} ${feeling.label}: ${feeling.pitch}.`, { edits: [moodEdit(feeling)], play: { type: 'play' }, mood: 'rocking' })
 
   const kit = kitReply(text, song, findGenre(text), options?.hasSound)
   if (kit) return reply(kit.text, { edits: kit.edits, bandlab: kit.bandlab, sampler: kit.sampler, play: kit.edits.length ? { type: 'play' } : undefined, mood: kit.bandlab ? 'ready' : 'rocking' })
@@ -458,6 +463,11 @@ export function describeOutcome(summaries: string[], errors: string[]): string {
   const done = summaries.length ? `${capitalize(summaries.join(', '))}.` : ''
   const failed = errors.length ? ` Couldn't do everything: ${errors.join('; ')}.` : ''
   return (done + failed).trim()
+}
+
+/** Mood and moment buttons for the start screen. */
+export function moodButtons(): { id: string; label: string; prompt: string }[] {
+  return MOODS.map((mood) => ({ id: mood.id, label: `${mood.emoji} ${mood.label}`, prompt: `Make me something for this feeling: ${mood.label.toLowerCase()}` }))
 }
 
 export function genreButtons(): { id: string; label: string; prompt: string }[] {

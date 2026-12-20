@@ -7,7 +7,7 @@ import type { Mood } from '../../assistant/engine'
 import { askSongLive, probeSongLive } from '../../assistant/liveSong'
 import type { LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME } from '../../assistant/persona'
-import { describeOutcome, genreButtons, isMetalGenre, metalKindButtons, respondSong, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
+import { describeOutcome, genreButtons, isMetalGenre, metalKindButtons, moodButtons, respondSong, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
 import type { SamplerTarget } from '../../assistant/kitBrain'
 import type { DrumVoice } from '../../beatmaker/genres/types'
 import { sampleLabel, type SampleRef } from '../../song/samples'
@@ -29,6 +29,7 @@ import { getGuitarTuning } from '../../song/guitar'
 import { SongKitPanel } from './SongKitPanel'
 import { UnderTheHood, type HoodTab } from './UnderTheHood'
 import { useSongPlayer } from './useSongPlayer'
+import { PickOne, type Side } from './PickOne'
 import { getGenre } from '../../beatmaker/genres'
 import { newSeed, seededRandom } from '../../song/random'
 
@@ -88,7 +89,10 @@ export function CreateScreen() {
   const [selected, setSelected] = useState<number>()
   const [exporting, setExporting] = useState<string>()
   const draftRef = useRef<((text: string) => void) | undefined>(undefined)
-  const player = useSongPlayer(song)
+  /** A "Pick one" version playing in place of the song, until it's kept or dropped. */
+  const [preview, setPreview] = useState<{ song: SongSpec; side: Side }>()
+  const player = useSongPlayer(preview?.song ?? song)
+  useEffect(() => { setPreview(undefined) }, [history])
 
   useEffect(() => { saveHistory(history) }, [history])
   useEffect(() => { followGenre(song?.genreId) }, [song?.genreId])
@@ -639,6 +643,16 @@ export function CreateScreen() {
             bouncing={player.bouncing}
             onSingOver={() => { if (player.bouncing) player.stop(); else { addBot(`🎤 Recording "${song.title}" into the Studio. It plays through once, then the Studio opens with a vocal preset that fits.`); void singOver(song) } }}
           />
+          <PickOne
+            song={song}
+            playing={player.playing}
+            hearing={preview?.side}
+            onHear={(version, side) => {
+              setPreview(version && side ? { song: version, side } : undefined)
+              if (version && !player.playing) void player.play(0, version)
+            }}
+            onKeep={(version, note) => setHistory((current) => commit(current, version, note))}
+          />
           {exportError && <p role="alert" className="alert-error">{exportError}</p>}
           {player.error && <p role="alert" className="alert-error">{player.error}</p>}
           <BandStagePanel guitarStrings={getGuitarTuning(song.guitar?.tuning).strings} />
@@ -649,7 +663,14 @@ export function CreateScreen() {
           <FretBot mood={mood} size={120} />
           <h1 className={`mt-4 ${PAGE_TITLE}`}>What are we making?</h1>
           <p className="mt-2 max-w-md text-sm leading-6 text-foreground/60">Tell {ASSISTANT_NAME} what you want to hear. You get a whole song, then {ASSISTANT_NAME} changes anything you ask. No production skills needed.</p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">How should it feel?</p>
+          <div className="mt-2 flex max-w-xl flex-wrap justify-center gap-2">
+            {moodButtons().map((feeling) => (
+              <button key={feeling.id} type="button" onClick={() => void send(feeling.prompt)} className="rounded-full border border-secondary/50 px-4 py-2 text-sm font-black text-foreground transition hover:border-secondary hover:bg-secondary hover:text-background">{feeling.label}</button>
+            ))}
+          </div>
+          <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">Or pick a genre</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
             {genreButtons().map((genre) => (
               <button key={genre.id} type="button" onClick={() => void send(genre.prompt)} className="rounded-full border border-primary/40 px-4 py-2 text-sm font-black text-foreground transition hover:border-primary hover:bg-primary hover:text-background">{genre.label}</button>
             ))}

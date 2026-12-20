@@ -15,6 +15,7 @@ import { NOTE_NAMES } from '../../beatmaker/theory'
 import { hrefFor, type Route } from '../../lib/route'
 import { RIFF_LAB } from '../../riff/riffBrain'
 import { openAddAudio } from '../audio/addAudioBus'
+import { MicButton } from './MicButton'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
 import { FretBot } from './FretBot'
@@ -301,6 +302,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         </button>
       )}
       <button type="button" onClick={() => fileInput.current?.click()} disabled={working} aria-label="Attach files" title="Attach music, video or a lyric sheet (or paste a link)" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full text-lg text-foreground/60 transition hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">📎</button>
+      <MicButton disabled={working} />
       <label className="sr-only" htmlFor={docked ? 'fret-docked-input' : 'fret-input'}>Message {ASSISTANT_NAME}</label>
       <textarea
         id={docked ? 'fret-docked-input' : 'fret-input'}
