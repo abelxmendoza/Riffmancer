@@ -28,13 +28,16 @@ export class DriveStage {
   private readonly tighten = new Tone.Filter({ type: 'highpass', frequency: 10, rolloff: -12 })
   private readonly shaper = new Tone.WaveShaper(driveCurve('distortion', 0), 2048)
   private readonly tone = new Tone.Filter({ type: 'lowpass', frequency: 12000, rolloff: -12 })
+  /** Cabinet voicing after the amp: speaker thump around 110 Hz, a dip where raw distortion fizzes. */
+  private readonly body = new Tone.Filter({ type: 'peaking', frequency: 110, Q: 0.9, gain: 0 })
+  private readonly fizz = new Tone.Filter({ type: 'peaking', frequency: 3600, Q: 1.1, gain: 0 })
   private readonly wet = new Tone.Gain(0)
   private key = ''
 
   constructor(settings: DriveSettings = { amount: 0 }) {
     this.shaper.oversample = '2x'
     this.input.connect(this.clean)
-    this.input.chain(this.tighten, this.shaper, this.tone, this.wet)
+    this.input.chain(this.tighten, this.shaper, this.tone, this.body, this.fizz, this.wet)
     this.clean.connect(this.output)
     this.wet.connect(this.output)
     this.set(settings)
@@ -51,9 +54,12 @@ export class DriveStage {
     this.tighten.frequency.value = tight > 20 ? Math.min(1200, tight) : 10
     const rolloff = cab ? -24 : -12
     if (this.tone.rolloff !== rolloff) this.tone.rolloff = rolloff
+    // A mic'd 4x12: more chest, less fizz. Only for guitar amps (cab on), so bass and drums keep their shape.
+    this.body.gain.value = cab ? 5 : 0
+    this.fizz.gain.value = cab ? -6 * Math.min(1, amount * 1.2) : 0
   }
 
   dispose() {
-    for (const node of [this.input, this.output, this.clean, this.tighten, this.shaper, this.tone, this.wet]) node.dispose()
+    for (const node of [this.input, this.output, this.clean, this.tighten, this.shaper, this.tone, this.body, this.fizz, this.wet]) node.dispose()
   }
 }

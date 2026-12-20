@@ -14,6 +14,7 @@ import { DRUM_SETS, getInstrument, isDrumSet } from './instruments'
 import { applySongKit, type KitPiece } from './kit'
 import type { KitDials } from './spec'
 import { pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
+import { withRealGuitars } from './metalRiffs'
 import { getStyle, type Style } from './styles'
 import { validSample, type SampleRef } from './samples'
 import { euclidLine, isDrumVoice, NAMED_RHYTHMS } from './euclid'
@@ -221,7 +222,8 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const seed = nextSeed(song.seed)
       const generated = generateSong(genreId, { seed, title: edit.title, bpm: edit.bpm, root: edit.root, scale: edit.scale, structure })
       // Nothing said about the sound: start from a band that fits the genre (often real instruments).
-      const palette = style ? undefined : pickSounds(genreId, seededRandom(seed ^ 0x5bd1))
+      // Metal kinds already come on their own recorded guitars, tuning and amp (song/metalRiffs.ts).
+      const palette = style || isMetalGenre(genreId) ? undefined : pickSounds(genreId, seededRandom(seed ^ 0x5bd1))
       const described = describeSounds(withStyle(generated, style, label, edit), { ...palette, ...edit.sounds })
       const next = described.song
       const sound = described.labels.length ? ` with ${described.labels.join(', ')}` : ''
@@ -233,7 +235,8 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const { random } = withSeed(song)
       const material = songMaterial(target, random)
       const sections = song.sections.map((section) => ({ ...buildSection(target, section.kind, section.bars, material, random), id: section.id }))
-      const base: SongSpec = { ...song, genreId, style: undefined, bpm: target.bpm.default, swing: target.swing, root: target.key.root, scale: target.key.scale, sections, sounds: { bass: target.sounds.bass, chords: target.sounds.chords, lead: target.sounds.lead }, kit: target.sounds.kit, seed: nextSeed(song.seed) }
+      const plain: SongSpec = { ...song, genreId, style: undefined, bpm: target.bpm.default, swing: target.swing, root: target.key.root, scale: target.key.scale, sections, sounds: { bass: target.sounds.bass, chords: target.sounds.chords, lead: target.sounds.lead }, kit: target.sounds.kit, guitar: undefined, seed: nextSeed(song.seed) }
+      const base = isMetalGenre(genreId) ? withRealGuitars(plain, target, random) : plain
       const described = describeSounds(withStyle(base, style, label, {}), edit.sounds)
       return { song: described.song, summary: `turned it into ${label ?? target.name}, same song shape` }
     }
@@ -557,18 +560,26 @@ function nextSong(song: SongSpec): EditResult {
   const bpm = keepStyle ? clampTempo(keepStyle.bpm + Math.round((random() - 0.5) * 16)) : pickTempo(genre, random, song.bpm)
   const scale = keepStyle?.scale ?? (genreId === song.genreId ? song.scale : genre.key.scale)
   const generated = generateSong(genre.id, { seed, bpm, root: pickRoot(random, song.root), scale, structure })
-  // Skip any sound the song already has, so pressing Next always changes the band.
-  const paletteId = genre.family === 'metal' ? 'metal' : genre.id
-  const sounds = pickSounds(paletteId, random)
-  for (const part of SOUND_PARTS) {
-    for (let tries = 0; tries < 4 && sameSound(song, part, sounds[part]); tries += 1) sounds[part] = pickSounds(paletteId, random)[part]
+  // Skip any sound the song already has, so pressing Next always changes the band. Metal kinds bring
+  // their own band (recorded guitars in the kind's tuning and amp), which already changes per kind.
+  const metal = genre.family === 'metal'
+  const sounds: Partial<Record<SoundPart, string>> = metal ? {} : pickSounds(genre.id, random)
+  for (const part of metal ? [] : SOUND_PARTS) {
+    for (let tries = 0; tries < 4 && sameSound(song, part, sounds[part]!); tries += 1) sounds[part] = pickSounds(genre.id, random)[part]
   }
   const styled: SongSpec = { ...generated, style: genreId === song.genreId ? song.style : undefined, swing: keepStyle?.swing ?? generated.swing, levels: song.mix ? generated.levels : song.levels }
   // A known style keeps its signature sounds for the parts it names; the rest come from the palette.
   const described = describeSounds(keepStyle ? setFeel(styled, keepStyle.feel) : styled, { ...sounds, ...(keepStyle && random() < 0.5 ? keepStyle.sounds : {}) })
   const next = described.song
   const key = `${NOTE_NAMES[next.root]} ${SCALE_LABELS[next.scale].toLowerCase()}`
-  return { song: next, summary: `something different: "${next.title}", ${next.bpm} BPM in ${key}, ${note}with ${described.labels.join(', ')}` }
+  return { song: next, summary: `something different: "${next.title}", ${next.bpm} BPM in ${key}, ${note}${described.labels.length ? `with ${described.labels.join(', ')}` : bandLine(next)}` }
+}
+
+/** "on recorded guitars in drop C through a high-gain amp" for a song on the guitar rig. */
+function bandLine(song: SongSpec): string {
+  if (!song.guitar) return 'a new band'
+  const tuning = getGuitarTuning(song.guitar.tuning).name.replace(/^\w+(-string)?, /i, '')
+  return `on recorded guitars in ${tuning} through the ${getAmp(song.guitar.amp).name.toLowerCase()} amp`
 }
 
 function sameSound(song: SongSpec, part: SoundPart, description: string): boolean {

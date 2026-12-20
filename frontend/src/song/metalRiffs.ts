@@ -200,7 +200,7 @@ export const riffKindFor = (genre: GenreDefinition): RiffKind | undefined => RIF
 
 /** The guitar solo on a recorded guitar, in the colour of the kind's solo style. */
 const LEAD_SOUNDS = {
-  shred: patch('Shred guitar', { sample: 'distortion_guitar', wave: 'sawtooth', attack: 0.002, decay: 0.3, sustain: 0.85, release: 0.25, cutoff: 4200, resonance: 1.5, filterEnv: 0.4, drive: 0.85, driveType: 'distortion', driveTone: 0.6, compress: 0.6, delay: 0.22, delayTone: 0.5, reverb: 0.28, glide: 0.02, volume: -12, cab: true, ampTight: 300 }),
+  shred: patch('Shred guitar', { sample: 'distortion_guitar', wave: 'sawtooth', attack: 0.002, decay: 0.3, sustain: 0.85, release: 0.25, cutoff: 4200, resonance: 1.5, filterEnv: 0.4, drive: 0.85, driveType: 'distortion', driveTone: 0.6, compress: 0.6, delay: 0.22, delayTone: 0.5, reverb: 0.28, glide: 0.02, volume: -12, cab: true, ampTight: 160 }),
   clean: patch('Clean lead guitar', { sample: 'electric_guitar_clean', wave: 'triangle', attack: 0.003, decay: 0.4, sustain: 0.7, release: 0.5, cutoff: 5200, drive: 0.05, chorus: 0.35, delay: 0.45, delayTone: 0.55, reverb: 0.55, volume: -13, cab: true }),
   fuzz: patch('Fuzz lead guitar', { sample: 'overdriven_guitar', wave: 'sawtooth', attack: 0.004, decay: 0.4, sustain: 0.85, release: 0.4, cutoff: 3400, drive: 0.8, driveType: 'fuzz', driveTone: 0.4, delay: 0.3, delayTone: 0.4, reverb: 0.45, glide: 0.05, volume: -13, cab: true }),
 } satisfies Record<string, SynthPatch>
@@ -216,7 +216,9 @@ const METAL_BASS = patch('Metal bass', { sample: 'electric_bass_pick', wave: 'tr
 function rhythmGuitar(base: SynthPatch, amp: AmpId, roomy: boolean): SynthPatch {
   const chosen = AMPS.find((option) => option.id === amp) ?? AMPS[0]
   const guitar = guitarPatch(base, chosen)
-  return { ...guitar, release: 0.06, compress: 0.5, volume: -11, reverb: roomy ? Math.max(guitar.reverb, 0.35) : guitar.reverb }
+  // Djent chugs are short single low notes (less energy per hit), doom's fuzz is a wall: even them out.
+  const volume = amp === 'djent' ? -5 : amp === 'doom' ? -21 : amp === 'rock' ? -19 : -11
+  return { ...guitar, release: 0.06, compress: 0.5, volume, reverb: roomy ? Math.max(guitar.reverb, 0.35) : guitar.reverb }
 }
 
 // ---------- Putting it together ----------
@@ -277,7 +279,7 @@ export function withRealGuitars(song: SongSpec, genre: GenreDefinition, random: 
   return {
     ...song,
     sections,
-    sounds: { bass: METAL_BASS, chords: rhythmGuitar(song.sounds.chords, kind.amp, roomy), lead: leadGuitarFor(genre) },
+    sounds: { bass: METAL_BASS, chords: { ...rhythmGuitar(song.sounds.chords, kind.amp, roomy), name: `${genre.name} guitar` }, lead: leadGuitarFor(genre) },
     kit: kit({ kickPitch: 44, kickDecay: 0.16, kickPunch: 1, snareTone: 0.5, snareDecay: 0.16, snareBrightness: 5200, hatDecay: 0.04, drive: 0.1, room: roomy ? 0.35 : 0.15, volume: -4, set: 'acoustic' }),
     guitar: { tuning: kind.tuning, amp: kind.amp },
   }

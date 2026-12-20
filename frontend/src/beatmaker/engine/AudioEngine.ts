@@ -125,8 +125,8 @@ export class AudioEngine<T extends Ticker = Conductor> {
         shown.push({ kind: 'hit', voice: event.voice, velocity: event.velocity })
       } else {
         const muted = event.part === 'chords' && event.muted
-        const length = muted ? stepSeconds * 0.45 : stepSeconds * event.steps * 0.95
-        this.channels[event.part].play(event.notes, length, time, event.velocity, event.part === 'lead' ? event.bend ?? 0 : 0)
+        const length = muted ? stepSeconds * 0.75 : stepSeconds * event.steps * 0.95
+        this.channels[event.part].play(event.notes, length, time, event.velocity, event.part === 'lead' ? event.bend ?? 0 : 0, muted)
         shown.push({ kind: 'on', part: event.part, notes: event.notes, velocity: event.velocity, seconds: length, muted })
       }
     }

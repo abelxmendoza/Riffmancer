@@ -77,3 +77,21 @@ describe('metal songs on real guitars', () => {
     expect(song.sections.some((section) => section.riff)).toBe(false)
   })
 })
+
+describe('metal songs keep their guitars through edits', () => {
+  it('new song, Next and change genre all stay on the recorded guitar rig', async () => {
+    const { applyEdits } = await import('./edit')
+    const start = generateSong('punk', { seed: 5 })
+    const checks = [
+      applyEdits(start, [{ type: 'new_song', genre: 'metal-death' }]).song,
+      applyEdits(applyEdits(start, [{ type: 'new_song', genre: 'metal-thrash' }]).song, [{ type: 'next_song' }]).song,
+      applyEdits(start, [{ type: 'change_genre', genre: 'metal-groove' }]).song,
+    ]
+    for (const song of checks) {
+      expect(song.sounds.chords.sample).toMatch(/guitar/)
+      expect(song.sounds.bass.sample).toBe('electric_bass_pick')
+      expect(song.guitar).toBeDefined()
+      expect(song.sections.some((section) => section.riff)).toBe(true)
+    }
+  })
+})

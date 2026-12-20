@@ -31,6 +31,9 @@ export function delayToneHz(tone = 0.6) {
   return Math.round(900 * Math.pow(10, Math.max(0, Math.min(1, tone))))
 }
 
+/** Where a palm-muted note's highs roll off before the amp. */
+const PALM_MUTE_HZ = 1900
+
 export class SynthChannel {
   readonly synth: Tone.PolySynth<Tone.MonoSynth>
   private readonly acid = new AcidLadder(ACID_OFF)
@@ -199,8 +202,15 @@ export class SynthChannel {
     return notes.map((note) => midiToFrequency(note + this.patch.octave * 12))
   }
 
-  play(notes: number[], duration: number, time: number, velocity: number, bendSemitones = 0) {
+  play(notes: number[], duration: number, time: number, velocity: number, bendSemitones = 0, palmMute = false) {
     const frequencies = this.frequencies(notes)
+    if (palmMute && this.sampler?.loaded) {
+      // Palm mute: the hand on the strings kills the highs before the amp, so the chug comes out
+      // dark and thumpy. Close the pre-amp filter for this hit only.
+      const open = Math.min(18000, Math.max(400, Math.min(18000, this.patch.cutoff * 4)) * (this.lifted ? LIFT.open : 1))
+      this.sampleTone.frequency.setValueAtTime(PALM_MUTE_HZ, time)
+      this.sampleTone.frequency.setValueAtTime(open, time + duration)
+    }
     if (bendSemitones > 0 && duration > 0.08 && !this.sampler?.loaded) {
       // Guitar bend: start at pitch, glide up to the bend target over the note.
       // (A recorded instrument can't bend this way, so it plays straight below.)
