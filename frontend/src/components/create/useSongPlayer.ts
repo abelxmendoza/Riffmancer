@@ -88,7 +88,8 @@ export function useSongPlayer(song: SongSpec | undefined) {
     for (const part of ['bass', 'chords', 'lead'] as SynthPart[]) engine.applyPatch(part, song.sounds[part])
     for (const [part, level] of Object.entries(song.levels)) engine.setLevel(part as MixPart, level)
     engine.setMix(song.mix)
-  }, [song, ready])
+    // Only the sound: typing lyrics changes the song but must not rebuild the instruments.
+  }, [song?.bpm, song?.swing, song?.kit, song?.sounds, song?.levels, song?.mix, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Real recorded drum hits: download and decode each one once, and swap them in.
   const loadedSamples = useRef(new Map<DrumVoice, string>())
@@ -107,7 +108,7 @@ export function useSongPlayer(song: SongSpec | undefined) {
         .then((buffer) => { if (loaded.get(voice) === url) engine.setDrumSample(voice, buffer) })
         .catch(() => { loaded.delete(voice); setSampleError(`Couldn't load the ${voice} sample, so the synth one plays instead.`) })
     }
-  }, [song, ready])
+  }, [song?.samples, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** `song` is the version to play when it was made this instant (Next, a new song) and React hasn't re-rendered yet. */
   const play = useCallback(async (sectionIndex = 0, song?: SongSpec) => {

@@ -49,6 +49,8 @@ interface SongCardProps {
   onRedo: () => void
   onVersion: (index: number) => void
   onToggleDrawer: () => void
+  lyricsOpen?: boolean
+  onToggleLyrics?: () => void
   onExportDawPack?: () => void
   exportingDawPack?: boolean
   /** Packs the song for BandLab. */
@@ -173,6 +175,11 @@ export function SongCard(props: SongCardProps) {
               ...(props.onExportDawPack ? [{ label: props.exportingDawPack ? '📦 Building pack…' : '📦 Export for any DAW', hint: 'Mix WAV, a WAV and MIDI per part, and a README for Ableton, FL Studio, GarageBand, Reaper and more', onClick: props.onExportDawPack, disabled: props.exportingDawPack }] : []),
               ...(props.onBandlab ? [{ label: '📦 Send to BandLab', hint: 'MIDI per part, drum patterns, WAVs and import steps for BandLab', onClick: props.onBandlab, disabled: props.exportingDawPack }] : []),
             ]} />}
+        {props.onToggleLyrics && (
+          <button type="button" onClick={props.onToggleLyrics} aria-expanded={props.lyricsOpen} className={`rounded-full border px-3 py-1.5 text-xs font-bold ${props.lyricsOpen ? 'border-secondary text-secondary' : 'border-foreground/15 text-foreground/60 hover:text-foreground'}`}>
+            ✍️ Lyrics
+          </button>
+        )}
         <button type="button" onClick={props.onToggleDrawer} aria-expanded={props.drawerOpen} className={`rounded-full border px-3 py-1.5 text-xs font-bold ${props.drawerOpen ? 'border-secondary text-secondary' : 'border-foreground/15 text-foreground/60 hover:text-foreground'}`}>
           {props.drawerOpen ? 'Close the hood' : 'Under the hood'}
         </button>

@@ -1,3 +1,5 @@
+import { hasLyrics, songLyricsText, withSectionLyrics } from '../../song/songLyrics'
+import { LyricLane } from './LyricLane'
 import { setCurrentGenre } from '../../lib/currentGenre'
 import { PAGE_TITLE } from '../ui/PlayButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -73,6 +75,13 @@ async function decodeSongSamples(song: SongSpec): Promise<Partial<Record<DrumVoi
 }
 
 /** The main screen: talk to Fret, Fret writes and edits the song. Manual controls live under the hood. */
+/** The section the lyric lane shows: the one selected on the song card, else the first verse. */
+function lyricSection(song: SongSpec, selected: number | undefined): number {
+  if (selected !== undefined && song.sections[selected]) return selected
+  const verse = song.sections.findIndex((section) => section.kind === 'verse')
+  return verse >= 0 ? verse : 0
+}
+
 export function CreateScreen() {
   const [history, setHistory] = useState<SongHistory>(loadHistory)
   const historyRef = useRef(history)
@@ -83,6 +92,7 @@ export function CreateScreen() {
   const [live, setLive] = useState<LiveState>('checking')
   const [flash, setFlash] = useState<Mood>()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [lyricsOpen, setLyricsOpen] = useState(false)
   const [exportingPack, setExportingPack] = useState(false)
   const [exportError, setExportError] = useState<string>()
   const [drawerTab, setDrawerTab] = useState<HoodTab>('part')
@@ -156,6 +166,7 @@ export function CreateScreen() {
       const blob = await player.bounce()
       await sendToStudio(`${current.title} (instrumental)`, blob)
       for (const action of vocal) dispatchStudio(action)
+      if (hasLyrics(current)) dispatchStudio({ type: 'setLyrics', text: songLyricsText(current) })
       window.location.hash = '#/studio'
     } catch (reason) {
       addBot(`Didn't make it to the Studio: ${reason instanceof Error ? reason.message : 'recording failed'}`)
@@ -638,6 +649,8 @@ export function CreateScreen() {
             onExportDawPack={() => void exportDawPack()}
             exportingDawPack={exportingPack || Boolean(exporting)}
             onBandlab={() => void sendToBandlab()}
+            lyricsOpen={lyricsOpen || hasLyrics(song)}
+            onToggleLyrics={() => setLyricsOpen((open) => !(open || hasLyrics(song)))}
             onNext={() => {
               const result = runEdits([{ type: 'next_song' }], song)
               if (result.song && result.song !== song) {
@@ -652,6 +665,14 @@ export function CreateScreen() {
             bouncing={player.bouncing}
             onSingOver={() => { if (player.bouncing) player.stop(); else { addBot(`🎤 Recording "${song.title}" into the Studio. It plays through once, then the Studio opens with a vocal preset that fits.`); void singOver(song) } }}
           />
+          {(lyricsOpen || hasLyrics(song)) && (
+            <LyricLane
+              song={song}
+              section={lyricSection(song, selected)}
+              onSection={setSelected}
+              onChange={(index, text) => handSong(withSectionLyrics(song, index, text), `lyrics for ${sectionName(song, index)}`)}
+            />
+          )}
           <PickOne
             song={song}
             playing={player.playing}

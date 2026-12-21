@@ -1,3 +1,4 @@
+import { keepLyrics } from './songLyrics'
 import type { SynthPatch } from '../beatmaker/genres'
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
 import { allPatches, DRUM_LABELS, DRUM_VOICES, getGenre, GENRES, type DrumPatternText, type DrumVoice } from '../beatmaker/genres'
@@ -639,7 +640,8 @@ export function applyEdits(song: SongSpec, edits: SongEdit[]): EditsOutcome {
       errors.push(error.message)
     }
   }
-  return { song: current, summaries, errors }
+  // Edits that rebuild the song (Next, new genre, new structure) keep your words where the sections still match.
+  return { song: keepLyrics(song, current), summaries, errors }
 }
 
 /** The songs Fret starts from when there is nothing yet: an empty placeholder for edits to replace. */
