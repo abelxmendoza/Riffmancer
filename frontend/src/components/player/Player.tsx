@@ -9,6 +9,7 @@ import { VISUAL_MODES } from '../../player/visualizers'
 import { formatTime } from '../../lib/format'
 import { MusicIcon, PauseIcon, PlayIcon, UploadIcon } from '../Icons'
 import { StemSplitter } from './StemSplitter'
+import { registerAudioHandler } from '../audio/addAudioBus'
 import { EYEBROW, PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
 import { Visualizer } from './Visualizer'
 
@@ -157,6 +158,13 @@ export function Player() {
     setShuffle(false)
     if (wasEmpty) void load(startAt, true, added[0])
   }, [load])
+
+  // Audio brought in with Add audio ("Just play it").
+  useEffect(() => registerAudioHandler('listen', (handOff) => {
+    const type = handOff.audio.type || 'audio/wav'
+    const name = handOff.fileName ?? `${handOff.label.replace(/"/g, '') || 'recording'}.${type.includes('mpeg') ? 'mp3' : type.includes('webm') ? 'webm' : 'wav'}`
+    addFiles([new File([handOff.audio], name, { type })])
+  }), [addFiles])
 
   const addDemo = useCallback(async () => {
     setDemoBusy(true)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { STEM_NAMES } from '../../audio/SharedStemTransport'
 import { formatTime } from '../../lib/format'
+import { hrefFor } from '../../lib/route'
 import { publishLiveStatus, registerLiveHandler, type LiveAction } from '../../live/bus'
 import { LiveEngine } from '../../live/engine/LiveEngine'
 import {
@@ -227,7 +228,12 @@ export function LiveMode() {
 
         <section className="rounded-3xl border border-foreground/10 bg-surface p-5">
           <h2 className="text-sm font-black uppercase tracking-wider text-foreground">Stem Lab library</h2>
-          {libraryError && <p role="alert" className="mt-3 text-sm leading-6 text-red-200">{libraryError} Live Mode needs the local Riffmancer server (Stem Lab) running.</p>}
+          {libraryError && (
+            <div className="mt-3 space-y-2 text-sm leading-6 text-foreground/65">
+              <p>Setlists play songs that were split into parts on your own computer, so this needs Riffmancer running there (the local server).</p>
+              <p>On the website you can still <a href={hrefFor('learn')} className="font-bold text-primary underline underline-offset-4">play along to Fret's songs in Learn</a> or <a href={hrefFor('riff')} className="font-bold text-primary underline underline-offset-4">jam with Fret</a>.</p>
+            </div>
+          )}
           {!libraryError && library.length === 0 && <p className="mt-3 text-sm leading-6 text-foreground/50">No imported songs yet. Import one in Stem Lab, separate it, then add it here.</p>}
           <ul className="mt-3 space-y-2">
             {library.map(({ project, stemsReady }) => (

@@ -64,6 +64,8 @@ export interface Section {
   fillDrums?: DrumPatternText
   /** Final-chorus lift: the written melody line plays an octave up. */
   lift?: boolean
+  /** Lyrics for this section, one sung line per line of text. */
+  lyrics?: string
   /**
    * A guitar riff (song/metalRiffs.ts notation) played on the chords part instead of chord hits:
    * palm-muted chugs, single notes and power chords on the low string. The bass doubles it.

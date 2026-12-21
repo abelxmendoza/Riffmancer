@@ -90,6 +90,8 @@ export type StudioAction =
   | { type: 'tune'; amount?: 'subtle' | 'natural' | 'hard' }
   /** Words from an attached lyric sheet: added under the lyrics already there. */
   | { type: 'addLyrics'; text: string; source: string }
+  /** Replaces the session's lyrics (the song's own lyrics, sent with Sing over it). */
+  | { type: 'setLyrics'; text: string }
   /** Edits the selected clip (or the one under the playhead): split for comping, trim to the playhead, fades. */
   | { type: 'edit'; op: 'split' | 'trimStart' | 'trimEnd' | 'fadeIn' | 'fadeOut'; seconds?: number }
   /** Volume automation from words: fade the song out, duck the beat, push the vocal up for a part. */

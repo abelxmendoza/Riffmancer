@@ -18,8 +18,10 @@ const PURPOSES: { id: AudioPurpose; title: string; text: string; reply: (label: 
   { id: 'fx', title: '🎛️ Copy the instrument sound', text: 'Estimate the distortion, chorus, echo and room on its guitars, bass and drums, and put them on your song.', reply: (label) => `🎛️ Got ${label}. Listening to its instrument effects on Create.` },
   { id: 'sound', title: '🥁 Use it as a sound (sampler)', text: 'A drum hit goes on the drum it sounds like, a loop gets sliced into a kit, a note becomes an instrument.', reply: (label) => `🥁 Got ${label}. Putting it in the sampler on Create.` },
   { id: 'tabs', title: '🎸 Notes and tabs', text: 'Turn playing or humming into notes and tabs you can clean up, improve and build on.', reply: (label) => `🎸 Got ${label}. Working out the notes and tabs in the Riff Lab.` },
+  { id: 'backing', title: '🎚️ Record over it', text: 'Put it in the Studio as the backing track, as it is, and record your vocals on top.', reply: (label) => `🎚️ Got ${label}. It's the backing track in the Studio now.` },
   { id: 'karaoke', title: '🎙️ Sing over it (karaoke)', text: 'Mute the vocals, show your lyrics karaoke-style, and record yourself over it in the Studio.', reply: (label) => `🎙️ Got ${label}. Muting its vocals in the Studio so you can sing over it.` },
   { id: 'vocal', title: '🎤 Copy the vocal sound', text: 'Estimate the reverb, echo, tone and grit on the voice and make it a preset for yours.', reply: (label) => `🎤 Got ${label}. Copying its vocal sound in the Studio.` },
+  { id: 'listen', title: '▶️ Just play it', text: 'Add it to the Player and watch the visuals move to it.', reply: (label) => `▶️ Got ${label}. Playing it in the Player.` },
   { id: 'stems', title: '🎚️ Split into stems', text: 'Pull out vocals, drums, bass and the rest. Needs the Riffmancer server on your computer.', reply: (label) => `🎚️ Got ${label}. Splitting it into stems in the Player.` },
 ]
 
@@ -31,6 +33,8 @@ const PROMPT: Record<AudioPurpose, string> = {
   vocal: 'Upload a song whose vocal sound you like, or play it near your mic.',
   stems: 'Upload a finished song to split into vocals, drums, bass and the rest.',
   karaoke: 'Upload the song you want to sing over. I will mute its vocals.',
+  backing: 'Upload the instrumental you want to record over.',
+  listen: 'Upload a song to play with visuals.',
 }
 
 /**

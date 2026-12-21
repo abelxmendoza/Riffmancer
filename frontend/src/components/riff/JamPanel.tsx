@@ -1,3 +1,4 @@
+import { setCurrentGenre, startingGenre } from '../../lib/currentGenre'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GENRES, getGenre } from '../../beatmaker/genres'
 import { noteName } from '../../beatmaker/theory'
@@ -20,7 +21,8 @@ function loadSettings(): JamSettings {
   const fallback: JamSettings = { instrument: 'bass', genreId: 'post-punk', drums: true, harmony: true, monitor: false }
   try {
     const saved = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<JamSettings>
-    return { ...fallback, ...saved, deviceId: saved.deviceId }
+    // The song you're working on sets the style; your other jam settings stay as you left them.
+    return { ...fallback, ...saved, genreId: startingGenre(GENRES, saved.genreId ?? fallback.genreId), deviceId: saved.deviceId }
   } catch {
     return fallback
   }
@@ -124,7 +126,7 @@ export function JamPanel() {
         <div className="grid gap-2">
           <label className="text-xs font-black uppercase tracking-wider text-foreground/50">
             Style
-            <select value={settings.genreId} onChange={(event) => change({ genreId: event.target.value })} className="mt-1 block w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground">
+            <select value={settings.genreId} onChange={(event) => { setCurrentGenre(event.target.value); change({ genreId: event.target.value }) }} className="mt-1 block w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground">
               {genreOptions.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
             </select>
           </label>

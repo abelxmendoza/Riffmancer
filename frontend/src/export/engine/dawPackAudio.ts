@@ -1,3 +1,4 @@
+import { songLyricsText } from '../../song/songLyrics'
 import * as Tone from 'tone'
 import audioBufferToWav from 'audiobuffer-to-wav'
 import { DrumKit } from '../../beatmaker/engine/DrumKit'
@@ -100,6 +101,8 @@ export async function exportSongDawPack(
   for (const track of tracks) {
     files[`midi/${base}-${safeFileName(track.name)}.mid`] = buildMidiFile([track], midiOptions)
   }
+  const songLyrics = songLyricsText(song)
+  if (songLyrics) files['lyrics.txt'] = `${song.title} — lyrics\n\n${songLyrics}\n`
   const { genreLabel, tuningLabel } = songGenreMeta(song)
   files['README.txt'] = dawPackReadme({
     title: song.title,
@@ -112,7 +115,7 @@ export async function exportSongDawPack(
     files: Object.keys(files).sort(),
     audioNote: `Mix is 44.1 kHz / 16-bit WAV; stems are 44.1 kHz / 32-bit float WAV, all the same length (song + ${TAIL}s tail).`,
     midiNote: 'One combined .mid with every part on its own track, plus one .mid per part. Drums are General MIDI mapped (channel 10). Swing is baked into note timing.',
-    lyricsIncluded: false,
+    lyricsIncluded: Boolean(songLyrics),
   })
   const zipped = assembleDawPack(files)
   return { blob: new Blob([zipped as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name: `${base}-daw-pack.zip` }

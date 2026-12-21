@@ -1,3 +1,4 @@
+import { setCurrentGenre, startingGenre } from '../../lib/currentGenre'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GENRES, getGenre, type DrumVoice } from '../../beatmaker/genres'
 import { chordDegreeForNote, mapComputerKey } from '../../beatmaker/input/keymap'
@@ -38,8 +39,8 @@ export function Workstation() {
   const [ready, setReady] = useState(false)
   const [presetId, setPresetId] = useState('grand-ish')
   const [category, setCategory] = useState<WorkstationCategory>('Piano')
-  const [genreId, setGenreId] = useState('darkwave')
-  const [bpm, setBpm] = useState(getGenre('darkwave').bpm.default)
+  const [genreId, setGenreId] = useState(() => startingGenre(GENRES, 'darkwave'))
+  const [bpm, setBpm] = useState(() => getGenre(startingGenre(GENRES, 'darkwave')).bpm.default)
   const [bandOn, setBandOn] = useState(false)
   const [styleOn, setStyleOn] = useState(true)
   const [splitNote, setSplitNote] = useState(60)
@@ -91,6 +92,7 @@ export function Workstation() {
 
   const applyGenre = useCallback((id: string) => {
     const next = getGenre(id)
+    setCurrentGenre(next.id)
     setGenreId(next.id)
     setBpm(next.bpm.default)
     engineRef.current?.setGenre(next.id)
@@ -283,6 +285,9 @@ export function Workstation() {
             <p className="mt-2 text-xs leading-5 text-foreground/50">{preset.description}</p>
           </div>
 
+          <details className="group rounded-2xl border border-foreground/10 p-3">
+            <summary className="cursor-pointer text-xs font-black uppercase tracking-wider text-foreground/60">Shape the sound</summary>
+            <div className="mt-3 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             {knob('Cutoff', knobs.cutoff, 120, 12000, 10, `${Math.round(knobs.cutoff)} Hz`, 'cutoff')}
             {knob('Resonance', knobs.resonance, 0.5, 15, 0.1, knobs.resonance.toFixed(1), 'resonance')}
@@ -304,97 +309,11 @@ export function Workstation() {
             </p>
             {aiNote && <p className="mt-1 text-xs font-bold text-foreground/65">{aiNote}</p>}
           </div>
+            </div>
+          </details>
         </div>
 
         <div className="space-y-4">
-          <section className="rounded-3xl border border-foreground/10 bg-surface p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-sm font-black uppercase tracking-wider text-foreground/60">Style band</h2>
-              <select value={genreId} onChange={(event) => applyGenre(event.target.value)}
-                className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold" aria-label="Style genre">
-                {GENRES.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-              </select>
-              <button type="button" onClick={() => void setBand(!bandOn)}
-                className={`rounded-full px-5 py-2 font-black ${bandOn ? 'bg-red-400 text-background' : 'bg-primary text-background'}`}>
-                {bandOn ? 'Stop band' : 'Start band'}
-              </button>
-              <button type="button" onClick={() => engineRef.current?.queueFill()} className="rounded-full bg-foreground/10 px-4 py-2 font-black">Fill</button>
-              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
-                Tempo {bpm}
-                <input type="range" min={genre.bpm.min} max={genre.bpm.max} value={bpm}
-                  onChange={(event) => { const value = Number(event.target.value); setBpm(value); engineRef.current?.setTempo(value) }}
-                  className="accent-[var(--color-primary)]" />
-              </label>
-              <span className="text-sm font-bold text-foreground/55">
-                {bandOn && degree ? `Chord ${ROMAN[degree - 1]}` : genre.tagline}
-              </span>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
-                <input type="checkbox" checked={styleOn} onChange={(event) => setStyleOn(event.target.checked)} className="h-5 w-5 accent-[var(--color-primary)]" />
-                Split: left hand drives band
-              </label>
-              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
-                Split at {noteName(splitNote)}
-                <input type="range" min={48} max={72} step={1} value={splitNote}
-                  onChange={(event) => setSplitNote(Number(event.target.value))} className="accent-[var(--color-primary)]" />
-              </label>
-              <div className="flex items-center gap-1.5" aria-label="Chord pads">
-                {ROMAN.map((roman, index) => (
-                  <button key={roman} type="button"
-                    onClick={() => void ensureEngine().then((engine) => engine.chordPad(index + 1))}
-                    className={`rounded-xl px-3 py-2 text-sm font-black ${degree === index + 1 && bandOn ? 'bg-primary text-background' : 'bg-foreground/10'}`}>
-                    {roman}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Drum pads">
-              {DRUM_PADS.map((pad) => (
-                <button key={pad.voice} type="button"
-                  onPointerDown={() => void ensureEngine().then((engine) => engine.hitDrum(pad.voice))}
-                  className="rounded-xl bg-foreground/5 px-3 py-2 text-xs font-black uppercase tracking-wider text-foreground/70 hover:text-foreground">
-                  {pad.label}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="rounded-3xl border border-foreground/10 bg-surface p-4">
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2 font-black">
-                <input type="checkbox" checked={arp.on}
-                  onChange={(event) => void ensureEngine().then(() => applyArp({ ...arp, on: event.target.checked }))}
-                  className="h-5 w-5 accent-[var(--color-primary)]" />
-                Arpeggiator
-              </label>
-              <select value={arp.pattern} aria-label="Arp pattern"
-                onChange={(event) => applyArp({ ...arp, pattern: event.target.value as ArpPattern })}
-                className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold">
-                <option value="up">Up</option>
-                <option value="down">Down</option>
-                <option value="up-down">Up-down</option>
-                <option value="random">Random</option>
-              </select>
-              <select value={arp.division} aria-label="Arp rate"
-                onChange={(event) => applyArp({ ...arp, division: event.target.value as ArpSettings['division'] })}
-                className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold">
-                {ARP_DIVISIONS.map((division) => <option key={division} value={division}>{division}</option>)}
-              </select>
-              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
-                Octaves {arp.octaves}
-                <input type="range" min={0} max={3} step={1} value={arp.octaves}
-                  onChange={(event) => applyArp({ ...arp, octaves: Number(event.target.value) })} className="accent-[var(--color-primary)]" />
-              </label>
-              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
-                Gate {Math.round(arp.gate * 100)}%
-                <input type="range" min={10} max={100} step={5} value={Math.round(arp.gate * 100)}
-                  onChange={(event) => applyArp({ ...arp, gate: Number(event.target.value) / 100 })} className="accent-[var(--color-primary)]" />
-              </label>
-              <span className="text-xs text-foreground/50">Hold a chord with your right hand; arp locks to band tempo.</span>
-            </div>
-          </section>
-
           <section className="rounded-3xl border border-foreground/10 bg-surface p-4">
             <div className="mb-3 flex flex-wrap items-center gap-3">
               <button type="button" onClick={() => setOctaveShift((value) => Math.max(-1, value - 1))} className="rounded-full bg-foreground/10 px-3 py-1.5 text-sm font-black">Octave −</button>
@@ -448,6 +367,96 @@ export function Workstation() {
               Computer keys work too: Z–M chords, A–' lead, 1–8 drums. Green keys drive the band chord.
             </p>
           </section>
+
+          <section className="rounded-3xl border border-foreground/10 bg-surface p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-sm font-black uppercase tracking-wider text-foreground/60">Style band</h2>
+              <select value={genreId} onChange={(event) => applyGenre(event.target.value)}
+                className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold" aria-label="Style genre">
+                {GENRES.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
+              </select>
+              <button type="button" onClick={() => void setBand(!bandOn)}
+                className={`rounded-full px-5 py-2 font-black ${bandOn ? 'bg-red-400 text-background' : 'bg-primary text-background'}`}>
+                {bandOn ? 'Stop band' : 'Start band'}
+              </button>
+              <button type="button" onClick={() => engineRef.current?.queueFill()} className="rounded-full bg-foreground/10 px-4 py-2 font-black">Fill</button>
+              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
+                Tempo {bpm}
+                <input type="range" min={genre.bpm.min} max={genre.bpm.max} value={bpm}
+                  onChange={(event) => { const value = Number(event.target.value); setBpm(value); engineRef.current?.setTempo(value) }}
+                  className="accent-[var(--color-primary)]" />
+              </label>
+              <span className="text-sm font-bold text-foreground/55">
+                {bandOn && degree ? `Chord ${ROMAN[degree - 1]}` : genre.tagline}
+              </span>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
+                <input type="checkbox" checked={styleOn} onChange={(event) => setStyleOn(event.target.checked)} className="h-5 w-5 accent-[var(--color-primary)]" />
+                Split: left hand drives band
+              </label>
+              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
+                Split at {noteName(splitNote)}
+                <input type="range" min={48} max={72} step={1} value={splitNote}
+                  onChange={(event) => setSplitNote(Number(event.target.value))} className="accent-[var(--color-primary)]" />
+              </label>
+              <div className="flex items-center gap-1.5" aria-label="Chord pads">
+                {ROMAN.map((roman, index) => (
+                  <button key={roman} type="button"
+                    onClick={() => void ensureEngine().then((engine) => engine.chordPad(index + 1))}
+                    className={`rounded-xl px-3 py-2 text-sm font-black ${degree === index + 1 && bandOn ? 'bg-primary text-background' : 'bg-foreground/10'}`}>
+                    {roman}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+
+          <details className="rounded-3xl border border-foreground/10 bg-surface p-4">
+            <summary className="cursor-pointer text-sm font-black uppercase tracking-wider text-foreground/60">Drum pads and arpeggiator</summary>
+            <div className="mt-3 mb-4 flex flex-wrap gap-1.5" aria-label="Drum pads">
+              {DRUM_PADS.map((pad) => (
+                <button key={pad.voice} type="button"
+                  onPointerDown={() => void ensureEngine().then((engine) => engine.hitDrum(pad.voice))}
+                  className="rounded-xl bg-foreground/5 px-3 py-2 text-xs font-black uppercase tracking-wider text-foreground/70 hover:text-foreground">
+                  {pad.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 font-black">
+                <input type="checkbox" checked={arp.on}
+                  onChange={(event) => void ensureEngine().then(() => applyArp({ ...arp, on: event.target.checked }))}
+                  className="h-5 w-5 accent-[var(--color-primary)]" />
+                Arpeggiator
+              </label>
+              <select value={arp.pattern} aria-label="Arp pattern"
+                onChange={(event) => applyArp({ ...arp, pattern: event.target.value as ArpPattern })}
+                className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold">
+                <option value="up">Up</option>
+                <option value="down">Down</option>
+                <option value="up-down">Up-down</option>
+                <option value="random">Random</option>
+              </select>
+              <select value={arp.division} aria-label="Arp rate"
+                onChange={(event) => applyArp({ ...arp, division: event.target.value as ArpSettings['division'] })}
+                className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold">
+                {ARP_DIVISIONS.map((division) => <option key={division} value={division}>{division}</option>)}
+              </select>
+              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
+                Octaves {arp.octaves}
+                <input type="range" min={0} max={3} step={1} value={arp.octaves}
+                  onChange={(event) => applyArp({ ...arp, octaves: Number(event.target.value) })} className="accent-[var(--color-primary)]" />
+              </label>
+              <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
+                Gate {Math.round(arp.gate * 100)}%
+                <input type="range" min={10} max={100} step={5} value={Math.round(arp.gate * 100)}
+                  onChange={(event) => applyArp({ ...arp, gate: Number(event.target.value) / 100 })} className="accent-[var(--color-primary)]" />
+              </label>
+              <span className="text-xs text-foreground/50">Hold a chord with your right hand; arp locks to band tempo.</span>
+            </div>
+          </details>
         </div>
       </section>
     </main>

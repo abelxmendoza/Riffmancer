@@ -88,7 +88,8 @@ export function useSongPlayer(song: SongSpec | undefined) {
     for (const part of ['bass', 'chords', 'lead'] as SynthPart[]) engine.applyPatch(part, song.sounds[part])
     for (const [part, level] of Object.entries(song.levels)) engine.setLevel(part as MixPart, level)
     engine.setMix(song.mix)
-  }, [song, ready])
+    // Only the sound: typing lyrics changes the song but must not rebuild the instruments.
+  }, [song?.bpm, song?.swing, song?.kit, song?.sounds, song?.levels, song?.mix, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Real recorded drum hits: download and decode each one once, and swap them in.
   const loadedSamples = useRef(new Map<DrumVoice, string>())
@@ -107,7 +108,7 @@ export function useSongPlayer(song: SongSpec | undefined) {
         .then((buffer) => { if (loaded.get(voice) === url) engine.setDrumSample(voice, buffer) })
         .catch(() => { loaded.delete(voice); setSampleError(`Couldn't load the ${voice} sample, so the synth one plays instead.`) })
     }
-  }, [song, ready])
+  }, [song?.samples, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** `song` is the version to play when it was made this instant (Next, a new song) and React hasn't re-rendered yet. */
   const play = useCallback(async (sectionIndex = 0, song?: SongSpec) => {
@@ -186,5 +187,20 @@ export function useSongPlayer(song: SongSpec | undefined) {
     try { (await ensureEngine()).hitDrum(voice, 0.9) } catch { /* reported */ }
   }, [ensureEngine])
 
-  return { ready, loadingSounds, error: error ?? sampleError, playing, position, loopSection, bouncing, play, prepare, stop, setLoopSection, audition, bounce }
+  /** Loops one section with a sung guide melody on top ("Hear it" on the lyric lane). */
+  const playGuide = useCallback(async (sectionIndex: number, notes: { beat: number; beats: number; midi: number | null }[], beats: number) => {
+    setLoopSection(sectionIndex)
+    await play(sectionIndex)
+    const engine = engineRef.current
+    const current = songRef.current
+    if (engine && current) engine.setGuide(notes, current.bpm, beats)
+  }, [play, setLoopSection])
+
+  /** Starts the song from a section and resolves with the audio-clock time its first beat lands. */
+  const playFrom = useCallback(async (sectionIndex: number) => {
+    await play(sectionIndex)
+    return performance.now() + 50
+  }, [play])
+
+  return { ready, loadingSounds, error: error ?? sampleError, playing, position, loopSection, bouncing, play, prepare, stop, setLoopSection, audition, bounce, playGuide, playFrom }
 }

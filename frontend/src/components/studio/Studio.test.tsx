@@ -24,7 +24,24 @@ describe('Studio', () => {
 
   it('marks edited chains as custom', () => {
     render(<Studio />)
+    fireEvent.change(screen.getByRole('slider', { name: 'Space' }), { target: { value: '0.8' } })
+    expect(screen.getByRole('combobox', { name: 'Vocal preset' })).toHaveValue('custom')
+  })
+
+  it('keeps every slider one click away', () => {
+    render(<Studio />)
+    expect(screen.queryByRole('slider', { name: 'Reverb mix' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /All controls/ }))
     fireEvent.change(screen.getByRole('slider', { name: 'Reverb mix' }), { target: { value: '0.8' } })
     expect(screen.getByRole('combobox', { name: 'Vocal preset' })).toHaveValue('custom')
+  })
+
+  it('puts lyrics, vocal sound and master bus on tabs', () => {
+    render(<Studio />)
+    fireEvent.click(screen.getByRole('tab', { name: /Master/ }))
+    expect(screen.getByRole('combobox', { name: 'Master preset' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Vocal preset' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: /Lyrics/ }))
+    expect(screen.queryByRole('combobox', { name: 'Master preset' })).toBeNull()
   })
 })
