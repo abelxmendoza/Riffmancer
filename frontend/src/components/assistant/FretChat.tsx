@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { dispatchJam } from '../../jam/bus'
 import { jamReplyText, parseJamAsk } from '../../jam/words'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -134,8 +135,8 @@ function Messages({ messages, emptyHint, listRef }: { messages: FretMessage[]; e
 }
 
 /**
- * Fret, the same conversation on every page. Create and the Riff Lab show it inline (docked),
- * every other page as the bar at the bottom. Requests that belong to another page go there.
+ * Fret, the same conversation on every page, always as the bar at the bottom. Create and the
+ * Riff Lab hand it their own commands (page). Requests that belong to another page go there.
  */
 export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const docked = Boolean(page)
@@ -150,7 +151,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
 
   useEffect(() => {
     if (!page?.draftRef) return
-    page.draftRef.current = (text: string) => { setDraft(text); requestAnimationFrame(() => inputRef.current?.focus()) }
+    page.draftRef.current = (text: string) => { setDraft(text); setOpen(true); requestAnimationFrame(() => inputRef.current?.focus()) }
   }, [page?.draftRef])
   useEffect(() => {
     const onOpen = () => { setOpen(true); requestAnimationFrame(() => inputRef.current?.focus()) }
@@ -158,6 +159,12 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen)
   }, [])
   useEffect(() => { if (!docked) void probeLive().then((ok) => setLive(ok ? 'live' : 'offline')) }, [docked])
+  // On pages that host Fret (Create, Riff Lab), their own buttons talk to Fret too: show the reply.
+  const seen = useRef(messages.length)
+  useEffect(() => {
+    if (docked && messages.length > seen.current) setOpen(true)
+    seen.current = messages.length
+  }, [docked, messages.length])
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }) }, [messages, open])
   useEffect(() => {
     if (!flash) return
@@ -275,7 +282,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     event.stopPropagation()
     if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(draft) }
-    if (event.key === 'Escape' && !docked) { setOpen(false); inputRef.current?.blur() }
+    if (event.key === 'Escape') { setOpen(false); inputRef.current?.blur() }
   }
 
   const chips = page?.chips ?? chipsFor(route, getBeatStatus()).map((label) => ({ label, onClick: undefined, accent: false }))
@@ -314,7 +321,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         onKeyDown={onKeyDown}
         data-fret-busy={working ? 'true' : undefined}
         onKeyUp={(event) => event.stopPropagation()}
-        onFocus={() => { if (!docked && messages.length === 0) setOpen(true) }}
+        onFocus={() => { if (messages.length === 0) setOpen(true) }}
         className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-foreground/35 focus:outline-none sm:text-sm"
       />
       <input ref={fileInput} type="file" multiple hidden accept="audio/*,video/*,.txt,.md,.lrc,.rtf,.docx,.pdf,text/plain,application/pdf" data-testid="fret-attach" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; void attachFiles(files) }} />
@@ -329,33 +336,24 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         <p className="truncate text-[11px] text-foreground/50">{page?.subtitle ?? (live === 'live' ? 'Live AI on · understands anything you ask' : 'Built-in brain · same chat on every page')}</p>
       </div>
       {messages.length > 0 && <button type="button" onClick={clearMessages} className="rounded-full px-3 py-1.5 text-[11px] font-bold text-foreground/55 hover:bg-foreground/5 hover:text-foreground">New chat</button>}
-      {!docked && <button type="button" aria-label="Collapse chat" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-foreground/60 hover:bg-foreground/5 hover:text-foreground">▾</button>}
+      {<button type="button" aria-label="Collapse chat" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-foreground/60 hover:bg-foreground/5 hover:text-foreground">▾</button>}
     </header>
   )
   const emptyHint = page?.emptyHint ?? GREETING
 
-  if (docked) {
-    return (
-      <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="flex max-h-[70dvh] flex-col rounded-3xl border border-foreground/10 bg-surface">
-        {header}
-        <div className="flex max-h-[44dvh] min-h-24 flex-col"><Messages messages={messages} emptyHint={emptyHint} listRef={listRef} /></div>
-        {page?.children}
-        {chips.length > 0 && chipRow}
-        {composer(false)}
-      </section>
-    )
-  }
-
-  return (
+  // A portal keeps the bar fixed to the window even inside a page that animates in (transform).
+  return createPortal(
     <div className="chat-bar fixed bottom-4 left-1/2 z-50 w-[min(760px,calc(100vw-24px))] -translate-x-1/2">
       {open && (
         <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="mb-3 flex max-h-[min(56dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
           {header}
           <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} />
-          {chipRow}
+          {page?.children}
+          {chips.length > 0 && chipRow}
         </section>
       )}
       {composer(true)}
-    </div>
+    </div>,
+    document.body,
   )
 }

@@ -22,12 +22,11 @@ import { LearnScreen } from './components/learn/LearnScreen'
  */
 export default function App() {
   const route = useRoute()
-  const docked = route === 'create' || route === 'riff'
   return (
     <div className="grain min-h-screen text-foreground">
       <NavBar route={route} />
       <BuildBanner onStatusPage={route === 'status'} />
-      <div key={route} className={`page-enter mx-auto max-w-[1500px] p-4 sm:p-6 ${docked ? 'pb-10' : 'pb-32 sm:pb-32'}`}>
+      <div key={route} className={`page-enter mx-auto max-w-[1500px] p-4 sm:p-6 pb-32 sm:pb-32`}>
         {route === 'home' && <Landing />}
         {route === 'create' && <CreateScreen />}
         {route === 'riff' && <RiffLab />}
@@ -39,7 +38,7 @@ export default function App() {
         {route === 'library' && <Library />}
         {route === 'status' && <BuildStatus />}
       </div>
-      {!docked && <FretChat route={route} />}
+      {route !== 'create' && route !== 'riff' && <FretChat route={route} />}
       <AddAudio />
       <PilotOverlay />
     </div>
