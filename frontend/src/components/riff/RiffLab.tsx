@@ -338,7 +338,7 @@ export function RiffLab() {
     : ['Record my guitar', 'Upload a song and tab it']
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="mx-auto grid max-w-6xl gap-5">
       <main className="min-w-0 space-y-5">
         <section>
           <p className={EYEBROW}>Riff Lab</p>
@@ -498,20 +498,18 @@ export function RiffLab() {
         )}
       </main>
 
-      <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-        <FretChat
-          route="riff"
-          page={{
-            handle: (text) => ask(text, false),
-            chips: quickAsks.map((label) => ({ label })),
-            placeholder: 'Tell Fret what to do with it…',
-            emptyHint: 'Play me something. Then try "clean it up", "make it heavier", "give me a chorus", "tab it in drop D", "play it on piano" or "build a song around it".',
-            subtitle: 'Tell me what to do with your riff',
-            mood: stage.kind === 'working' ? 'thinking' : stage.kind === 'recording' ? 'listening' : playing ? 'rocking' : 'ready',
-            busy,
-          }}
-        />
-      </aside>
+      <FretChat
+        route="riff"
+        page={{
+          handle: (text) => ask(text, false),
+          chips: quickAsks.map((label) => ({ label })),
+          placeholder: 'Tell Fret what to do with it…',
+          emptyHint: 'Play me something. Then try "clean it up", "make it heavier", "give me a chorus", "tab it in drop D", "play it on piano" or "build a song around it".',
+          subtitle: 'Tell me what to do with your riff',
+          mood: stage.kind === 'working' ? 'thinking' : stage.kind === 'recording' ? 'listening' : playing ? 'rocking' : 'ready',
+          busy,
+        }}
+      />
     </div>
   )
 }
