@@ -1,0 +1,213 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { recordingsIn, SFX_PRESETS, snapshotMeta, type SampleItem, type SfxPreset } from '../../library/catalog'
+import { newId, type StudioProject } from '../../studio/project'
+import {
+  addSample, deleteSample, deleteSnapshot, listSamples, listSnapshots, loadAudio, loadProject,
+  saveProject, saveSnapshot, sendToStudio,
+} from '../../studio/storage'
+
+/**
+ * Library: your projects, recordings, synthesized sound effects and your own
+ * imported samples. Everything is local (IndexedDB); nothing uploads.
+ */
+export function Library() {
+  const [current, setCurrent] = useState<StudioProject>()
+  const [snapshots, setSnapshots] = useState<StudioProject[]>([])
+  const [samples, setSamples] = useState<SampleItem[]>([])
+  const [notice, setNotice] = useState<string>()
+  const [error, setError] = useState<string>()
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const refresh = useCallback(async () => {
+    const [project, snaps, samps] = await Promise.all([
+      loadProject().catch(() => undefined),
+      listSnapshots().catch(() => []),
+      listSamples().catch(() => []),
+    ])
+    setCurrent(project)
+    setSnapshots(snaps)
+    setSamples(samps)
+  }, [])
+
+  useEffect(() => { void refresh() }, [refresh])
+
+  const say = (message: string) => { setNotice(message); setError(undefined) }
+  const fail = (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Something went wrong.')
+
+  const previewSfx = async (preset: SfxPreset) => {
+    try {
+      const { previewBuffer, renderSfx } = await import('../../library/engine/sfx')
+      await previewBuffer(await renderSfx(preset))
+    } catch (reason) { fail(reason) }
+  }
+
+  const sfxToStudio = async (preset: SfxPreset) => {
+    try {
+      const { bufferToWavBlob, renderSfx } = await import('../../library/engine/sfx')
+      await sendToStudio(`${preset.name}.wav`, bufferToWavBlob(await renderSfx(preset)))
+      say(`${preset.name} sent to the Studio inbox — open the Studio and it lands as a track.`)
+    } catch (reason) { fail(reason) }
+  }
+
+  const previewStored = async (audioId: string) => {
+    try {
+      const stored = await loadAudio(audioId)
+      if (!stored) throw new Error('That audio is no longer in local storage.')
+      const { bufferToWavBlob, previewBlob } = await import('../../library/engine/sfx')
+      if (stored.kind === 'file') {
+        await previewBlob(stored.blob)
+      } else {
+        const context = new OfflineAudioContext(stored.channels.length, stored.channels[0]?.length ?? 1, stored.sampleRate)
+        const buffer = context.createBuffer(stored.channels.length, stored.channels[0]?.length ?? 1, stored.sampleRate)
+        stored.channels.forEach((channel, index) => buffer.copyToChannel(channel as Float32Array<ArrayBuffer>, index))
+        await previewBlob(bufferToWavBlob(buffer))
+      }
+    } catch (reason) { fail(reason) }
+  }
+
+  const storedToStudio = async (audioId: string, name: string) => {
+    try {
+      const stored = await loadAudio(audioId)
+      if (!stored || stored.kind !== 'file') throw new Error('Only imported files/samples can be sent this way; recordings already live in the Studio.')
+      await sendToStudio(name, stored.blob)
+      say(`${name} sent to the Studio inbox.`)
+    } catch (reason) { fail(reason) }
+  }
+
+  const importSamples = async (files: FileList | null) => {
+    if (!files?.length) return
+    try {
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith('audio/') && !/\.(wav|mp3|m4a|ogg|flac)$/i.test(file.name)) {
+          throw new Error(`"${file.name}" doesn't look like audio. WAV, MP3, M4A, OGG or FLAC only.`)
+        }
+        await addSample({ id: newId('sample'), name: file.name, size: file.size, addedAt: Date.now() }, file)
+      }
+      say('Sample saved locally. It never leaves this browser.')
+      await refresh()
+    } catch (reason) { fail(reason) }
+  }
+
+  const recordings = recordingsIn(current)
+  const projects = [...(current ? [current] : []), ...snapshots.filter((snapshot) => snapshot.id !== current?.id)]
+
+  return (
+    <main className="space-y-6">
+      <header>
+        <h1 className="text-3xl font-black">📚 Library</h1>
+        <p className="mt-1 max-w-2xl text-sm text-foreground/60">
+          Projects, recordings, sound effects and your samples — all stored locally in this browser. Nothing uploads.
+          Sound effects are synthesized on the spot, so there are no sample packs or license questions.
+        </p>
+      </header>
+      {notice && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{notice}</div>}
+      {error && <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200">{error}</div>}
+
+      <section aria-label="Projects" className="rounded-3xl border border-foreground/10 bg-surface p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-black">Projects</h2>
+          {current && (
+            <button type="button" className="ml-auto rounded-full border border-primary/50 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background"
+              onClick={() => { void saveSnapshot({ ...current, updatedAt: Date.now() }).then(refresh).then(() => say('Snapshot saved to the Library.')).catch(fail) }}>
+              Save snapshot of current
+            </button>
+          )}
+        </div>
+        {projects.length === 0 ? (
+          <p className="mt-3 text-sm text-foreground/55">No Studio project yet. Open the Studio, record something, and it shows up here.</p>
+        ) : (
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.map((project) => {
+              const meta = snapshotMeta(project)
+              const isCurrent = project.id === current?.id
+              return (
+                <li key={project.id} className="rounded-2xl border border-foreground/10 p-4">
+                  <p className="font-black">{meta.name} {isCurrent && <span className="text-xs font-bold text-primary">(current)</span>}</p>
+                  <p className="mt-1 text-xs text-foreground/50">{meta.genre} · {meta.tracks} tracks · {meta.takes} takes · {new Date(meta.updatedAt).toLocaleDateString()}</p>
+                  <div className="mt-3 flex gap-2">
+                    {!isCurrent && (
+                      <button type="button" className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold hover:border-primary"
+                        onClick={() => { void saveProject(project).then(refresh).then(() => say(`"${meta.name}" is now the current Studio project.`)).catch(fail) }}>
+                        Open in Studio
+                      </button>
+                    )}
+                    <a href="#/studio" className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold hover:border-primary">Go to Studio</a>
+                    {!isCurrent && (
+                      <button type="button" className="rounded-full px-3 py-1 text-xs font-bold text-foreground/45 hover:bg-red-500/15 hover:text-red-200"
+                        onClick={() => { void deleteSnapshot(project.id).then(refresh).catch(fail) }}>
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Recordings" className="rounded-3xl border border-foreground/10 bg-surface p-5">
+        <h2 className="text-lg font-black">Recordings</h2>
+        {recordings.length === 0 ? (
+          <p className="mt-3 text-sm text-foreground/55">No takes in the current project yet. Record in the Studio and every take lists here.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-foreground/5">
+            {recordings.map((recording) => (
+              <li key={recording.audioId} className="flex flex-wrap items-center gap-3 py-2.5">
+                <button type="button" aria-label={`Play ${recording.name}`} onClick={() => void previewStored(recording.audioId)} className="grid h-9 w-9 place-items-center rounded-full border border-primary/50 text-primary hover:bg-primary hover:text-background">▶</button>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold">{recording.name}</span>
+                  <span className="block text-xs text-foreground/45">{recording.trackName} · {recording.duration.toFixed(1)}s · {new Date(recording.createdAt).toLocaleString()}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Sound effects" className="rounded-3xl border border-foreground/10 bg-surface p-5">
+        <h2 className="text-lg font-black">Sound effects <span className="text-sm font-bold text-foreground/45">(synthesized, free to use)</span></h2>
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {SFX_PRESETS.map((preset) => (
+            <li key={preset.id} className="rounded-2xl border border-foreground/10 p-4">
+              <p className="font-black">{preset.emoji} {preset.name}</p>
+              <p className="mt-1 text-xs text-foreground/50">{preset.description}</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => void previewSfx(preset)} className="rounded-full border border-primary/50 px-3 py-1 text-xs font-black text-primary hover:bg-primary hover:text-background">▶ Preview</button>
+                <button type="button" onClick={() => void sfxToStudio(preset)} className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold hover:border-primary">Send to Studio</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-label="Samples" className="rounded-3xl border border-foreground/10 bg-surface p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-black">Your samples</h2>
+          <button type="button" onClick={() => fileInput.current?.click()} className="ml-auto rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background hover:bg-secondary">
+            Import sample
+          </button>
+          <input ref={fileInput} type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac" multiple hidden aria-label="Import sample files"
+            onChange={(event) => { void importSamples(event.target.files); event.target.value = '' }} />
+        </div>
+        {samples.length === 0 ? (
+          <p className="mt-3 text-sm text-foreground/55">No samples yet. Import your own WAV/MP3 one-shots and loops — they stay on this device.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-foreground/5">
+            {samples.map((sample) => (
+              <li key={sample.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                <button type="button" aria-label={`Play ${sample.name}`} onClick={() => void previewStored(sample.id)} className="grid h-9 w-9 place-items-center rounded-full border border-primary/50 text-primary hover:bg-primary hover:text-background">▶</button>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold">{sample.name}</span>
+                  <span className="block text-xs text-foreground/45">{(sample.size / 1024).toFixed(0)} KB · {new Date(sample.addedAt).toLocaleDateString()}</span>
+                </span>
+                <button type="button" onClick={() => void storedToStudio(sample.id, sample.name)} className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold hover:border-primary">Send to Studio</button>
+                <button type="button" onClick={() => { void deleteSample(sample.id).then(refresh).catch(fail) }} className="rounded-full px-3 py-1 text-xs font-bold text-foreground/45 hover:bg-red-500/15 hover:text-red-200">Delete</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  )
+}

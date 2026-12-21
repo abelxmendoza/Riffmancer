@@ -12,14 +12,18 @@ const STARTS: { route: Route; icon: string; title: string; body: string }[] = [
 
 /** What else it can do, each with where it lives (and an optional ask for Fret). */
 const FEATURES: { route: Route; icon: string; title: string; body: string; prompt?: string }[] = [
+  { route: 'create', icon: '🤖', title: 'Make your own music with our AI', body: "You don't need Suno. Fret, Riffmancer's own producer AI, generates whole songs in 20+ genres — including 10 kinds of metal — that you perform, edit and own. Local-first, no uploads, no account." },
   { route: 'create', icon: '🎧', title: 'Make one like a song you love', body: 'Upload or record a song. Fret hears its tempo, key and sound and writes a brand-new one in that spirit.' },
   { route: 'create', icon: '📦', title: 'Song kit to BandLab', body: 'A bass hook, drum patterns, a guitar answer and a 32-bar form. One click zips the MIDI and stems for BandLab.', prompt: 'Make a song kit' },
+  { route: 'create', icon: '💿', title: 'Works with every DAW', body: 'DAW export pack: mix WAV, stems that line up at bar 1, MIDI and an import README for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic, Cubase, Studio One, Bitwig, Cakewalk and BandLab.' },
+  { route: 'create', icon: '🎹', title: 'MIDI keyboard, no wrong notes', body: 'Play along in Create: plug in any USB or Bluetooth MIDI keyboard (or use computer keys). Scale lock snaps every note into the song\'s key, and the drums and bass follow your chords.' },
   { route: 'create', icon: '🥁', title: 'Any sound becomes an instrument', body: 'Record a clap, a loop or one note and play it as your drums, bass or lead.' },
   { route: 'create', icon: '🎚️', title: 'Copy a sound you love', body: 'Fret estimates a song\'s distortion, chorus, echo and room, and its vocal effects for your own voice.' },
   { route: 'studio', icon: '✍️', title: 'Lyrics that land on the beat', body: 'A stress check for every line, rhymes from settled to open, and inspiration from any artist, album or song.' },
   { route: 'studio', icon: '🎤', title: 'Karaoke with a singing guide', body: 'Your lyrics follow the beat, with suggested notes, held words and effects for every line.' },
-  { route: 'player', icon: '🔪', title: 'Split songs into stems', body: 'Vocals, drums, bass and the rest, with the local Riffmancer server running.' },
+  { route: 'player', icon: '🔪', title: 'Split songs into stems', body: 'Vocals, drums, bass and the rest, with the local Riffmancer server running. Optional extra for songs from elsewhere (Suno, Udio, anywhere) — only import songs you have the rights to use.' },
   { route: 'player', icon: '🌀', title: 'Play it back with visuals', body: 'A music player with MilkDrop and genre-colored visualizers.' },
+  { route: 'library', icon: '🗄️', title: 'Your Library', body: 'Project snapshots, recordings, synthesized SFX presets and your own samples, kept on this device. Nothing uploads.' },
 ]
 
 /** Home: what Riffmancer is, three ways to start, and what else it does. */
@@ -34,7 +38,7 @@ export function Landing() {
               Raise riffs<br />from the <span className="text-primary">dead.</span>
             </h1>
             <p className="mt-5 font-display text-lg font-black uppercase tracking-wide text-foreground/80 sm:text-xl">Make heavy beats. Skip the theory.</p>
-            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">The music workstation for people who have taste but not theory. Make songs, riffs, lyrics and vocals by just asking, rehearse with your band in Live mode, then take it to BandLab. Local-first, in your browser.</p>
+            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">The music workstation for people who have taste but not theory. Make songs, riffs, lyrics and vocals by just asking — Fret, Riffmancer's own AI, generates whole songs you perform, edit and own, so you don't need Suno. Rehearse with your band in Live mode, then take it to any DAW. Local-first, in your browser, no uploads.</p>
           </div>
           <img src="/riffmancer-emblem.webp" width={480} height={480} alt="Riffmancer skull emblem made of musical notation" className="emblem order-first mx-auto w-full max-w-[480px] rounded-3xl lg:order-none shadow-[0_0_80px_color-mix(in_oklab,var(--color-primary)_18%,transparent)]" />
         </div>
@@ -46,6 +50,17 @@ export function Landing() {
               <span className={`mt-1 block text-sm leading-6 ${index === 0 ? 'text-background/80' : 'text-foreground/60'}`}>{start.body}</span>
             </a>
           ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="demo-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+        <video controls playsInline preload="none" poster="/demo/riffmancer-demo-poster.jpg" width={1280} height={800} className="w-full rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
+          <source src="/demo/riffmancer-demo.mp4" type="video/mp4" />
+        </video>
+        <div>
+          <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground">Watch a song get made</h2>
+          <p id="demo-body" className="mt-3 text-sm leading-6 text-foreground/65">One sentence to Fret: "make me a dark driving post punk song with a big chorus". It writes the whole song and plays it, then swaps in a picked bass, a clean chorus guitar and a heavier sound, each one on request. 50 seconds, sound on.</p>
+          <a href={hrefFor('create')} className="btn-primary mt-4 inline-block">Make your own →</a>
         </div>
       </section>
 
@@ -66,11 +81,20 @@ export function Landing() {
         <h2 id="genres-title" className={SECTION_LABEL}>Start from a genre</h2>
         <div className="mt-4 flex flex-wrap gap-2">
           {GENRES.map((genre) => (
-            <a key={genre.id} href={hrefFor('create')} onClick={() => dispatchSongPrompt(`Make a ${genre.name.toLowerCase()} song`)} title={genre.tagline} className={`rounded-full border px-4 py-2 text-sm font-black transition hover:border-primary hover:bg-primary hover:text-background ${genre.primary ? 'border-primary/40 text-foreground' : 'border-foreground/15 text-foreground/70'}`}>
+            <a key={genre.id} href={hrefFor('create')} onClick={() => dispatchSongPrompt(`Make a ${genre.name.toLowerCase()} song`)} title={genre.tuning || genre.amp ? `${genre.tagline} Tuning: ${genre.tuning?.label}. Amp: ${genre.amp}.` : genre.tagline} className={`rounded-full border px-4 py-2 text-sm font-black transition hover:border-primary hover:bg-primary hover:text-background ${genre.primary ? 'border-primary/40 text-foreground' : 'border-foreground/15 text-foreground/70'}`}>
               {genre.name}
             </a>
           ))}
         </div>
+        <p className="mt-3 text-xs text-foreground/45">Metal comes in 10 kinds — thrash, death, black, doom, metalcore, djent, nu, groove, heavy and power — each with its own tuning, amp and solo style.</p>
+      </section>
+
+      <section className="rounded-[2rem] border border-primary/25 bg-primary/10 px-6 py-12 text-center">
+        <img src="/riffmancer-emblem.webp" width={220} height={220} alt="" className="mx-auto mb-6 w-44 rounded-2xl sm:w-56" />
+        <p className="font-display text-3xl font-black uppercase text-foreground">Plug in. Press play. Riff.</p>
+        <a href={hrefFor('create')} className="mt-6 inline-block rounded-full bg-primary px-6 py-3 text-sm font-black uppercase tracking-wider text-background hover:bg-secondary">Make a song</a>
+        <p className="mt-6 text-sm text-foreground/60">Got an instrumental? <a className="font-bold text-primary underline" href={hrefFor('studio')}>Record your vocals over it in the Studio</a>, with genre vocal presets and WAV export.</p>
+        <p className="mt-6 text-xs text-foreground/45">No song yet? Fret can generate one for you in Create — you don't need Suno. Got a finished song from elsewhere — Suno, Udio, anywhere? <a className="font-bold text-secondary underline" href={hrefFor('player')}>Split it into stems in the Player</a>, rehearse it in Live Mode, then export it to any DAW. Only import songs you have the rights to use.</p>
       </section>
 
       <section aria-labelledby="meet-fret" className="grid items-center gap-6 rounded-[2rem] border border-foreground/10 bg-surface px-6 py-8 sm:px-10 md:grid-cols-[minmax(0,1fr)_220px]">

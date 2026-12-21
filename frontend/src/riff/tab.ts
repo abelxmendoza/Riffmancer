@@ -20,6 +20,8 @@ export const TUNINGS: Tuning[] = [
   { id: 'standard', name: 'Guitar, standard (E)', instrument: 'guitar', strings: [40, 45, 50, 55, 59, 64], frets: 22 },
   { id: 'drop-d', name: 'Guitar, drop D', instrument: 'guitar', strings: [38, 45, 50, 55, 59, 64], frets: 22 },
   { id: 'eb', name: 'Guitar, half step down (E♭)', instrument: 'guitar', strings: [39, 44, 49, 54, 58, 63], frets: 22 },
+  { id: 'c-sharp-standard', name: 'Guitar, C# standard', instrument: 'guitar', strings: [37, 42, 47, 52, 56, 61], frets: 24 },
+  { id: 'drop-c-sharp', name: 'Guitar, drop C#', instrument: 'guitar', strings: [37, 44, 49, 54, 58, 63], frets: 24 },
   { id: 'd-standard', name: 'Guitar, D standard', instrument: 'guitar', strings: [38, 43, 48, 53, 57, 62], frets: 22 },
   { id: 'drop-c', name: 'Guitar, drop C', instrument: 'guitar', strings: [36, 43, 48, 53, 57, 62], frets: 22 },
   { id: 'c-standard', name: 'Guitar, C standard', instrument: 'guitar', strings: [36, 41, 46, 51, 55, 60], frets: 22 },

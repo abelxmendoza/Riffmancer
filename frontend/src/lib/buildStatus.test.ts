@@ -15,6 +15,13 @@ describe('build status', () => {
     expect(checks).toEqual(['liveAi', 'freesound', 'firecrawl', 'stemServer'])
   })
 
+  it('covers the metal kinds, Next, sing-along, Library and DAW pack honestly', () => {
+    const text = STATUS_SECTIONS.flatMap((section) => section.items).map((item) => `${item.title} ${item.detail}`).join(' ')
+    for (const phrase of ['Ten metal kinds', 'thrash', 'djent', 'not been checked by ear', 'Next song', 'sing-along', 'estimated', 'Library', 'DAW export pack', 'Ableton Live', 'FL Studio', 'Audacity', 'GarageBand', 'Reaper', 'no .als or .flp', 'rule-based', 'Suno']) {
+      expect(text.toLowerCase()).toContain(phrase.toLowerCase())
+    }
+  })
+
   it('has its own page', () => {
     expect(routeFromHash('#/status')).toBe('status')
   })

@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-14c'
+export const STATUS_VERSION = '2026-12-19a'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -38,11 +38,17 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Real instruments', detail: 'Riff Lab note and tab detection was tested on computer-made audio, not a real guitar, bass or voice.' },
       { title: 'Real songs', detail: '"Make one like a song you love", copying a song\'s vocal or instrument sound, muting a song\'s vocals and stems to MIDI were tested on computer-made audio. Tempo, key and sound are estimates and can be off.' },
       { title: 'Pitch correction (autotune)', detail: 'Subtle, Natural and Hard tuning in the Studio were tested on computer-made tones, not a real voice. It tunes after you stop recording, not live while you sing.' },
+      { title: 'Jam with Fret', detail: 'In the Riff Lab, Fret listens to your bass, guitar or keys through the mic, finds your tempo, key and riff, and brings in drums and a second part that follow you. Tested only with a recorded test bass riff played through a fake mic, not with a real instrument, and the timing has not been checked by ear. Use headphones so the band doesn\'t feed back into the mic.' },
       { title: '3D band view', detail: 'The drums, bass, guitar and keys on Create and Keys move with the notes. Checked only in a headless browser with software 3D, not on real screens or phones.' },
       { title: 'Volume automation', detail: 'Drawing volume points in a track\'s A lane, and asking Fret to fade the song out or duck the beat, were tested with a fake mic and silent audio only, not checked by ear.' },
       { title: 'Editing takes', detail: 'Splitting clips to comp takes, trimming and fades were tested with a fake mic only.' },
       { title: 'Attachments', detail: 'Attaching audio, video and lyric sheets (TXT, DOCX, PDF) in Fret\'s chat was tested with small test files only. Getting audio from YouTube and other sites was tested against a stand-in, not the real sites.' },
       { title: 'Electric guitar amps', detail: 'The nine amps (clean to doom) and the tunings were checked in tests, not by ear. The guitar is a recorded General MIDI guitar through a distortion and cabinet model, not a real amp capture.' },
+      { title: 'Ten metal kinds', detail: 'Thrash, death, black, doom, metalcore, djent, nu, groove, heavy and power metal each have their own riffs, drums, tuning and amp, with the bass doubling the riff and a shredding solo (ask Fret "I need to hear shredding", or pick a kind with the metal-kind pills on Create). On Create the riffs play on a recorded distorted guitar through the amp and tuning picked for each kind (drop C, C# standard, 7-string drop A and so on), with palm mutes, a recorded bass doubling the riff and a recorded lead guitar for the solo. Levels, palm-mute feel and solo bends have not been checked by ear.' },
+      { title: 'Next song', detail: 'The Next button (or ask Fret for the next song) makes a completely different song: metal tours the ten kinds one per press, other genres get a new take and sometimes a sister style. It works in tests; nobody has judged the results by ear.' },
+      { title: 'Studio sing-along', detail: 'The Rock Band-style sing-along view shows the current lyric line big with the next one queued and a delivery tip. Line timing is estimated from the song length and sections, not detected from the audio, so the karaoke fill can drift from a real take.' },
+      { title: 'Library sound effects', detail: 'The Library holds project snapshots, recording takes, synthesized sound effects and your imported samples. The effects are made from oscillators and noise, not recordings, and have not been checked by ear.' },
+      { title: 'DAW export pack', detail: 'Create and Studio can download a zip (mix WAV, aligned stem WAVs, MIDI parts, lyrics and a README) for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab. It has not been imported into a real DAW yet, so stem alignment and MIDI drum mapping are unverified there.' },
       { title: 'Phones and tablets', detail: 'Pages fit small screens, but sound, recording and MIDI have not been checked on phones.' },
     ],
   },
@@ -54,7 +60,8 @@ export const STATUS_SECTIONS: StatusSection[] = [
     items: [
       { title: 'Instrument levels', detail: '"Fix my mix" (under the hood on Create, or ask Fret) now measures every part and balances the levels and EQ, but nobody has checked the results by ear yet, and songs start unmixed until you use it.' },
       { title: 'Instruments from the web', detail: '30 recorded instruments come built in. Others load from a free online library the first time you pick them, and those have not been checked.' },
-      { title: 'Not AI audio', detail: 'Songs are written as notes and played by built-in instruments. It is not an AI audio generator like Suno, so it will not sound like a finished record.' },
+      { title: 'Not AI audio', detail: 'Fret generates whole songs as notes you can edit, perform and own, played by built-in instruments. It is not an AI audio generator like Suno, so it will not sound like a finished record. Bringing in a song from Suno or elsewhere is optional, for stem splitting and rehearsal.' },
+      { title: 'Fret lyric edits', detail: 'Offline lyric edits ("make the lyrics darker", "shorten the lyrics") are rule-based word swaps and tightening, not creative writing, and Fret says so. Real lyric coaching needs the live AI key (see below).' },
     ],
   },
   {
@@ -75,8 +82,8 @@ export const STATUS_SECTIONS: StatusSection[] = [
     intro: 'These are how it works today, not bugs.',
     tone: 'info',
     items: [
-      { title: 'Saved only in this browser', detail: 'Songs, takes, projects and your sampler sounds live in this browser on this device. There are no accounts and nothing syncs. Clearing site data deletes them, so export anything you want to keep.' },
-      { title: 'Send to BandLab is a download', detail: 'BandLab has no public API, so Riffmancer downloads a zip of MIDI and WAV files that you drag into BandLab yourself. Making the zip can take a minute or two.' },
+      { title: 'Saved only in this browser', detail: 'Songs, takes, projects, Library snapshots and samples, and your sampler sounds live in this browser on this device. There are no accounts and nothing syncs. Clearing site data deletes them, so export anything you want to keep.' },
+      { title: 'DAW export is a download, for every DAW', detail: 'Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab all read WAV and MIDI, so Riffmancer downloads a zip of stems and MIDI that you drag into your DAW yourself. There are no proprietary project files (no .als or .flp), and making the zip can take a minute or two.' },
       { title: 'New pages', detail: 'Live mode and Keys are the newest pages and have had the least testing.' },
       { title: 'Audio from links', detail: 'Pasting a YouTube, SoundCloud or Bandcamp link in Fret\'s chat needs the Riffmancer server on your computer with yt-dlp. On the website, download the audio and attach the file. Spotify and Apple Music links can\'t be used. Only use audio you have the rights to.' },
       { title: 'Desktop Chrome or Edge works best', detail: 'Other browsers may play sound, but MIDI and some recording features need Chrome or Edge.' },

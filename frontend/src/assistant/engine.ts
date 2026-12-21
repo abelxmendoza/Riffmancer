@@ -4,6 +4,8 @@ import { NOTE_NAMES, SCALE_LABELS, type ScaleName } from '../beatmaker/theory'
 import type { Route } from '../lib/route'
 import type { BeatAction, BeatStatus, StudioAction, StudioStatus, SynthTweak } from './bus'
 import { respondStudio } from './studioBrain'
+import type { JamRequest } from '../jam/bus'
+import { jamReplyText, parseJamAsk } from '../jam/words'
 import type { PlayerAction } from '../player/bus'
 import type { LiveAction } from '../live/bus'
 import type { WorkstationAction } from '../workstation/bus'
@@ -29,6 +31,8 @@ export interface Reply {
   workstationActions?: WorkstationAction[]
   /** A page to open. */
   navigate?: Route
+  /** Starts, restarts or stops a jam on the Riff Lab. */
+  jam?: JamRequest
   /** True when the built-in brain didn't understand; the live model may take over. */
   unknown: boolean
   mood: Mood
@@ -54,7 +58,17 @@ const GENRE_ALIASES: [RegExp, string][] = [
   [/\bshoe ?gaze\b|\bmy bloody valentine\b|\bmbv\b|\bguitar wall\b/, 'shoegaze'],
   [/\bboom ?bap\b|\bhip ?hop\b|\brap\b/, 'boom-bap'],
   [/\bhouse\b|\bdance\b|\btechno\b/, 'house'],
-  [/\bmetal\b|\bthrash\b|\bdjent\b|\bmetalcore\b|\bheavy\b|\bdoom\b|\bbreakdown\b/, 'metal'],
+  [/\bthrash( metal)?\b|\bslayer\b|\bmegadeth\b/, 'metal-thrash'],
+  [/\bdeath metal\b|\bdeathcore\b/, 'metal-death'],
+  [/\bblack metal\b/, 'metal-black'],
+  [/\bdoom( metal)?\b|\bstoner metal\b/, 'metal-doom'],
+  [/\bmetalcore\b/, 'metal-metalcore'],
+  [/\bdjent\b/, 'metal-djent'],
+  [/\bnu[\s-]?metal\b/, 'metal-nu'],
+  [/\bgroove metal\b/, 'metal-groove'],
+  [/\bheavy metal\b|\bnwobhm\b/, 'metal-heavy'],
+  [/\bpower metal\b/, 'metal-power'],
+  [/\bmetal\b|\bheavy\b|\bbreakdown\b/, 'metal'],
   [/\bpunk\b|\bskate\b|\bhardcore\b|\bpop[\s-]?punk\b/, 'punk'],
 ]
 
@@ -281,6 +295,9 @@ export function respond(input: string, context: EngineContext): Reply {
   const look = themeReply(text)
   if (look) return reply(look.text, { theme: look.theme })
 
+  const jam = isQuestion(text.replace(/^(can|could|will|would) you /, '')) ? undefined : parseJamAsk(text)
+  if (jam) return reply(jamReplyText(jam), { navigate: 'riff', jam, mood: 'rocking' })
+
   const studio = respondStudio(text, context)
   if (studio) return reply(studio.text, { ...studio, actions: studio.actions ?? [] })
 
@@ -351,6 +368,8 @@ export function respond(input: string, context: EngineContext): Reply {
     }
   }
 
+  if (/^(next( song)?|another song|different song|new song|skip)$/.test(text) || /\b(next|another|different)\b.*\b(song|track|tune)\b/.test(text)) { actions.push({ type: 'nextSong' }); said.push('next song — completely different') }
+  if (/\b(shred(ding)?|guitar solo|solo)\b/.test(text) && !/\bsynth only\b/.test(text)) { actions.push({ type: 'solo' }); said.push('guitar solo coming on the next bar — shredding') }
   if (/\b(fill|drum roll|roll)\b/.test(text)) { actions.push({ type: 'fill' }); said.push('a fill is coming on the next bar') }
   if (/\bbeat b\b|\balt(ernate)? beat\b|\bother beat\b/.test(text)) { actions.push({ type: 'variation', which: 'alt' }); said.push('switched to beat B') }
   else if (/\bbeat a\b|\bmain beat\b/.test(text)) { actions.push({ type: 'variation', which: 'main' }); said.push('back to beat A') }
@@ -396,7 +415,8 @@ export function respond(input: string, context: EngineContext): Reply {
 export function chipsFor(route: Route, _beat?: BeatStatus): string[] {
   if (route === 'studio') return ['Mute the song\'s vocals', 'Pick my presets', 'Record a take', 'Write lyrics for this beat', 'Help with my lyrics', 'Karaoke on', 'Rhymes for fire', 'Play', 'Use the scream preset', 'Add a double track', 'Make the vocals reggaeton', 'Turn the click off', 'Export the mix', 'How do I fix latency?']
   if (route === 'player') return ['Play a demo', 'Next visual', 'Switch to MilkDrop', 'Make it blood red', 'Next song', 'Full screen', 'What visuals are there?']
+  if (route === 'stems') return ['What is the Stem Lab?', 'Take me to the Beat Maker', 'Make a punk beat']
   if (route === 'live') return ['Play', 'Next song', 'Loop this section', 'Mute the bass', 'Click on', 'Count in 8']
   if (route === 'workstation') return ['Start the band', 'Next preset', 'Arp on up-down', 'Load the acid lead', 'Octave up', 'Stop the band']
-  return ['Make a post punk song', 'Take the wheel: make a metal song, then sing over it', 'Tab my guitar riff', 'Open the studio', 'Help me write lyrics', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
+  return ['Make a post punk song', 'Take the wheel: make a metal song, then sing over it', 'Tab my guitar riff', 'Open the studio', 'Help me write lyrics', 'Tell me about metal', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
 }

@@ -90,13 +90,19 @@ export class AudioEngine<T extends Ticker = Conductor> {
   }
 
   play() {
+    this.playAt()
+  }
+
+  /** Starts at an exact audio-clock time (the jam starts the band on your downbeat), or right away. */
+  playAt(time?: number) {
     const transport = Tone.getTransport()
+    if (time !== undefined && transport.state === 'started') transport.stop()
     if (this.repeatId === undefined) {
-      this.repeatId = transport.scheduleRepeat((time) => this.step(time), '16n', 0)
+      this.repeatId = transport.scheduleRepeat((at) => this.step(at), '16n', 0)
     }
     this.conductor.reset()
     transport.position = 0
-    transport.start('+0.05')
+    transport.start(time === undefined ? '+0.05' : Math.max(time, Tone.now() + 0.01))
   }
 
   stop() {
@@ -119,8 +125,8 @@ export class AudioEngine<T extends Ticker = Conductor> {
         shown.push({ kind: 'hit', voice: event.voice, velocity: event.velocity })
       } else {
         const muted = event.part === 'chords' && event.muted
-        const length = muted ? stepSeconds * 0.45 : stepSeconds * event.steps * 0.95
-        this.channels[event.part].play(event.notes, length, time, event.velocity)
+        const length = muted ? stepSeconds * 0.75 : stepSeconds * event.steps * 0.95
+        this.channels[event.part].play(event.notes, length, time, event.velocity, event.part === 'lead' ? event.bend ?? 0 : 0, muted)
         shown.push({ kind: 'on', part: event.part, notes: event.notes, velocity: event.velocity, seconds: length, muted })
       }
     }

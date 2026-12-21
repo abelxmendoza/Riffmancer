@@ -42,10 +42,10 @@ export const darksynth: GenreDefinition = {
   bass: 'R-------R---5---',
   chords: 'X---------------',
   sounds: {
-    bass: patch('Reese bass', { wave: 'fatsawtooth', spread: 35, octave: -1, attack: 0.01, decay: 0.5, sustain: 0.75, release: 0.4, cutoff: 600, resonance: 3, filterEnv: 1.2, filterDecay: 0.4, drive: 0.4, reverb: 0.15, volume: -7 }),
-    chords: patch('Darksynth pad', { wave: 'fatsawtooth', spread: 32, attack: 0.25, decay: 1.0, sustain: 0.6, release: 1.8, cutoff: 1600, filterEnv: 0.5, chorus: 0.6, delay: 0.2, reverb: 0.65, volume: -15 }),
-    lead: patch('Detuned saw lead', { wave: 'fatsawtooth', spread: 40, cutoff: 3000, filterEnv: 0.8, decay: 0.4, sustain: 0.55, release: 0.5, chorus: 0.35, delay: 0.45, reverb: 0.5, glide: 0.05, volume: -12 }),
-    kit: kit({ kickPitch: 29, kickDecay: 0.5, kickPunch: 0.7, snareTone: 0.4, snareDecay: 0.3, snareBrightness: 4200, hatDecay: 0.06, drive: 0.25, room: 0.45 }),
+    bass: patch('Reese bass', { wave: 'fatsawtooth', spread: 35, octave: -1, attack: 0.01, decay: 0.5, sustain: 0.75, release: 0.4, cutoff: 1100, resonance: 3, filterEnv: 1.2, filterDecay: 0.4, drive: 0.4, reverb: 0.15, volume: -10 }),
+    chords: patch('Darksynth pad', { wave: 'fatsawtooth', spread: 32, attack: 0.25, decay: 1.0, sustain: 0.6, release: 1.8, cutoff: 2800, filterEnv: 0.5, chorus: 0.6, delay: 0.2, reverb: 0.65, volume: -6 }),
+    lead: patch('Detuned saw lead', { wave: 'fatsawtooth', spread: 40, cutoff: 3000, filterEnv: 0.8, decay: 0.4, sustain: 0.55, release: 0.5, chorus: 0.35, delay: 0.45, reverb: 0.5, glide: 0.05, volume: -7 }),
+    kit: kit({ kickPitch: 36, kickDecay: 0.36, kickPunch: 0.7, snareTone: 0.4, snareDecay: 0.3, snareBrightness: 4200, hatDecay: 0.06, drive: 0.25, room: 0.45 }),
   },
   tips: [
     'Let the toms carry the groove and play slow, wide lead lines with lots of echo.',

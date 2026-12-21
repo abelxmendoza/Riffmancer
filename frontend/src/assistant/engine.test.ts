@@ -13,7 +13,11 @@ describe('assistant brain', () => {
     expect(findGenre('some punk please')).toBe('punk')
     expect(findGenre('dnb vibes')).toBe('drum-and-bass')
     expect(findGenre('dembow')).toBe('reggaeton')
-    expect(findGenre('thrash it')).toBe('metal')
+    expect(findGenre('thrash it')).toBe('metal-thrash')
+    expect(findGenre('death metal please')).toBe('metal-death')
+    expect(findGenre('djent riff')).toBe('metal-djent')
+    expect(findGenre('doom please')).toBe('metal-doom')
+    expect(findGenre('make it heavy')).toBe('metal')
     expect(findGenre('make a darkwave beat')).toBe('darkwave')
     expect(findGenre('goth club bangers')).toBe('darkwave')
     expect(findGenre('phonk drift beat')).toBe('phonk')
@@ -52,6 +56,11 @@ describe('assistant brain', () => {
     expect(respond('switch to beat B', playing).actions).toEqual([{ type: 'variation', which: 'alt' }])
     expect(respond('drop the bass', playing).actions).toEqual([{ type: 'part', part: 'bass', on: false }])
     expect(respond('stop', playing).actions).toEqual([{ type: 'stop' }])
+  })
+
+  it('shreds and skips to the next song on command', () => {
+    expect(respond('shred', ctx).actions).toEqual([{ type: 'solo' }])
+    expect(respond('next song', ctx).actions).toEqual([{ type: 'nextSong' }])
   })
 
   it('tells apart a darker synth from a darker song', () => {

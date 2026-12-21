@@ -109,7 +109,7 @@ export const SONG_TOOLS: ToolDefinition[] = [
   },
   {
     name: 'next_song',
-    description: 'The player doesn\'t like the song or wants "something totally different" in the same genre: writes a brand new song in the current genre/style with a different band (real and synth instruments from the genre palette), tempo, key and song shape.',
+    description: 'The player doesn\'t like the song or wants "something totally different": writes a completely different song with a different band (real and synth instruments from the genre palette), tempo, key and song shape. Metal rotates to the next of the ten metal kinds; other genres stay in genre (a named style is kept) or sometimes jump to a sister style.',
     input_schema: { type: 'object', properties: {} },
   },
   {

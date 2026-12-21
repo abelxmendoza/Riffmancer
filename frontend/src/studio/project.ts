@@ -107,6 +107,12 @@ export interface StudioProject {
   metronome: boolean
   /** Recording latency compensation in milliseconds. */
   latencyMs: number
+  /**
+   * The song's words. `text` is plain text and may carry [Section] headers (the
+   * sing-along view estimates placement from them); times/karaoke/guide are the
+   * lyrics panel's. Older projects saved this as a plain string — migrateProject
+   * wraps that into { ...emptyLyrics(), text }.
+   */
   lyrics?: StudioLyrics
   /** Preset copied from the original singer when a song's vocals were split off. */
   referencePresetId?: string
@@ -130,7 +136,7 @@ export function newId(prefix = 'id'): string {
   return `${prefix}-${random}`
 }
 
-const GENRE_BPM: Record<string, number> = { 'post-punk': 142, metal: 160, punk: 180, 'drum-and-bass': 174, reggaeton: 95, darkwave: 128, ebm: 136, darksynth: 110, phonk: 140, norteno: 120, shoegaze: 94, 'boom-bap': 90, house: 124 }
+const GENRE_BPM: Record<string, number> = { 'post-punk': 142, metal: 160, punk: 180, 'drum-and-bass': 174, reggaeton: 95, darkwave: 128, ebm: 136, darksynth: 110, phonk: 140, norteno: 120, shoegaze: 94, 'boom-bap': 90, house: 124, 'metal-thrash': 190, 'metal-death': 210, 'metal-black': 190, 'metal-doom': 65, 'metal-metalcore': 165, 'metal-djent': 145, 'metal-nu': 110, 'metal-groove': 125, 'metal-heavy': 135, 'metal-power': 185 }
 
 export function createProject(genre = 'post-punk'): StudioProject {
   const masterPreset = MASTER_PRESETS.find((preset) => preset.genre === genre) ?? MASTER_PRESETS[0]
@@ -148,6 +154,7 @@ export function createProject(genre = 'post-punk'): StudioProject {
     countInBars: 1,
     metronome: true,
     latencyMs: 0,
+    lyrics: emptyLyrics(),
     updatedAt: Date.now(),
   }
   return addVocalTrack(project, 'lead')
@@ -420,5 +427,12 @@ export function migrateProject(raw: unknown): StudioProject | undefined {
   const value = raw as Partial<StudioProject>
   if (!Array.isArray(value.tracks) || typeof value.id !== 'string') return undefined
   const base = createProject(typeof value.genre === 'string' ? value.genre : 'post-punk')
-  return { ...base, ...value, tracks: value.tracks, master: { ...base.master, ...value.master }, loop: { ...base.loop, ...value.loop } }
+  // Lyrics used to be a plain string; now they are a StudioLyrics object.
+  const rawLyrics: unknown = (value as { lyrics?: unknown }).lyrics
+  const lyrics: StudioLyrics = typeof rawLyrics === 'string'
+    ? { ...emptyLyrics(), text: rawLyrics }
+    : rawLyrics && typeof rawLyrics === 'object'
+      ? { ...emptyLyrics(), ...(rawLyrics as Partial<StudioLyrics>), text: typeof (rawLyrics as Partial<StudioLyrics>).text === 'string' ? (rawLyrics as Partial<StudioLyrics>).text! : '', times: Array.isArray((rawLyrics as Partial<StudioLyrics>).times) ? (rawLyrics as Partial<StudioLyrics>).times! : [] }
+      : emptyLyrics()
+  return { ...base, ...value, lyrics, tracks: value.tracks, master: { ...base.master, ...value.master }, loop: { ...base.loop, ...value.loop } }
 }

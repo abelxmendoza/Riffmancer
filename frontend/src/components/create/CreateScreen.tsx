@@ -7,7 +7,7 @@ import type { Mood } from '../../assistant/engine'
 import { askSongLive, probeSongLive } from '../../assistant/liveSong'
 import type { LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME } from '../../assistant/persona'
-import { describeOutcome, genreButtons, respondSong, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
+import { describeOutcome, genreButtons, isMetalGenre, metalKindButtons, moodButtons, respondSong, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
 import type { SamplerTarget } from '../../assistant/kitBrain'
 import type { DrumVoice } from '../../beatmaker/genres/types'
 import { sampleLabel, type SampleRef } from '../../song/samples'
@@ -29,6 +29,7 @@ import { getGuitarTuning } from '../../song/guitar'
 import { SongKitPanel } from './SongKitPanel'
 import { UnderTheHood, type HoodTab } from './UnderTheHood'
 import { useSongPlayer } from './useSongPlayer'
+import { PickOne, type Side } from './PickOne'
 import { getGenre } from '../../beatmaker/genres'
 import { newSeed, seededRandom } from '../../song/random'
 
@@ -80,13 +81,18 @@ export function CreateScreen() {
   const [live, setLive] = useState<LiveState>('checking')
   const [flash, setFlash] = useState<Mood>()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [exportingPack, setExportingPack] = useState(false)
+  const [exportError, setExportError] = useState<string>()
   const [drawerTab, setDrawerTab] = useState<HoodTab>('part')
   /** The genre asked for with "make one like a song" (e.g. "…as punk"), used when the audio arrives. */
   const listenGenre = useRef<string | undefined>(undefined)
   const [selected, setSelected] = useState<number>()
   const [exporting, setExporting] = useState<string>()
   const draftRef = useRef<((text: string) => void) | undefined>(undefined)
-  const player = useSongPlayer(song)
+  /** A "Pick one" version playing in place of the song, until it's kept or dropped. */
+  const [preview, setPreview] = useState<{ song: SongSpec; side: Side }>()
+  const player = useSongPlayer(preview?.song ?? song)
+  useEffect(() => { setPreview(undefined) }, [history])
 
   useEffect(() => { saveHistory(history) }, [history])
   useEffect(() => { followGenre(song?.genreId) }, [song?.genreId])
@@ -119,6 +125,27 @@ export function CreateScreen() {
     if (command.type === 'loop') { player.setLoopSection(index); setSelected(index) } else if (command.section) setSelected(index)
     void player.play(index, current)
   }, [player])
+
+  const exportDawPack = useCallback(async () => {
+    const current = currentVersion(historyRef.current)?.song
+    if (!current || exportingPack) return
+    setExportingPack(true)
+    setExportError(undefined)
+    try {
+      player.stop()
+      const [{ exportSongDawPack }, { download }] = await Promise.all([
+        import('../../export/engine/dawPackAudio'),
+        import('../../studio/engine/mixdown'),
+      ])
+      const result = await exportSongDawPack(current)
+      download(result.blob, result.name)
+      addBot(`📦 Exported ${result.name} — mix, stems, MIDI and README inside. Drop the stems at bar 1 in Ableton, FL Studio, Audacity, GarageBand, Reaper or any other DAW and they line up.`)
+    } catch (reason) {
+      setExportError(reason instanceof Error ? reason.message : 'DAW export failed.')
+    } finally {
+      setExportingPack(false)
+    }
+  }, [exportingPack, player])
 
   /** Records the song once in real time, hands it to the Studio with a fitting vocal preset, and opens the Studio. */
   const singOver = useCallback(async (current: SongSpec, actions?: StudioAction[]) => {
@@ -373,6 +400,7 @@ export function CreateScreen() {
       addBot(reply.text)
       return
     }
+    if (reply.exportDawPack) void exportDawPack()
     const result = runEdits(reply.edits, base)
     const isNew = reply.edits.some((edit) => edit.type === 'new_song')
     const body = isNew && result.song ? `${reply.text.replace(/song coming up(.*?)\./, `song$1: "${result.song.title}".`)}` : result.text || reply.text
@@ -380,7 +408,7 @@ export function CreateScreen() {
     setFlash(reply.mood)
     if (isNew) { player.setLoopSection(undefined); setSelected(undefined) }
     runPlay(reply.play, result.song ?? base)
-  }, [busy, live, player, runEdits, runPlay, singOver, findSamples])
+  }, [busy, exportDawPack, live, player, runEdits, runPlay, singOver, findSamples])
 
   const sendToBandlabRef = useRef<() => Promise<void>>(async () => undefined)
   const placeSoundRef = useRef<(wants?: SamplerTarget) => Promise<void>>(async () => undefined)
@@ -567,6 +595,21 @@ export function CreateScreen() {
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       {song ? (
         <>
+          {isMetalGenre(song.genreId) && (
+            <section aria-label="Metal kinds" className="rounded-3xl border border-foreground/10 bg-surface px-5 py-4">
+              <h2 className="text-xs font-black uppercase tracking-wider text-foreground/60">🤘 Metal kinds — pick one, get a whole new song in that kind</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {metalKindButtons().map((kind) => (
+                  <button key={kind.id} type="button" aria-pressed={song.genreId === kind.id} title={kind.detail} onClick={() => void send(kind.prompt)}
+                    className={song.genreId === kind.id
+                      ? 'rounded-full border border-primary bg-primary px-3.5 py-1.5 text-xs font-black text-background'
+                      : 'rounded-full border border-primary/40 px-3.5 py-1.5 text-xs font-black text-foreground transition hover:border-primary hover:bg-primary hover:text-background'}>
+                    {kind.label}{kind.detail ? <span className="ml-1.5 font-bold opacity-60">{kind.detail}</span> : null}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <SongCard
             song={song}
             history={history}
@@ -584,6 +627,8 @@ export function CreateScreen() {
             onRedo={() => setHistory(redo)}
             onVersion={(index) => setHistory((current) => goTo(current, index))}
             onToggleDrawer={() => setDrawerOpen((open) => !open)}
+            onExportDawPack={() => void exportDawPack()}
+            exportingDawPack={exportingPack}
             onNext={() => {
               const result = runEdits([{ type: 'next_song' }], song)
               if (result.song && result.song !== song) {
@@ -598,6 +643,17 @@ export function CreateScreen() {
             bouncing={player.bouncing}
             onSingOver={() => { if (player.bouncing) player.stop(); else { addBot(`🎤 Recording "${song.title}" into the Studio. It plays through once, then the Studio opens with a vocal preset that fits.`); void singOver(song) } }}
           />
+          <PickOne
+            song={song}
+            playing={player.playing}
+            hearing={preview?.side}
+            onHear={(version, side) => {
+              setPreview(version && side ? { song: version, side } : undefined)
+              if (version && !player.playing) void player.play(0, version)
+            }}
+            onKeep={(version, note) => setHistory((current) => commit(current, version, note))}
+          />
+          {exportError && <p role="alert" className="alert-error">{exportError}</p>}
           {player.error && <p role="alert" className="alert-error">{player.error}</p>}
           <BandStagePanel guitarStrings={getGuitarTuning(song.guitar?.tuning).strings} />
           {song.songKit && <SongKitPanel song={song} busy={busy} exporting={exporting} onPiece={(piece) => kitEdit({ type: 'song_kit', piece })} onDials={(dials) => kitEdit({ type: 'song_kit', dials })} onBandlab={() => void sendToBandlab()} />}
@@ -607,11 +663,24 @@ export function CreateScreen() {
           <FretBot mood={mood} size={120} />
           <h1 className={`mt-4 ${PAGE_TITLE}`}>What are we making?</h1>
           <p className="mt-2 max-w-md text-sm leading-6 text-foreground/60">Tell {ASSISTANT_NAME} what you want to hear. You get a whole song, then {ASSISTANT_NAME} changes anything you ask. No production skills needed.</p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">How should it feel?</p>
+          <div className="mt-2 flex max-w-xl flex-wrap justify-center gap-2">
+            {moodButtons().map((feeling) => (
+              <button key={feeling.id} type="button" onClick={() => void send(feeling.prompt)} className="rounded-full border border-secondary/50 px-4 py-2 text-sm font-black text-foreground transition hover:border-secondary hover:bg-secondary hover:text-background">{feeling.label}</button>
+            ))}
+          </div>
+          <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">Or pick a genre</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
             {genreButtons().map((genre) => (
               <button key={genre.id} type="button" onClick={() => void send(genre.prompt)} className="rounded-full border border-primary/40 px-4 py-2 text-sm font-black text-foreground transition hover:border-primary hover:bg-primary hover:text-background">{genre.label}</button>
             ))}
             <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 transition hover:border-primary hover:bg-primary hover:text-background">Surprise me</button>
+          </div>
+          <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">🤘 Or pick a metal kind</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            {metalKindButtons().map((kind) => (
+              <button key={kind.id} type="button" title={kind.detail} onClick={() => void send(kind.prompt)} className="rounded-full border border-primary/30 px-3.5 py-1.5 text-xs font-black text-foreground/80 transition hover:border-primary hover:bg-primary hover:text-background">{kind.label}</button>
+            ))}
           </div>
           <button type="button" onClick={() => void send('Make me a post punk song kit')} className="mt-4 rounded-full border border-primary/50 px-4 py-2 text-sm font-black text-primary hover:bg-primary hover:text-background">🧰 Song kit: hook, drum patterns A–D, guitar answer</button>
           <button type="button" onClick={() => openAddAudio('like')} className="mt-2 rounded-full border border-secondary/60 px-4 py-2 text-sm font-black text-secondary hover:bg-secondary hover:text-background">🎧 Make one like a song you love</button>

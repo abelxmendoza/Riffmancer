@@ -13,6 +13,7 @@ const LINKS: { route: Route; label: string }[] = [
   { route: 'player', label: 'Player' },
   { route: 'live', label: 'Live' },
   { route: 'workstation', label: 'Keys' },
+  { route: 'library', label: 'Library' },
 ]
 
 export function NavBar({ route }: { route: Route }) {

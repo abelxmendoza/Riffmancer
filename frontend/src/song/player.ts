@@ -3,6 +3,7 @@ import { getGenre } from '../beatmaker/genres'
 import { bassNoteFor, eventsForStep, holdLength, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from '../beatmaker/pattern'
 import { scaleStepToMidi } from '../beatmaker/theory'
 import { getAmp, getGuitarTuning, onTheNeck, voiceGuitarChord } from './guitar'
+import { riffHit, riffNotes, riffRoot } from './metalRiffs'
 import { sectionAtBar, sectionStarts, totalBars, type LinePart, type PartLine, type Section, type SongSpec } from './spec'
 
 export interface SongTick extends Tick {
@@ -65,10 +66,24 @@ export function guitarVoicer(song: SongSpec, voicing: string): (event: BandEvent
   const chords = isGuitar(song.sounds.chords?.sample)
   const lead = isGuitar(song.sounds.lead?.sample)
   return (event) => {
-    if (event.part === 'chords' && chords && event.notes) return { ...event, notes: voiceGuitarChord(event.notes, tuning, power) }
+    if (event.part === 'chords' && chords && event.notes && !event.riff) return { ...event, notes: voiceGuitarChord(event.notes, tuning, power) }
     if (event.part === 'lead' && lead && event.notes) return { ...event, notes: event.notes.map((note) => onTheNeck(note, tuning)) }
     return event
   }
+}
+
+/** The guitar's lowest string: the tuning's, or low E. */
+export function riffLowString(song: SongSpec): number {
+  return song.guitar ? getGuitarTuning(song.guitar.tuning).strings[0] : 40
+}
+
+/** The riff's hit on this step of a section, on the low string under the bar's chord root. */
+export function guitarRiffEvents(riff: string, stepInSection: number, harmony: { root: number; scale: SongSpec['scale']; degree: number }, lowString: number): BandEvent[] {
+  const hit = riffHit(riff, stepInSection)
+  if (!hit) return []
+  const chordRoot = scaleStepToMidi(harmony.degree - 1, harmony.root, harmony.scale, 0) % 12
+  const notes = riffNotes(hit, riffRoot(chordRoot, lowString))
+  return [{ part: 'chords', notes, steps: hit.steps, velocity: hit.accent ? 1 : hit.muted ? 0.78 : 0.86, muted: hit.muted, riff: true }]
 }
 
 export class SongConductor {
@@ -139,6 +154,17 @@ export class SongConductor {
     if (bassLine && section.parts.bass && !(riffPlays && riff?.part === 'bass')) {
       events = events.filter((event) => event.part !== 'bass')
       events.push(...lineEvents('bass', bassLine, step, harmony))
+    }
+    if (section.riff && section.parts.chords) {
+      // A guitar riff plays instead of chord hits, and the bass doubles it an octave down.
+      events = events.filter((event) => event.part !== 'chords')
+      const played = guitarRiffEvents(section.riff, step, harmony, riffLowString(song))
+      events.push(...played)
+      const bassOwned = Boolean((riffPlays && riff?.part === 'bass') || bassLine)
+      if (section.parts.bass && !bassOwned) {
+        events = events.filter((event) => event.part !== 'bass')
+        for (const event of played) if (event.part === 'chords') events.push({ part: 'bass', notes: [event.notes[0] - 12], steps: event.muted ? 1 : event.steps, velocity: event.velocity })
+      }
     }
     const leadLine = song.lines?.lead
     const leadByLine = Boolean(leadLine && section.parts.lead && !(riffPlays && riff?.part === 'lead'))

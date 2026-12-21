@@ -1,7 +1,8 @@
+import { findMood, moodEdit, MOODS } from '../song/moods'
 import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
 import { parseEuclidAsk } from '../song/euclid'
 import { parseGuitarAsk } from '../song/guitar'
-import { DRUM_LABELS, getGenre, GENRES } from '../beatmaker/genres'
+import { DRUM_LABELS, getGenre, GENRES, isMetalGenre, METAL_KINDS } from '../beatmaker/genres'
 import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
 import { DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types'
@@ -36,6 +37,8 @@ export interface SongReply {
   /** Moves through the version history instead of editing. */
   history?: 'undo' | 'redo'
   play?: PlayCommand
+  /** Build the universal DAW export pack (mix + stems + MIDI + README) for this song. */
+  exportDawPack?: boolean
   unknown: boolean
   mood: Mood
   /** Vocal changes for the Studio (held until the Studio opens). */
@@ -89,6 +92,7 @@ const KIND_WORDS: [RegExp, SectionKind][] = [
   [/\bbridges?\b|\bmiddle 8\b/, 'bridge'],
   [/\bbreakdowns?\b/, 'breakdown'],
   [/\bbreaks?\b(?! it)/, 'break'],
+  [/\bsolos?\b/, 'solo'],
   [/\boutros?\b|\bending\b/, 'outro'],
 ]
 
@@ -204,8 +208,21 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   if (/^(undo|go back|back|nah|revert|previous version|take that back)\b|\bundo (that|it)\b/.test(text)) return reply('Undone. Back to the version before.', { history: 'undo' })
   if (/^redo\b/.test(text)) return reply('Redone.', { history: 'redo' })
 
+  if (/\b(suno|udio)\b/.test(text)) {
+    return reply('You don\'t need Suno — I can generate a whole song for you right here, just tell me a genre. But if you already have a Suno song: download it as WAV or MP3 and import it in Stem Lab to split it into stems, rehearse in Live Mode with your part muted, turn stems into MIDI, then export a DAW pack for any DAW. Only import songs you have the rights to use; your Suno plan terms govern commercial use.')
+  }
+  if (song && /\b(export|bounce|render|download|send|open|take|put)\b/.test(text) && /\bableton\b|\bfl studio\b|\bfruity ?loops\b|\baudacity\b|\bgarage ?band\b|\breaper\b|\blogic\b|\bcubase\b|\bstudio one\b|\bbitwig\b|\bcakewalk\b|\bdaw\b|\bstems?\b|\bmidi\b|\bwav\b|\bpack\b/.test(text)) {
+    return reply('📦 Building your DAW export pack: mix WAV, per-part stems that line up at bar 1, MIDI for drums/bass/chords/lead, and a README with tempo, key, sections and import steps for Ableton, FL Studio, Audacity, GarageBand, Reaper and every other DAW.', { exportDawPack: true, mood: 'rocking' })
+  }
+  if (song && (/^next( song)?$/.test(text) || (/\b(next|another|different)\b[^.]*\b(song|track|tune)\b/.test(text) && !findGenre(text)))) {
+    return reply('⏭ Next song — completely different.', { edits: [{ type: 'next_song' }], play: { type: 'play' }, mood: 'rocking' })
+  }
   const look = themeReply(text)
   if (look) return reply(look.text, { theme: look.theme })
+
+  // Feelings and moments ("something for driving at night", "I'm heartbroken") for people who don't know genre names.
+  const feeling = !findGenre(text) && !findStyle(soundText(text)) ? findMood(text, Boolean(song)) : undefined
+  if (feeling) return reply(`${feeling.emoji} ${feeling.label}: ${feeling.pitch}.`, { edits: [moodEdit(feeling)], play: { type: 'play' }, mood: 'rocking' })
 
   const kit = kitReply(text, song, findGenre(text), options?.hasSound)
   if (kit) return reply(kit.text, { edits: kit.edits, bandlab: kit.bandlab, sampler: kit.sampler, play: kit.edits.length ? { type: 'play' } : undefined, mood: kit.bandlab ? 'ready' : 'rocking' })
@@ -275,7 +292,7 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     const newGuitar = parseGuitarAsk(text)
     const withSounds = sounds || newGuitar ? ' with the sounds you described' : ''
     const plus = (edit: SongEdit): SongEdit[] => (newGuitar ? [edit, { type: 'guitar', ...newGuitar }] : [edit])
-    if (styleAsked) {
+    if (styleAsked && !(genreAsked && isMetalGenre(genreAsked) && genreAsked !== 'metal')) {
       const at = findTempo(text)?.bpm ?? text.match(/\bat (\d{2,3})\b/)?.[1]
       const edit: SongEdit = { type: 'new_song', style: styleAsked.id, sounds, bpm: at ? Number(at) : undefined, root: key?.root, scale: key?.scale ?? darkScale(text) }
       return reply(`🤘 Fresh ${styleAsked.name} song coming up${withSounds}. Tell me what to change: "fuzzier guitars", "deeper 808", "heavier chorus", "faster".`, { edits: plus(edit), play: { type: 'play' }, mood: 'rocking' })
@@ -373,7 +390,11 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   }
 
   // Arrangement.
-  const add = text.match(/\b(?:add|another|one more|extra|put in|insert)\b(?: an?| one more| another)? (intro|verse|chorus|bridge|breakdown|drop|build|break|outro)/)
+  if (/\b(shred(ding)?|guitar solo)\b/.test(text) && !song.sections.some((section) => section.kind === 'solo')) {
+    edits.push({ type: 'add_section', kind: 'solo', bars: 8 })
+    said.push('added a guitar solo section')
+  }
+  const add = text.match(/\b(?:add|another|one more|extra|put in|insert)\b(?: an?| one more| another)? (intro|verse|chorus|bridge|breakdown|drop|build|break|solo|outro)/)
   if (add) edits.push({ type: 'add_section', kind: add[1] as SectionKind })
   if (/\b(remove|delete|cut|drop|lose|get rid of|skip)\b/.test(text) && target?.section !== undefined && !partsIn(text).length) edits.push({ type: 'remove_section', section: target.section })
   else if (/\b(remove|delete|cut|get rid of|skip)\b/.test(text) && target?.kind && !partsIn(text).length) {
@@ -444,6 +465,23 @@ export function describeOutcome(summaries: string[], errors: string[]): string {
   return (done + failed).trim()
 }
 
+/** Mood and moment buttons for the start screen. */
+export function moodButtons(): { id: string; label: string; prompt: string }[] {
+  return MOODS.map((mood) => ({ id: mood.id, label: `${mood.emoji} ${mood.label}`, prompt: `Make me something for this feeling: ${mood.label.toLowerCase()}` }))
+}
+
 export function genreButtons(): { id: string; label: string; prompt: string }[] {
   return GENRES.filter((genre) => genre.primary).map((genre) => ({ id: genre.id, label: genre.name, prompt: `Make a ${genre.name.toLowerCase()} song` }))
 }
+
+/** The ten metal kinds as picker pills (tuning + amp ride along for the label). */
+export function metalKindButtons(): { id: string; label: string; detail: string; prompt: string }[] {
+  return METAL_KINDS.map((genre) => ({
+    id: genre.id,
+    label: genre.name,
+    detail: [genre.tuning?.label, genre.amp].filter(Boolean).join(' · '),
+    prompt: `Make a ${genre.name.toLowerCase()} song`,
+  }))
+}
+
+export { isMetalGenre }

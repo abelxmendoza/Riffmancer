@@ -97,16 +97,17 @@ describe('genre palettes', () => {
 })
 
 describe('the Next button', () => {
-  it('writes a totally different song in the same genre', () => {
+  it('writes a totally different song, rotating metal kinds', () => {
     let song = generateSong('metal', { seed: 4 })
     const seen = new Set<string>()
     for (let press = 0; press < 6; press += 1) {
       const result = applyEdit(song, { type: 'next_song' })
-      expect(result.song.genreId).toBe('metal')
+      expect(result.song.genreId).not.toBe(song.genreId)
+      expect(getGenre(result.song.genreId).family).toBe('metal')
       expect(result.song.title).not.toBe(song.title)
       expect(result.song.sounds.chords.name).not.toBe(song.sounds.chords.name)
       expect(result.summary).toMatch(/^something different: ".+", \d+ BPM in/)
-      const { min, max } = getGenre('metal').bpm
+      const { min, max } = getGenre(result.song.genreId).bpm
       expect(result.song.bpm).toBeGreaterThanOrEqual(min)
       expect(result.song.bpm).toBeLessThanOrEqual(max)
       seen.add(`${result.song.sounds.bass.name}|${result.song.sounds.chords.name}|${result.song.bpm}`)

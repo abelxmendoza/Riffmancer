@@ -14,6 +14,7 @@ import { NOTE_NAMES, noteName } from '../../beatmaker/theory'
 import type { SongInput } from '../../song/listen'
 import type { LyricsGuideSettings, StudioLyrics } from '../../studio/project'
 import { clock } from '../../studio/timing'
+import { STARTER_LYRICS } from '../../studio/lyrics'
 
 type Tab = 'write' | 'ideas' | 'karaoke'
 
@@ -350,7 +351,9 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
               placeholder={'[Verse]\nOne plate in the sink, the TV talks to no one\n…\n\n[Chorus]\n…'}
               className="mt-1 w-full resize-y rounded-2xl border border-foreground/15 bg-background p-3 font-mono text-sm leading-6 text-foreground placeholder:text-foreground/30 focus:border-primary focus:outline-none"
             />
-            <p className="mt-1 text-[11px] text-foreground/45">Saved with your session, in this browser only.</p>
+            <p className="mt-1 text-[11px] text-foreground/45">Saved with your session, in this browser only. Ask Fret: “make the lyrics darker”, “shorten the lyrics”, “singing tips”.
+              {!lyrics.text && <button type="button" onClick={() => onChange({ ...lyrics, text: STARTER_LYRICS })} className="ml-2 font-bold text-primary underline">Start from a template</button>}
+            </p>
           </div>
           <div className="min-w-0 space-y-3">
             <ul className="space-y-1.5 text-sm">
