@@ -53,6 +53,17 @@ export function Landing() {
         </div>
       </section>
 
+      <section aria-labelledby="demo-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+        <video controls playsInline preload="none" poster="/demo/riffmancer-demo-poster.jpg" width={1280} height={800} className="w-full rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
+          <source src="/demo/riffmancer-demo.mp4" type="video/mp4" />
+        </video>
+        <div>
+          <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground">Watch a song get made</h2>
+          <p id="demo-body" className="mt-3 text-sm leading-6 text-foreground/65">One sentence to Fret: "make me a dark driving post punk song with a big chorus". It writes the whole song and plays it, then swaps in a picked bass, a clean chorus guitar and a heavier sound, each one on request. 50 seconds, sound on.</p>
+          <a href={hrefFor('create')} className="btn-primary mt-4 inline-block">Make your own →</a>
+        </div>
+      </section>
+
       <section aria-labelledby="features-title">
         <h2 id="features-title" className={SECTION_LABEL}>What else it does</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
