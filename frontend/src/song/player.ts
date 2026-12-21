@@ -1,8 +1,9 @@
 import type { Tick } from '../beatmaker/conductor'
 import { getGenre } from '../beatmaker/genres'
-import { bassNoteFor, eventsForStep, holdLength, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from '../beatmaker/pattern'
+import { bassNoteFor, chordNotesFor, eventsForStep, holdLength, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from '../beatmaker/pattern'
 import { scaleStepToMidi } from '../beatmaker/theory'
-import { getAmp, getGuitarTuning, onTheNeck, voiceGuitarChord } from './guitar'
+import { getAmp, getGuitarTuning, GUITAR_TUNINGS, onTheNeck, voiceGuitarChord } from './guitar'
+import type { Tuning } from '../riff/tab'
 import { riffHit, riffNotes, riffRoot } from './metalRiffs'
 import { sectionAtBar, sectionStarts, totalBars, type LinePart, type PartLine, type Section, type SongSpec } from './spec'
 
@@ -77,13 +78,52 @@ export function riffLowString(song: SongSpec): number {
   return song.guitar ? getGuitarTuning(song.guitar.tuning).strings[0] : 40
 }
 
+/** Seconds between strings when a chord is strummed (a quick, even pick across six strings). */
+export const STRUM_DOWN = 0.012
+export const STRUM_UP = -0.009
+
 /** The riff's hit on this step of a section, on the low string under the bar's chord root. */
-export function guitarRiffEvents(riff: string, stepInSection: number, harmony: { root: number; scale: SongSpec['scale']; degree: number }, lowString: number): BandEvent[] {
+export function guitarRiffEvents(riff: string, stepInSection: number, harmony: { root: number; scale: SongSpec['scale']; degree: number }, lowString: number, tuning: Tuning = GUITAR_TUNINGS[0]): BandEvent[] {
   const hit = riffHit(riff, stepInSection)
   if (!hit) return []
+  const velocity = hit.accent ? 1 : hit.muted ? 0.78 : 0.86
+  if (hit.chord) {
+    // The bar's whole chord, voiced like an open chord on the neck and strummed.
+    const notes = voiceGuitarChord(chordNotesFor(harmony, 'triad'), tuning, false)
+    return [{ part: 'chords', notes, steps: hit.steps, velocity, muted: false, riff: true, strum: hit.chord === 'down' ? STRUM_DOWN : STRUM_UP }]
+  }
   const chordRoot = scaleStepToMidi(harmony.degree - 1, harmony.root, harmony.scale, 0) % 12
   const notes = riffNotes(hit, riffRoot(chordRoot, lowString))
-  return [{ part: 'chords', notes, steps: hit.steps, velocity: hit.accent ? 1 : hit.muted ? 0.78 : 0.86, muted: hit.muted, riff: true }]
+  return [{ part: 'chords', notes, steps: hit.steps, velocity, muted: hit.muted, riff: true }]
+}
+
+const isAcoustic = (sample: string | undefined) => Boolean(sample && /^acoustic_guitar/.test(sample))
+
+/** Fingerpicking: which string of the voiced chord sounds on each eighth note (thumb alternates the bass). */
+const PICK_PATTERN = [0, 4, 1, 3, 0, 4, 1, 2]
+
+/**
+ * An acoustic guitar plays like a person: chord hits are strummed (down on the beat, up on the
+ * offbeat), or, when fingerpicked, one string at a time in a picking pattern.
+ */
+export function acousticEvents(song: SongSpec, events: BandEvent[], harmony: { root: number; scale: SongSpec['scale']; degree: number }, stepInBar: number, chordsPlay: boolean): BandEvent[] {
+  if (!isAcoustic(song.sounds.chords?.sample)) return events
+  const tuning = song.guitar ? getGuitarTuning(song.guitar.tuning) : GUITAR_TUNINGS[0]
+  if (song.guitarPlay === 'fingers') {
+    // A written riff plays as written; otherwise the picking pattern replaces the chord hits.
+    if (events.some((event) => event.part === 'chords' && event.riff)) return events
+    const others = events.filter((event) => event.part !== 'chords')
+    if (!chordsPlay || stepInBar % 2 !== 0) return others
+    const shape = voiceGuitarChord(chordNotesFor(harmony, 'triad'), tuning, false)
+    const string = PICK_PATTERN[(stepInBar / 2) % PICK_PATTERN.length]
+    const note = shape[Math.min(string, shape.length - 1)]
+    return [...others, { part: 'chords', notes: [note], steps: string <= 1 ? 4 : 3, velocity: string <= 1 ? 0.8 : 0.66, muted: false }]
+  }
+  return events.map((event) => {
+    if (event.part !== 'chords' || event.riff || event.muted || event.notes.length < 2) return event
+    const notes = song.guitar ? event.notes : voiceGuitarChord(event.notes, tuning, false)
+    return { ...event, notes, strum: stepInBar % 4 === 0 ? STRUM_DOWN : STRUM_UP }
+  })
 }
 
 export class SongConductor {
@@ -158,7 +198,7 @@ export class SongConductor {
     if (section.riff && section.parts.chords) {
       // A guitar riff plays instead of chord hits, and the bass doubles it an octave down.
       events = events.filter((event) => event.part !== 'chords')
-      const played = guitarRiffEvents(section.riff, step, harmony, riffLowString(song))
+      const played = guitarRiffEvents(section.riff, step, harmony, riffLowString(song), song.guitar ? getGuitarTuning(song.guitar.tuning) : undefined)
       events.push(...played)
       const bassOwned = Boolean((riffPlays && riff?.part === 'bass') || bassLine)
       if (section.parts.bass && !bassOwned) {
@@ -181,7 +221,7 @@ export class SongConductor {
     }
     const scale = ENERGY_VELOCITY[section.energy]
     const guitar = guitarVoicer(song, genre.voicing)
-    const scaled = events.map((event) => guitar({ ...event, velocity: Math.min(1, event.velocity * scale) }))
+    const scaled = acousticEvents(song, events.map((event) => guitar({ ...event, velocity: Math.min(1, event.velocity * scale) })), harmony, this.step, section.parts.chords)
 
     const tick: SongTick = { step: this.step, bar: this.bar, degree, fill, events: scaled, sectionIndex: index, barInSection, wrapped, lift: Boolean(section.lift) }
     this.step += 1

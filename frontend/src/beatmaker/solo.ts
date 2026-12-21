@@ -96,6 +96,29 @@ export function generateSolo(genre: GenreDefinition, seed: number): SoloNote[] {
     return notes
   }
 
+  if (style === 'blues') {
+    // Pentatonic call and answer: a bend from the fourth up to the fifth, a quick lick down,
+    // the same idea answered lower, then a long held bend. Scale steps 0 2 3 4 6 (+7) are the
+    // root, third, fourth, fifth and seventh: the box shape every blues player knows.
+    const pent = [7, 9, 10, 11, 13, 14, 16, 17]
+    const lick = (start: number, from: number): SoloNote[] => {
+      const out: SoloNote[] = []
+      let index = from
+      for (let i = 0; i < 6; i += 1) {
+        out.push({ step: start + i * 2 - (i > 2 ? 1 : 0), scaleStep: pent[Math.max(0, Math.min(pent.length - 1, index))], steps: i === 5 ? 4 : 1, velocity: 0.8 + random() * 0.15 })
+        index -= random() < 0.75 ? 1 : -1
+      }
+      return out
+    }
+    notes.push({ step: 0, scaleStep: 10, steps: 6, velocity: 1, bend: 2 })
+    notes.push(...lick(8, 5))
+    notes.push({ step: 22, scaleStep: 7, steps: 8, velocity: 0.9 })
+    notes.push({ step: 32, scaleStep: 14, steps: 4, velocity: 1, bend: 2 })
+    notes.push(...lick(38, 6))
+    notes.push({ step: 52, scaleStep: 11, steps: 12, velocity: 1, bend: 1 })
+    return notes.sort((a, b) => a.step - b.step)
+  }
+
   if (style === 'melodic') {
     const line = [4, 7, 9, 7, 4, 2, 4, 7, 9, 11, 9, 7, 4, 2, 0, 4]
     line.forEach((scaleStep, index) => {

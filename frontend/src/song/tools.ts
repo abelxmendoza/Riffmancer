@@ -122,6 +122,11 @@ export const SONG_TOOLS: ToolDefinition[] = [
     description: `Put the chords on an electric guitar with a tuning and/or an amp. Chords are voiced for the tuning (power chords on high-gain amps, low roots in drop tunings). Tunings: ${GUITAR_TUNINGS.map((tuning) => `${tuning.id} (${tuning.name})`).join(', ')}. Amps: ${AMPS.map((amp) => `${amp.id} (${amp.about})`).join(' ')}`,
     input_schema: { type: 'object', properties: { tuning: { type: 'string', enum: GUITAR_TUNINGS.map((tuning) => tuning.id) }, amp: { type: 'string', enum: AMPS.map((amp) => amp.id) } } },
   },
+  {
+    name: 'guitar_play',
+    description: 'Make the chords an acoustic guitar that strums (down on the beat, up on the offbeat) or fingerpicks one string at a time. nylon: true for a classical/nylon guitar.',
+    input_schema: { type: 'object', properties: { style: { type: 'string', enum: ['strum', 'fingers'] }, nylon: { type: 'boolean' } }, required: ['style'] },
+  },
   { name: 'set_level', description: 'Set an instrument\'s volume, 0–1.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead'] }, level: { type: 'number', minimum: 0, maximum: 1 } }, required: ['part', 'level'] } },
 ]
 

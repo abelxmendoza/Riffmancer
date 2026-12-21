@@ -20,6 +20,8 @@ import { postPunk } from './postPunk'
 import { shoegaze } from './shoegaze'
 import { punk } from './punk'
 import { reggaeton } from './reggaeton'
+import { acoustic, rock, ROCK_KIND_LIST } from './rock'
+import { MORE_METAL_KINDS } from './metalMore'
 import { EXTRA_PATCHES } from './patches'
 import type { GenreDefinition, SynthPatch } from './types'
 
@@ -30,14 +32,31 @@ export { DEFAULT_KIT, DEFAULT_PATCH } from './patches'
  * The genre registry. To add a genre, create a file like `postPunk.ts` and add it here.
  * The Beat Maker, synth presets, and tests pick it up automatically.
  */
-export const GENRES: GenreDefinition[] = [postPunk, metal, punk, drumAndBass, reggaeton, darkwave, ebm, darksynth, phonk, norteno, shoegaze, boomBap, house,
-  thrashMetal, deathMetal, blackMetal, doomMetal, metalcore, djent, nuMetal, grooveMetal, heavyMetal, powerMetal]
+export const GENRES: GenreDefinition[] = [postPunk, metal, rock, punk, drumAndBass, reggaeton, darkwave, ebm, darksynth, phonk, norteno, shoegaze, boomBap, house,
+  thrashMetal, deathMetal, blackMetal, doomMetal, metalcore, djent, nuMetal, grooveMetal, heavyMetal, powerMetal, ...MORE_METAL_KINDS, ...ROCK_KIND_LIST, acoustic]
 
-/** The ten metal kinds, in Next-button rotation order. Plain 'metal' is the family card. */
-export const METAL_KINDS: GenreDefinition[] = [thrashMetal, deathMetal, blackMetal, doomMetal, metalcore, djent, nuMetal, grooveMetal, heavyMetal, powerMetal]
+/** The metal kinds, in Next-button rotation order. Plain 'metal' is the family card. */
+export const METAL_KINDS: GenreDefinition[] = [thrashMetal, deathMetal, blackMetal, doomMetal, metalcore, djent, nuMetal, grooveMetal, heavyMetal, powerMetal, ...MORE_METAL_KINDS]
+
+/** The rock kinds, in Next-button rotation order. Plain 'rock' is the family card. */
+export const ROCK_KINDS: GenreDefinition[] = ROCK_KIND_LIST
 
 export function isMetalGenre(id: string): boolean {
   return id === 'metal' || METAL_KINDS.some((genre) => genre.id === id)
+}
+
+export function isRockGenre(id: string): boolean {
+  return id === 'rock' || ROCK_KINDS.some((genre) => genre.id === id)
+}
+
+/** Genres whose songs are written riffs on recorded guitars (song/metalRiffs.ts): metal and rock. */
+export function isRiffGenre(id: string): boolean {
+  return isMetalGenre(id) || isRockGenre(id)
+}
+
+/** The kinds of the family a genre belongs to (for Next and the kind pickers), or empty. */
+export function kindsOf(id: string): GenreDefinition[] {
+  return isMetalGenre(id) ? METAL_KINDS : isRockGenre(id) ? ROCK_KINDS : []
 }
 
 export function getGenre(id: string): GenreDefinition {

@@ -70,7 +70,7 @@ export function mutateGrid(grid: DrumGrid, random: () => number = Math.random, a
 export type BandEvent =
   | { part: 'drums'; voice: DrumVoice; velocity: number }
   | { part: 'bass'; notes: number[]; steps: number; velocity: number }
-  | { part: 'chords'; notes: number[]; steps: number; velocity: number; muted: boolean; /** Already placed on the neck (a riff). */ riff?: boolean }
+  | { part: 'chords'; notes: number[]; steps: number; velocity: number; muted: boolean; /** Already placed on the neck (a riff). */ riff?: boolean; /** Seconds between strings, low to high (negative: an upstroke, high to low). */ strum?: number }
   | { part: 'lead'; notes: number[]; steps: number; velocity: number; /** Semitones to bend up to during the note (guitar bend). */ bend?: number }
 
 export interface Harmony {
