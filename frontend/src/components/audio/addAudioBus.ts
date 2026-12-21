@@ -2,7 +2,7 @@
  * One way in for audio: the Add audio dialog takes an upload or a recording, asks what to do with
  * it, and hands it to the page that does that job (opening the page if needed).
  */
-export type AudioPurpose = 'like' | 'fx' | 'sound' | 'tabs' | 'vocal' | 'stems' | 'karaoke'
+export type AudioPurpose = 'like' | 'fx' | 'sound' | 'tabs' | 'vocal' | 'stems' | 'karaoke' | 'backing' | 'listen'
 
 export interface AudioHandOff {
   purpose: AudioPurpose
@@ -13,7 +13,7 @@ export interface AudioHandOff {
   fileName?: string
 }
 
-export const PURPOSE_ROUTE: Record<AudioPurpose, string> = { like: '#/create', fx: '#/create', sound: '#/create', tabs: '#/riff', vocal: '#/studio', stems: '#/player', karaoke: '#/studio' }
+export const PURPOSE_ROUTE: Record<AudioPurpose, string> = { like: '#/create', fx: '#/create', sound: '#/create', tabs: '#/riff', vocal: '#/studio', stems: '#/player', karaoke: '#/studio', backing: '#/studio', listen: '#/player' }
 
 export const OPEN_ADD_AUDIO_EVENT = 'riffmancer:add-audio'
 

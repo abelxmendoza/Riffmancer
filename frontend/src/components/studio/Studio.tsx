@@ -1,3 +1,5 @@
+import { getCurrentGenre, setCurrentGenre } from '../../lib/currentGenre'
+import { Menu } from '../ui/Menu'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { publishStudioStatus, registerStudioHandler, type StudioAction } from '../../assistant/bus'
 import { GENRES } from '../../beatmaker/genres'
@@ -63,6 +65,9 @@ function micError(reason: unknown): string {
  * The Studio: record vocals over an instrumental. Multitrack timeline, stacked takes, loop
  * recording, genre vocal chains, a master bus and WAV export, all in the browser.
  */
+type StudioPanel = 'lyrics' | 'voice' | 'master'
+const STUDIO_PANELS: [StudioPanel, string][] = [['voice', '🎚️ Vocal sound'], ['lyrics', '✍️ Lyrics'], ['master', '🔊 Master']]
+
 export function Studio() {
   const [project, setProject] = useState<StudioProject>(() => { loadUserPresets(); return createProject() })
   const projectRef = useRef(project)
@@ -112,7 +117,12 @@ export function Studio() {
     void (async () => {
       const saved = await loadProject().catch(() => undefined)
       if (cancelled) return
-      if (saved) setProject(saved)
+      // An empty session follows the genre you're working in on the other pages.
+      const shared = getCurrentGenre()
+      const base = saved ?? projectRef.current
+      const fresh = base.tracks.every((track) => !track.clips.length)
+      if (shared && fresh && shared !== base.genre && GENRES.some((genre) => genre.id === shared)) setProject(setGenre(base, shared))
+      else if (saved) setProject(saved)
       setLoaded(true)
       const current = saved ?? projectRef.current
       setSelectedTrackId(armedTrack(current)?.id ?? current.tracks[0]?.id)
@@ -635,6 +645,7 @@ export function Studio() {
         const vocal = current.tracks.find((track) => track.id === selectedTrackId && track.kind === 'vocal') ?? current.tracks.find((track) => track.kind === 'vocal')
         if (vocal) setSelectedTrackId(vocal.id)
         setMatching(true)
+        setPanel('voice')
         break
       }
       case 'muteVocals': void muteVocals(); break
@@ -670,17 +681,27 @@ export function Studio() {
     const name = handOff.fileName ?? `${handOff.label || 'song'}.${type.includes('mpeg') ? 'mp3' : type.includes('webm') ? 'webm' : 'wav'}`
     void importFiles([{ name, blob: handOff.audio }]).then((ids) => { if (ids[0]) void muteVocals(ids[0]) })
   }) : undefined), [loaded, importFiles, muteVocals])
+  useEffect(() => (loaded ? registerAudioHandler('backing', (handOff) => {
+    const type = handOff.audio.type || 'audio/wav'
+    const name = handOff.fileName ?? `${handOff.label.replace(/"/g, '') || 'instrumental'}.${type.includes('mpeg') ? 'mp3' : type.includes('webm') ? 'webm' : 'wav'}`
+    void importFiles([{ name, blob: handOff.audio }])
+  }) : undefined), [loaded, importFiles])
   useEffect(() => (loaded ? registerAudioHandler('vocal', (handOff) => { setMatchAudio(handOff); handleRef.current({ type: 'matchReference' }) }) : undefined), [loaded])
 
   // ---- Lyrics and karaoke ----
   const lyrics = useMemo(() => project.lyrics ?? emptyLyrics(), [project.lyrics])
   const [lyricsRequest, setLyricsRequest] = useState<{ text: string; id: number }>()
+  const [panel, setPanel] = useState<StudioPanel>('voice')
+  const showLyrics = useCallback(() => {
+    setPanel('lyrics')
+    requestAnimationFrame(() => document.getElementById('lyrics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }, [])
   const [lyricsDict, setLyricsDict] = useState<Dict>()
   useEffect(() => { void loadDict().then(setLyricsDict).catch(() => undefined) }, [])
   useEffect(() => (loaded ? registerLyricsHandler((text) => {
     setLyricsRequest((last) => ({ text, id: (last?.id ?? 0) + 1 }))
-    requestAnimationFrame(() => document.getElementById('lyrics')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  }) : undefined), [loaded])
+    showLyrics()
+  }) : undefined), [loaded, showLyrics])
   const getPosition = useCallback(() => {
     const engine = engineRef.current
     return engine && (engine.playing || engine.isRecording) ? engine.position : playheadRef.current
@@ -751,7 +772,7 @@ export function Studio() {
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">
             Genre
-            <select value={project.genre} onChange={(event) => update((current) => setGenre(current, event.target.value))} aria-label="Session genre" className="ml-2 rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm font-semibold normal-case tracking-normal text-foreground">
+            <select value={project.genre} onChange={(event) => { setCurrentGenre(event.target.value); update((current) => setGenre(current, event.target.value)) }} aria-label="Session genre" className="ml-2 rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm font-semibold normal-case tracking-normal text-foreground">
               {GENRES.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
             </select>
           </label>
@@ -822,6 +843,7 @@ export function Studio() {
       )}
 
       <SingAlong
+        onEditLyrics={showLyrics}
         lyrics={project.lyrics?.text ?? ''}
         genre={project.genre}
         durationSeconds={length}
@@ -858,13 +880,24 @@ export function Studio() {
         <button type="button" onClick={() => addTrack(addRole)} disabled={project.tracks.length >= MAX_TRACKS} className="btn-outline">+ Add vocal track</button>
         <span className="text-xs text-foreground/40">Drag clips to move them (snaps to beats; hold Shift for free). Click a clip to choose takes.</span>
         <span className="ml-auto flex gap-2">
-          <button type="button" onClick={() => void exportAudio('mix')} disabled={Boolean(busy)} className="btn-primary">Export mix (WAV)</button>
-          <button type="button" onClick={() => void exportAudio('stems')} disabled={Boolean(busy)} className="rounded-full border border-secondary px-4 py-2 text-xs font-black uppercase tracking-wider text-secondary hover:bg-secondary hover:text-background disabled:opacity-40">Export stems (zip)</button>
-          <button type="button" onClick={() => void exportAudio('dawPack')} disabled={Boolean(busy)} title="One zip: mix WAV, per-track stems that line up at bar 1, lyrics, and a README with tempo and import steps for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab" className="rounded-full border border-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background disabled:opacity-40">DAW export pack (any DAW)</button>
+          <Menu label="Export" items={[
+            { label: 'Mix (WAV)', hint: 'One stereo file of the whole song', onClick: () => void exportAudio('mix'), disabled: Boolean(busy) },
+            { label: 'Stems (zip)', hint: 'A WAV per track, lined up at bar 1', onClick: () => void exportAudio('stems'), disabled: Boolean(busy) },
+            { label: 'Pack for any DAW', hint: 'Mix, stems, lyrics and a README for Ableton, FL Studio, GarageBand, Reaper, BandLab and more', onClick: () => void exportAudio('dawPack'), disabled: Boolean(busy) },
+          ]} />
         </span>
       </div>
 
-      <div id="lyrics" className="scroll-mt-40">
+      <div role="tablist" aria-label="Studio panels" className="flex flex-wrap gap-2 border-b border-foreground/10 pb-3">
+        {STUDIO_PANELS.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={panel === id} onClick={() => setPanel(id)}
+            className={`rounded-full px-4 py-2 text-xs font-black uppercase tracking-wider transition ${panel === id ? 'bg-primary text-background' : 'border border-foreground/15 text-foreground/65 hover:text-foreground'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {panel === 'lyrics' && <div id="lyrics" className="scroll-mt-40">
         <LyricsPanel
           lyrics={lyrics}
           dict={lyricsDict}
@@ -883,7 +916,7 @@ export function Studio() {
           onPlayFrom={playFrom}
           request={lyricsRequest}
         />
-      </div>
+      </div>}
 
       {clipInfo && (
         <Panel title={`Takes · ${clipInfo.track.name} at bar ${barBeat(clipInfo.clip.start, project.bpm, project.beatsPerBar)}`} actions={<button type="button" onClick={() => { update((current) => removeClip(current, clipInfo.track.id, clipInfo.clip.id)); setSelectedClip(undefined) }} className="rounded-full border border-red-500/40 px-3 py-1.5 text-xs font-bold text-red-300 hover:bg-red-500/15">Delete clip</button>}>
@@ -916,7 +949,7 @@ export function Studio() {
         </Panel>
       )}
 
-      {selectedTrack && (
+      {panel === 'voice' && selectedTrack && (
         <FxPanel
           track={selectedTrack}
           onPreset={(id) => update((current) => applyPreset(current, selectedTrack.id, id))}
@@ -933,12 +966,12 @@ export function Studio() {
           }}
         />
       )}
-      <MasterPanel
+      {panel === 'master' && <MasterPanel
         project={project}
         onPreset={(id) => update((current) => applyMasterPreset(current, id))}
         onChange={(changes) => update((current) => ({ ...current, masterPresetId: 'custom', master: { ...current.master, ...changes } }))}
         onVolume={(masterVolume) => update((current) => ({ ...current, masterVolume }))}
-      />
+      />}
       <p className="pb-4 text-center text-xs text-foreground/35">Coming next: automation, an arrangement view, and key/BPM detection.</p>
     </div>
   )

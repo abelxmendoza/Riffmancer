@@ -1,3 +1,4 @@
+import { setCurrentGenre } from '../../lib/currentGenre'
 import { PAGE_TITLE } from '../ui/PlayButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { takePendingBassImport } from '../../beatmaker/midiImport'
@@ -77,6 +78,7 @@ export function CreateScreen() {
   const historyRef = useRef(history)
   historyRef.current = history
   const song = currentVersion(history)?.song
+  useEffect(() => { setCurrentGenre(song?.genreId) }, [song?.genreId])
   const [busy, setBusy] = useState(false)
   const [live, setLive] = useState<LiveState>('checking')
   const [flash, setFlash] = useState<Mood>()
@@ -634,7 +636,8 @@ export function CreateScreen() {
             onVersion={(index) => setHistory((current) => goTo(current, index))}
             onToggleDrawer={() => setDrawerOpen((open) => !open)}
             onExportDawPack={() => void exportDawPack()}
-            exportingDawPack={exportingPack}
+            exportingDawPack={exportingPack || Boolean(exporting)}
+            onBandlab={() => void sendToBandlab()}
             onNext={() => {
               const result = runEdits([{ type: 'next_song' }], song)
               if (result.song && result.song !== song) {

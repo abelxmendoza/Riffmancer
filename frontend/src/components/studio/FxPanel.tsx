@@ -5,6 +5,8 @@ import type { StudioProject, Track } from '../../studio/project'
 import type { VocalMatch } from '../../studio/analysis/vocalMatch'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { MatchPanel } from './MatchPanel'
+import { useState } from 'react'
+import { macroValue, MACROS, setMacro } from '../../studio/macros'
 import { TUNE_STYLE, tuneLabel, type TuneAmount } from '../../studio/tune/tune'
 
 const genreName = (id: string) => (id === 'mine' ? 'Your presets' : id === 'utility' ? 'Any genre' : GENRES.find((genre) => genre.id === id)?.name ?? id)
@@ -75,6 +77,7 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
   /** Audio from Add audio to copy the vocal sound from. */
   matchAudio?: { audio: Blob; label: string }
 }) {
+  const [all, setAll] = useState(false)
   const chain = track.chain
   if (!chain) {
     return (
@@ -101,7 +104,18 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
             ? <MatchPanel initialAudio={matchAudio} onClose={() => onMatching(false)} onSave={(name, match) => { onMatchSave(name, match); onMatching(false) }} />
             : <button type="button" onClick={() => onMatching(true)} className="w-full rounded-2xl border border-dashed border-secondary/50 px-3 py-2 text-left text-xs font-bold text-secondary hover:border-secondary hover:bg-secondary/10">🎯 Copy the vocal sound from a song you like</button>)}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="space-y-4">
+        <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2" data-testid="vocal-macros">
+          {MACROS.map((macro) => (
+            <label key={macro.id} className="block">
+              <span className="flex items-baseline justify-between"><span className="text-sm font-black text-foreground">{macro.label}</span><span className="font-mono text-xs text-foreground/50">{Math.round(macroValue(chain, macro.id) * 100)}%</span></span>
+              <input type="range" min={0} max={1} step={0.01} value={macroValue(chain, macro.id)} aria-label={macro.label} onChange={(event) => onChange(setMacro(chain, macro.id, Number(event.target.value)))} className="mt-2 w-full accent-[var(--color-primary)]" />
+              <span className="mt-0.5 flex justify-between text-[11px] text-foreground/45"><span>{macro.low}</span><span>{macro.high}</span></span>
+            </label>
+          ))}
+        </div>
+        <button type="button" onClick={() => setAll((value) => !value)} aria-expanded={all} className="text-xs font-bold text-foreground/60 underline underline-offset-4 hover:text-foreground">{all ? 'Hide all controls' : 'All controls (EQ, compressor, delay…)'}</button>
+        {all && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Group title="Clean up">
             <div className="flex items-center justify-between gap-2"><span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Noise gate</span><Toggle on={chain.gate} label={chain.gate ? 'On' : 'Off'} onClick={() => onChange({ gate: !chain.gate })} title="Silences the mic between phrases" /></div>
             {chain.gate && <Slider label="Gate threshold" value={chain.gateThreshold} min={-80} max={-20} step={1} display={db(chain.gateThreshold)} onChange={(gateThreshold) => onChange({ gateThreshold })} />}
@@ -147,6 +161,7 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
             <Slider label="Reverb mix" value={chain.reverbMix} min={0} max={1} display={pct(chain.reverbMix)} onChange={(reverbMix) => onChange({ reverbMix })} />
             <Slider label="Reverb size" value={chain.reverbDecay} min={0.3} max={8} step={0.1} display={`${chain.reverbDecay.toFixed(1)} s`} onChange={(reverbDecay) => onChange({ reverbDecay })} />
           </Group>
+        </div>}
         </div>
       </div>
     </Panel>

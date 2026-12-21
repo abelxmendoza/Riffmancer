@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { openAssistant } from '../assistant/bus'
 import { hrefFor, type Route } from '../lib/route'
-import { FretBot } from './assistant/FretBot'
 import { BrandMark } from './BrandMark'
 import { openAddAudio } from './audio/addAudioBus'
 import { ThemeChoices, ThemePicker } from './ThemePicker'
@@ -53,10 +51,6 @@ export function NavBar({ route }: { route: Route }) {
         </div>
         <div className="hidden items-center gap-2 md:flex">
           <ThemePicker />
-          <button type="button" onClick={openAssistant} className="flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 py-1 pl-1.5 pr-4 text-xs font-black uppercase tracking-wider text-primary transition hover:bg-primary/20">
-            <FretBot size={26} />
-            Ask Fret
-          </button>
           <button type="button" onClick={() => openAddAudio()} className="btn-primary">
             + Add audio
           </button>
@@ -79,10 +73,6 @@ export function NavBar({ route }: { route: Route }) {
           {LINKS.map((item) => link(item, true))}
           <button type="button" onClick={() => { setOpen(false); openAddAudio() }} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-black uppercase tracking-wider text-foreground hover:bg-foreground/5">
             + Add audio
-          </button>
-          <button type="button" onClick={() => { setOpen(false); openAssistant() }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-black uppercase tracking-wider text-primary hover:bg-primary/10">
-            <FretBot size={30} mood="ready" />
-            Ask Fret
           </button>
           <div className="px-1 pt-2">
             <p className="mb-2 px-1 text-[10px] font-black uppercase tracking-[0.2em] text-foreground/50">Colour theme</p>

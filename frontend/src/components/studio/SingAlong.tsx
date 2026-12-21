@@ -7,7 +7,9 @@ import { currentLineIndex, lineProgress, placeLyrics } from '../../studio/lyrics
  * estimated from the song length (labeled as such). Display only — the one
  * lyrics editor is LyricsPanel below (#lyrics); "Edit lyrics" scrolls there.
  */
-export function SingAlong({ lyrics, genre, durationSeconds, getSeconds }: {
+export function SingAlong({ lyrics, genre, durationSeconds, getSeconds, onEditLyrics }: {
+  /** Opens the Lyrics tab; the editor is only on the page while that tab is open. */
+  onEditLyrics?: () => void
   lyrics: string
   genre: string
   durationSeconds: number
@@ -15,7 +17,8 @@ export function SingAlong({ lyrics, genre, durationSeconds, getSeconds }: {
 }) {
   const [seconds, setSeconds] = useState(0)
   const editLyrics = () => {
-    document.getElementById('lyrics')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (onEditLyrics) onEditLyrics()
+    else document.getElementById('lyrics')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     window.setTimeout(() => document.getElementById('lyrics-text')?.focus(), 400)
   }
   const placed = useMemo(() => placeLyrics(lyrics, durationSeconds, genre), [lyrics, durationSeconds, genre])

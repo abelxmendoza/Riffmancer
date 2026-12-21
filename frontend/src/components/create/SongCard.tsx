@@ -1,3 +1,4 @@
+import { Menu } from '../ui/Menu'
 import { DRUM_VOICES, getGenre, type DrumVoice } from '../../beatmaker/genres'
 import { commercialOk, creditLine, sampleLabel, validSample, type SampleRef } from '../../song/samples'
 import { NOTE_NAMES, SCALE_LABELS } from '../../beatmaker/theory'
@@ -50,6 +51,8 @@ interface SongCardProps {
   onToggleDrawer: () => void
   onExportDawPack?: () => void
   exportingDawPack?: boolean
+  /** Packs the song for BandLab. */
+  onBandlab?: () => void
   /** A totally different song in the same genre or style. */
   onNext: () => void
   /** Recorded instruments are still downloading. */
@@ -162,15 +165,14 @@ export function SongCard(props: SongCardProps) {
             )).reverse()}
           </select>
         </label>
-        {props.onExportDawPack && (
-          <button type="button" onClick={props.onExportDawPack} disabled={props.exportingDawPack} title="One zip: mix WAV, per-part stems (drums/bass/chords/lead) that line up at bar 1, MIDI for every part, and a README with tempo, key, sections and import steps for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab" className="rounded-full border border-primary px-3 py-1.5 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background disabled:opacity-40">
-            {props.exportingDawPack ? 'Building pack…' : 'DAW export pack'}
-          </button>
-        )}
-        <a href="#/learn" title="Learn to play the bass part: fretboard, tab and notes that follow the song" className="rounded-full border border-primary/50 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-background">🎸 Learn the bass</a>
-        <button type="button" onClick={props.onSingOver} aria-pressed={props.bouncing} title="Record this song into the Studio and sing over it" className={`rounded-full border px-3 py-1.5 text-xs font-bold ${props.bouncing ? 'border-red-400 bg-red-500/20 text-red-200' : 'border-primary/50 text-primary hover:bg-primary hover:text-background'}`}>
-          {props.bouncing ? '● Recording… stop' : '🎤 Sing over it'}
-        </button>
+        {props.bouncing
+          ? <button type="button" onClick={props.onSingOver} aria-pressed className="rounded-full border border-red-400 bg-red-500/20 px-3 py-1.5 text-xs font-bold text-red-200">● Recording… stop</button>
+          : <Menu label="Take it further" items={[
+              { label: '🎤 Sing over it', hint: 'Record the song into the Studio and sing on top', onClick: props.onSingOver },
+              { label: '🎸 Learn the bass', hint: 'Fretboard, tab and notes that follow the song', href: '#/learn' },
+              ...(props.onExportDawPack ? [{ label: props.exportingDawPack ? '📦 Building pack…' : '📦 Export for any DAW', hint: 'Mix WAV, a WAV and MIDI per part, and a README for Ableton, FL Studio, GarageBand, Reaper and more', onClick: props.onExportDawPack, disabled: props.exportingDawPack }] : []),
+              ...(props.onBandlab ? [{ label: '📦 Send to BandLab', hint: 'MIDI per part, drum patterns, WAVs and import steps for BandLab', onClick: props.onBandlab, disabled: props.exportingDawPack }] : []),
+            ]} />}
         <button type="button" onClick={props.onToggleDrawer} aria-expanded={props.drawerOpen} className={`rounded-full border px-3 py-1.5 text-xs font-bold ${props.drawerOpen ? 'border-secondary text-secondary' : 'border-foreground/15 text-foreground/60 hover:text-foreground'}`}>
           {props.drawerOpen ? 'Close the hood' : 'Under the hood'}
         </button>
