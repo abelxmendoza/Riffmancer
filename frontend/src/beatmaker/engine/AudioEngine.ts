@@ -38,6 +38,9 @@ export class AudioEngine<T extends Ticker = Conductor> {
   private readonly mixers: Record<MixPart, Tone.Volume>
   private repeatId?: number
   private recording = false
+  /** A plain voice-like tone that sings lyric guide notes ("Hear it"), and the loop that plays them. */
+  private guideVoice?: Tone.Synth
+  private guidePart?: Tone.Part<{ time: number; midi: number; duration: number }>
 
   private constructor(readonly conductor: T, patches: Record<SynthPart, SynthPatch>, private readonly onTick: (tick: TickOf<T>) => void) {
     this.masterVolume.chain(this.master, Tone.getDestination())
@@ -105,7 +108,30 @@ export class AudioEngine<T extends Ticker = Conductor> {
     transport.start(time === undefined ? '+0.05' : Math.max(time, Tone.now() + 0.01))
   }
 
+  /**
+   * Sings guide notes over the band from the transport's start (the section that is playing),
+   * looping every `loopBeats`. Times are in beats; null pitches are skipped.
+   */
+  setGuide(notes: { beat: number; beats: number; midi: number | null }[], bpm: number, loopBeats: number) {
+    this.clearGuide()
+    const beat = 60 / bpm
+    this.guideVoice ??= new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.02, decay: 0.1, sustain: 0.7, release: 0.12 }, volume: -8 }).connect(this.masterTrim)
+    const voice = this.guideVoice
+    const events = notes.filter((note): note is { beat: number; beats: number; midi: number } => note.midi !== null)
+      .map((note) => ({ time: note.beat * beat, midi: note.midi, duration: Math.max(0.08, note.beats * beat * 0.9) }))
+    this.guidePart = new Tone.Part((time, event) => voice.triggerAttackRelease(Tone.Frequency(event.midi, 'midi').toFrequency(), event.duration, time), events)
+    this.guidePart.loop = true
+    this.guidePart.loopEnd = loopBeats * beat
+    this.guidePart.start(0)
+  }
+
+  clearGuide() {
+    this.guidePart?.dispose()
+    this.guidePart = undefined
+  }
+
   stop() {
+    this.clearGuide()
     const transport = Tone.getTransport()
     transport.stop()
     transport.position = 0
@@ -240,6 +266,7 @@ export class AudioEngine<T extends Ticker = Conductor> {
   dispose() {
     this.stop()
     if (this.repeatId !== undefined) Tone.getTransport().clear(this.repeatId)
+    this.guideVoice?.dispose()
     this.bandKit.dispose()
     this.liveKit.dispose()
     Object.values(this.channels).forEach((channel) => channel.dispose())

@@ -26,7 +26,7 @@ export function LyricLane({ song, section, onSection, onChange, extra }: {
   onSection: (index: number) => void
   onChange: (index: number, text: string) => void
   /** More tools for the line you're on (Hear it, Mumble to words). */
-  extra?: (context: { line: string; lineIndex: number; insert: (text: string) => void }) => React.ReactNode
+  extra?: (context: { line: string; lineIndex: number; insert: (text: string) => void; dict?: Dict }) => React.ReactNode
 }) {
   const [dict, setDict] = useState<Dict>()
   const [caretLine, setCaretLine] = useState(0)
@@ -122,7 +122,7 @@ export function LyricLane({ song, section, onSection, onChange, extra }: {
           ))}
         </div>
       )}
-      {extra?.({ line, lineIndex: caretLine, insert })}
+      {extra?.({ line, lineIndex: caretLine, insert, dict })}
     </section>
   )
 }

@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-21a'
+export const STATUS_VERSION = '2026-12-21b'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -51,6 +51,8 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Studio sing-along', detail: 'The Rock Band-style sing-along view shows the current lyric line big with the next one queued and a delivery tip. Line timing is estimated from the song length and sections, not detected from the audio, so the karaoke fill can drift from a real take.' },
       { title: 'Library sound effects', detail: 'The Library holds project snapshots, recording takes, synthesized sound effects and your imported samples. The effects are made from oscillators and noise, not recordings, and have not been checked by ear.' },
       { title: 'DAW export pack', detail: 'Create and Studio can download a zip (mix WAV, aligned stem WAVs, MIDI parts, lyrics and a README) for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab. It has not been imported into a real DAW yet, so stem alignment and MIDI drum mapping are unverified there.' },
+      { title: 'Lyrics on the song card', detail: 'Write lyrics per section on Create. Each line shows its syllables against the beats it has, stress problems and rhyme letters. Hear it plays a guide melody for the words, and Mumble it turns a hummed take into a da-DA rhythm and word ideas. Tested with a fake mic and computer-made audio, not a real voice, and the guide melody has not been checked by ear.' },
+      { title: 'New layout', detail: 'The nav is now four tabs (Make, Play, Record, Listen), the Studio has tabs and four big vocal knobs, and Keys hides its extra controls. Checked in a headless browser only.' },
       { title: 'Phones and tablets', detail: 'Pages fit small screens, but sound, recording and MIDI have not been checked on phones.' },
     ],
   },

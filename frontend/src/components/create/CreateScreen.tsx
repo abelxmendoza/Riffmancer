@@ -1,5 +1,6 @@
 import { hasLyrics, songLyricsText, withSectionLyrics } from '../../song/songLyrics'
 import { LyricLane } from './LyricLane'
+import { LyricTools } from './LyricTools'
 import { setCurrentGenre } from '../../lib/currentGenre'
 import { PAGE_TITLE } from '../ui/PlayButton'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -93,6 +94,7 @@ export function CreateScreen() {
   const [flash, setFlash] = useState<Mood>()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [lyricsOpen, setLyricsOpen] = useState(false)
+  const [guiding, setGuiding] = useState(false)
   const [exportingPack, setExportingPack] = useState(false)
   const [exportError, setExportError] = useState<string>()
   const [drawerTab, setDrawerTab] = useState<HoodTab>('part')
@@ -104,6 +106,8 @@ export function CreateScreen() {
   /** A "Pick one" version playing in place of the song, until it's kept or dropped. */
   const [preview, setPreview] = useState<{ song: SongSpec; side: Side }>()
   const player = useSongPlayer(preview?.song ?? song)
+  // The guide melody stops with the song; the lyric lane shows Hear it again.
+  useEffect(() => { if (!player.playing) setGuiding(false) }, [player.playing])
   useEffect(() => { setPreview(undefined) }, [history])
 
   useEffect(() => { saveHistory(history) }, [history])
@@ -671,6 +675,17 @@ export function CreateScreen() {
               section={lyricSection(song, selected)}
               onSection={setSelected}
               onChange={(index, text) => handSong(withSectionLyrics(song, index, text), `lyrics for ${sectionName(song, index)}`)}
+              extra={({ dict }) => (
+                <LyricTools
+                  song={song}
+                  section={lyricSection(song, selected)}
+                  player={player}
+                  dict={dict}
+                  guiding={guiding && player.playing}
+                  onGuiding={setGuiding}
+                  onChange={(text) => { const index = lyricSection(song, selected); handSong(withSectionLyrics(song, index, text), `lyrics for ${sectionName(song, index)}`) }}
+                />
+              )}
             />
           )}
           <PickOne

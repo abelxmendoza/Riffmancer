@@ -187,5 +187,20 @@ export function useSongPlayer(song: SongSpec | undefined) {
     try { (await ensureEngine()).hitDrum(voice, 0.9) } catch { /* reported */ }
   }, [ensureEngine])
 
-  return { ready, loadingSounds, error: error ?? sampleError, playing, position, loopSection, bouncing, play, prepare, stop, setLoopSection, audition, bounce }
+  /** Loops one section with a sung guide melody on top ("Hear it" on the lyric lane). */
+  const playGuide = useCallback(async (sectionIndex: number, notes: { beat: number; beats: number; midi: number | null }[], beats: number) => {
+    setLoopSection(sectionIndex)
+    await play(sectionIndex)
+    const engine = engineRef.current
+    const current = songRef.current
+    if (engine && current) engine.setGuide(notes, current.bpm, beats)
+  }, [play, setLoopSection])
+
+  /** Starts the song from a section and resolves with the audio-clock time its first beat lands. */
+  const playFrom = useCallback(async (sectionIndex: number) => {
+    await play(sectionIndex)
+    return performance.now() + 50
+  }, [play])
+
+  return { ready, loadingSounds, error: error ?? sampleError, playing, position, loopSection, bouncing, play, prepare, stop, setLoopSection, audition, bounce, playGuide, playFrom }
 }
