@@ -6,9 +6,9 @@ import { findTarget, isMetalGenre, metalKindButtons, respondSong } from './songB
 const song = generateSong('metal', { seed: 5 })
 
 describe('metal kind picker + BeatAction routing', () => {
-  it('offers all ten metal kinds with tuning/amp detail and a working prompt each', () => {
+  it('offers all fifteen metal kinds with tuning/amp detail and a working prompt each', () => {
     const kinds = metalKindButtons()
-    expect(kinds).toHaveLength(10)
+    expect(kinds).toHaveLength(15)
     for (const kind of kinds) {
       expect(isMetalGenre(kind.id)).toBe(true)
       expect(kind.detail.length).toBeGreaterThan(0)

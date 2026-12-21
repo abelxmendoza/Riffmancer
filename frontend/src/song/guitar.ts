@@ -133,3 +133,13 @@ export function parseGuitarAsk(text: string): { tuning?: string; amp?: AmpId } |
   if (!tuning && !amp) return undefined
   return { tuning, amp }
 }
+
+/** "fingerpick it", "travis picking", "strum it", "make it acoustic", "nylon guitar". */
+export function parseGuitarPlay(text: string): { style: 'strum' | 'fingers'; nylon?: boolean } | undefined {
+  const fingers = /\bfinger ?(pick(ed|ing|s)?|style)\b|\btravis pick(ing)?\b|\barpeggiat(e|ed|ing) (the )?(guitar|chords)\b|\bpick (the|each) strings?\b/.test(text)
+  const strum = /\bstrum(med|ming|s)?\b/.test(text)
+  const acoustic = /\b(make|turn|go|switch) (it|this|the song)( to)? (acoustic|unplugged)\b|\bunplugged( version)?\b|\bacoustic (version|cover)\b|\bon (an |the )?acoustic( guitar)?\b/.test(text)
+  const nylon = /\b(nylon|classical|spanish|flamenco) guitars?\b/.test(text)
+  if (!fingers && !strum && !acoustic) return undefined
+  return nylon ? { style: fingers ? 'fingers' : 'strum', nylon: true } : { style: fingers ? 'fingers' : 'strum' }
+}

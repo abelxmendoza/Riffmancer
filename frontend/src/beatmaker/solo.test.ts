@@ -7,9 +7,9 @@ import { generateSolo, soloEventsAt, soloLeadPattern, SOLO_STEPS } from './solo'
 import { inScale } from './theory'
 
 describe('metal kinds', () => {
-  it('has ten distinct kinds with tuning, amp and riff-doubling bass', () => {
-    expect(METAL_KINDS).toHaveLength(10)
-    expect(new Set(METAL_KINDS.map((genre) => genre.id)).size).toBe(10)
+  it('has fifteen distinct kinds with tuning, amp and riff-doubling bass', () => {
+    expect(METAL_KINDS).toHaveLength(15)
+    expect(new Set(METAL_KINDS.map((genre) => genre.id)).size).toBe(15)
     for (const genre of METAL_KINDS) {
       expect(genre.family).toBe('metal')
       expect(genre.tuning?.label).toBeTruthy()

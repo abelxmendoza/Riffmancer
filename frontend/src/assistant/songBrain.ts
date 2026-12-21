@@ -2,7 +2,7 @@ import { findMood, moodEdit, MOODS } from '../song/moods'
 import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
 import { parseEuclidAsk } from '../song/euclid'
 import { parseGuitarAsk } from '../song/guitar'
-import { DRUM_LABELS, getGenre, GENRES, isMetalGenre, METAL_KINDS } from '../beatmaker/genres'
+import { DRUM_LABELS, getGenre, GENRES, isMetalGenre, isRiffGenre, METAL_KINDS, ROCK_KINDS } from '../beatmaker/genres'
 import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
 import { DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types'
@@ -11,6 +11,7 @@ import type { ScaleName } from '../beatmaker/theory'
 import type { SongEdit, SoundDescriptions, Target } from '../song/edit'
 import { describesSound, parseSoundRequests, type SoundRequest } from '../song/sound'
 import { findStyle, getStyle, STYLE_VOCALS } from '../song/styles'
+import { parseGuitarPlay } from '../song/guitar'
 import { defaultPresetFor } from '../studio/presets'
 import { describeVocal, vocalName } from '../studio/vocalSound'
 import type { StudioAction } from './bus'
@@ -299,7 +300,7 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     const newGuitar = parseGuitarAsk(text)
     const withSounds = sounds || newGuitar ? ' with the sounds you described' : ''
     const plus = (edit: SongEdit): SongEdit[] => (newGuitar ? [edit, { type: 'guitar', ...newGuitar }] : [edit])
-    if (styleAsked && !(genreAsked && isMetalGenre(genreAsked) && genreAsked !== 'metal')) {
+    if (styleAsked && !(genreAsked && isRiffGenre(genreAsked) && genreAsked !== 'metal' && genreAsked !== 'rock')) {
       const at = findTempo(text)?.bpm ?? text.match(/\bat (\d{2,3})\b/)?.[1]
       const edit: SongEdit = { type: 'new_song', style: styleAsked.id, sounds, bpm: at ? Number(at) : undefined, root: key?.root, scale: key?.scale ?? darkScale(text) }
       return reply(`🤘 Fresh ${styleAsked.name} song coming up${withSounds}. Tell me what to change: "fuzzier guitars", "deeper 808", "heavier chorus", "faster".`, { edits: plus(edit), play: { type: 'play' }, mood: 'rocking' })
@@ -347,9 +348,12 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   // Electric guitar: "drop C", "7-string djent", "high gain amp on the guitar".
   const guitarAsk = restyled ? undefined : parseGuitarAsk(text)
   if (guitarAsk) edits.push({ type: 'guitar', ...guitarAsk })
+  // Acoustic: "fingerpick it", "strum the chords", "make it acoustic", "nylon guitar, fingerstyle".
+  const playAsk = restyled ? undefined : parseGuitarPlay(text)
+  if (playAsk) edits.push({ type: 'guitar_play', ...playAsk })
   // "make the bass an 808", "fuzzier guitars", "roomy drums": describe the sound, Suno-style.
   const designs = restyled ? [] : soundRequests.filter((request) => {
-    if (guitarAsk && request.part === 'chords') return false
+    if ((guitarAsk || playAsk) && request.part === 'chords') return false
     if (request.instrument) return true
     if (!describesSound(soundText(text)) || target) return false
     return !((heavyWords || softWords) && request.part === 'drums')
@@ -491,4 +495,15 @@ export function metalKindButtons(): { id: string; label: string; detail: string;
   }))
 }
 
+/** The rock kinds as picker pills. */
+export function rockKindButtons(): { id: string; label: string; detail: string; prompt: string }[] {
+  return [...ROCK_KINDS, getGenre('acoustic')].map((genre) => ({
+    id: genre.id,
+    label: genre.name,
+    detail: [genre.tuning?.label, genre.amp].filter(Boolean).join(' · '),
+    prompt: genre.id === 'acoustic' ? 'Make an acoustic song' : `Make a ${genre.name.toLowerCase()} song`,
+  }))
+}
+
 export { isMetalGenre }
+export { isRockGenre } from '../beatmaker/genres'

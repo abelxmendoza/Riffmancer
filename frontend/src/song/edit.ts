@@ -1,14 +1,15 @@
+import type { SynthPatch } from '../beatmaker/genres'
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
 import { allPatches, DRUM_LABELS, DRUM_VOICES, getGenre, GENRES, type DrumPatternText, type DrumVoice } from '../beatmaker/genres'
 import { NOTE_NAMES, SCALE_LABELS, SCALES, type ScaleName } from '../beatmaker/theory'
 import { SYNTH_TWEAKS, tweakPatch, type SynthTweak } from '../beatmaker/tweak'
 import {
   bassVariantsFor, buildSection, CHORD_VARIANTS, clampTempo, calmDrums, doubleTimeDrums, drumsForSection, generateLead, generateSong,
-  halfTimeDrums, progressionPool, pumpDrums, sectionId, songMaterial, STRUCTURES, varyDrums, type StructureItem,
+  halfTimeDrums, progressionPool, structureFor, pumpDrums, sectionId, songMaterial, STRUCTURES, varyDrums, type StructureItem,
 } from './generate'
 import { nextSeed, pick, seededRandom, type Random } from './random'
-import { isMetalGenre } from '../beatmaker/genres'
-import { nextMetalKind, SISTER_GENRES } from '../beatmaker/nextSong'
+import { isMetalGenre, isRiffGenre } from '../beatmaker/genres'
+import { nextKind, SISTER_GENRES } from '../beatmaker/nextSong'
 import { applyKitSettings, applyPatchSettings, designKit, designPatch, instrumentPatch, SOUND_PARTS, type SoundPart } from './sound'
 import { DRUM_SETS, getInstrument, isDrumSet } from './instruments'
 import { applySongKit, type KitPiece } from './kit'
@@ -76,8 +77,13 @@ export type SongEdit =
   | { type: 'set_instrument'; part: SoundPart; instrument: string }
   /** Puts the chords on an electric guitar with a tuning and an amp (either can be left as is). */
   | { type: 'guitar'; tuning?: string; amp?: string }
+  /** How the acoustic guitar plays: strummed chords, or fingerpicked one string at a time. Puts the chords on an acoustic guitar if they aren't. */
+  | { type: 'guitar_play'; style: 'strum' | 'fingers'; nylon?: boolean }
   /** Loops the person's own riff (from the Riff Lab) in place of the lead or bass; no riff takes it out. */
   | { type: 'set_riff'; riff?: SongRiff; progression?: number[]; instrument?: string }
+
+/** The acoustic guitar the guitar_play edit reaches for (recorded, a little compressed, a small room). */
+const ACOUSTIC_GUITAR: SynthPatch = { name: 'Acoustic guitar', sample: 'acoustic_guitar_steel', wave: 'triangle', spread: 0, octave: 0, attack: 0.002, decay: 0.8, sustain: 0.3, release: 0.45, cutoff: 6000, resonance: 1, filterEnv: 0.6, filterDecay: 0.2, drive: 0, chorus: 0, delay: 0, reverb: 0.22, glide: 0, compress: 0.35, volume: -5 }
 
 /** Plain-word sound descriptions per part, e.g. { chords: 'fuzzy wide guitars', bass: 'deep 808' }. */
 export type SoundDescriptions = Partial<Record<SoundPart, string>>
@@ -223,7 +229,7 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const generated = generateSong(genreId, { seed, title: edit.title, bpm: edit.bpm, root: edit.root, scale: edit.scale, structure })
       // Nothing said about the sound: start from a band that fits the genre (often real instruments).
       // Metal kinds already come on their own recorded guitars, tuning and amp (song/metalRiffs.ts).
-      const palette = style || isMetalGenre(genreId) ? undefined : pickSounds(genreId, seededRandom(seed ^ 0x5bd1))
+      const palette = style || isRiffGenre(genreId) ? undefined : pickSounds(genreId, seededRandom(seed ^ 0x5bd1))
       const described = describeSounds(withStyle(generated, style, label, edit), { ...palette, ...edit.sounds })
       const next = trimWordSounds(generated, described.song)
       const sound = described.labels.length ? ` with ${described.labels.join(', ')}` : ''
@@ -236,7 +242,7 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const material = songMaterial(target, random)
       const sections = song.sections.map((section) => ({ ...buildSection(target, section.kind, section.bars, material, random), id: section.id }))
       const plain: SongSpec = { ...song, genreId, style: undefined, bpm: target.bpm.default, swing: target.swing, root: target.key.root, scale: target.key.scale, sections, sounds: { bass: target.sounds.bass, chords: target.sounds.chords, lead: target.sounds.lead }, kit: target.sounds.kit, guitar: undefined, seed: nextSeed(song.seed) }
-      const base = isMetalGenre(genreId) ? withRealGuitars(plain, target, random) : plain
+      const base = isRiffGenre(genreId) ? withRealGuitars(plain, target, random) : plain
       const described = describeSounds(withStyle(base, style, label, {}), edit.sounds)
       return { song: described.song, summary: `turned it into ${label ?? target.name}, same song shape` }
     }
@@ -484,6 +490,16 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const said = [edit.tuning !== undefined || !song.guitar ? `tuned the guitar to ${tuning.name.replace(/^Guitar, /, '')}` : '', changedAmp ? `put it through the ${amp.name.toLowerCase()} amp` : ''].filter(Boolean)
       return { song: { ...song, sounds, guitar: { tuning: tuning.id, amp: amp.id } }, summary: said.join(' and ') || 'kept the guitar as it is' }
     }
+    case 'guitar_play': {
+      if (edit.style !== 'strum' && edit.style !== 'fingers') fail('style must be strum or fingers')
+      const wanted = edit.nylon ? 'acoustic_guitar_nylon' : undefined
+      const current = song.sounds.chords
+      const acousticNow = /^acoustic_guitar/.test(current.sample ?? '')
+      const sample = wanted ?? (acousticNow ? current.sample! : 'acoustic_guitar_steel')
+      const chords = acousticNow && sample === current.sample ? current : { ...ACOUSTIC_GUITAR, sample, name: sample === 'acoustic_guitar_nylon' ? 'Nylon guitar' : 'Acoustic guitar' }
+      const how = edit.style === 'fingers' ? 'fingerpicks' : 'strums'
+      return { song: { ...song, sounds: { ...song.sounds, chords }, guitarPlay: edit.style }, summary: `${acousticNow ? 'the acoustic guitar' : `put the chords on ${chords.name.toLowerCase()}, which`} now ${how} ${edit.style === 'fingers' ? 'the chords one string at a time' : 'down and up like a person'}` }
+    }
     case 'use_my_sound': {
       if (!['bass', 'chords', 'lead'].includes(edit.part)) fail(`unknown part "${edit.part}"`)
       if (!/^mine:[a-z0-9-]{1,40}$/.test(String(edit.sample))) fail('that is not one of your sounds')
@@ -544,9 +560,9 @@ function nextSong(song: SongSpec): EditResult {
   const style = getStyle(song.style)
   let genreId = song.genreId
   let note = ''
-  if (isMetalGenre(song.genreId)) {
-    genreId = nextMetalKind(song.genreId)
-    note = `moved to the next metal kind, ${getGenre(genreId).name}, `
+  if (isRiffGenre(song.genreId)) {
+    genreId = nextKind(song.genreId)
+    note = `moved to the next ${isMetalGenre(song.genreId) ? 'metal' : 'rock'} kind, ${getGenre(genreId).name}, `
   } else if (!style) {
     const sisters = SISTER_GENRES[song.genreId] ?? []
     if (sisters.length && random() < 0.35) {
@@ -556,13 +572,13 @@ function nextSong(song: SongSpec): EditResult {
   }
   const genre = getGenre(genreId)
   const keepStyle = genreId === song.genreId ? style : undefined
-  const structure = varyStructure(STRUCTURES[genre.id] ?? (genre.family === 'metal' ? STRUCTURES.metal : STRUCTURES['post-punk']), random)
+  const structure = varyStructure(structureFor(genre), random)
   const bpm = keepStyle ? clampTempo(keepStyle.bpm + Math.round((random() - 0.5) * 16)) : pickTempo(genre, random, song.bpm)
   const scale = keepStyle?.scale ?? (genreId === song.genreId ? song.scale : genre.key.scale)
   const generated = generateSong(genre.id, { seed, bpm, root: pickRoot(random, song.root), scale, structure })
   // Skip any sound the song already has, so pressing Next always changes the band. Metal kinds bring
   // their own band (recorded guitars in the kind's tuning and amp), which already changes per kind.
-  const metal = genre.family === 'metal'
+  const metal = isRiffGenre(genre.id)
   const sounds: Partial<Record<SoundPart, string>> = metal ? {} : pickSounds(genre.id, random)
   for (const part of metal ? [] : SOUND_PARTS) {
     for (let tries = 0; tries < 4 && sameSound(song, part, sounds[part]!); tries += 1) sounds[part] = pickSounds(genre.id, random)[part]

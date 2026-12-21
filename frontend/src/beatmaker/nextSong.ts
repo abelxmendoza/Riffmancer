@@ -1,10 +1,10 @@
-import { getGenre, isMetalGenre, METAL_KINDS } from './genres'
+import { getGenre, isRiffGenre, kindsOf, METAL_KINDS } from './genres'
 import { mutateGrid } from './pattern'
 import { sessionForGenre, type Session } from './session'
 
 /**
  * "Next" = a completely different song, never the same loop again.
- * - Metal (plain or any kind): rotate to the next metal kind, every press.
+ * - Metal or rock (plain or any kind): rotate to the next kind in the family, every press.
  * - Other genres: same genre, new bass line, new chord rhythm, mutated drums,
  *   shifted progression/tempo — and sometimes a sister style instead.
  * Pure and seeded-random friendly so tests can prove successive Nexts differ.
@@ -45,6 +45,14 @@ export function nextMetalKind(genreId: string): string {
   return METAL_KINDS[(index + 1) % METAL_KINDS.length].id
 }
 
+/** The next kind in a metal or rock family ('metal'/'rock' go to the first kind). */
+export function nextKind(genreId: string): string {
+  const kinds = kindsOf(genreId)
+  if (!kinds.length) return genreId
+  const index = kinds.findIndex((genre) => genre.id === genreId)
+  return kinds[(index + 1) % kinds.length].id
+}
+
 export interface NextResult {
   session: Session
   /** Plain-words summary for Fret/UI, e.g. "Thrash Metal" or "Darkwave, sister style". */
@@ -52,8 +60,8 @@ export interface NextResult {
 }
 
 export function nextSongSession(current: Session, random: () => number = Math.random): NextResult {
-  if (isMetalGenre(current.genreId)) {
-    const kind = getGenre(nextMetalKind(current.genreId))
+  if (isRiffGenre(current.genreId)) {
+    const kind = getGenre(nextKind(current.genreId))
     return { session: sessionForGenre(kind, current), label: kind.name }
   }
 

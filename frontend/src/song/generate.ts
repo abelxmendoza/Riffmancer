@@ -1,5 +1,5 @@
 import { DEFAULT_LEVELS } from '../beatmaker/session'
-import { DRUM_VOICES, getGenre, GENRES, isMetalGenre, type DrumPatternText, type DrumVoice, type GenreDefinition } from '../beatmaker/genres'
+import { DRUM_VOICES, getGenre, GENRES, isRiffGenre, type DrumPatternText, type DrumVoice, type GenreDefinition } from '../beatmaker/genres'
 import type { ScaleName } from '../beatmaker/theory'
 import { pick, seededRandom, newSeed, type Random } from './random'
 import type { Energy, Section, SectionKind, SongSpec } from './spec'
@@ -50,6 +50,29 @@ export const STRUCTURES: Record<string, StructureItem[]> = {
     { kind: 'intro', bars: 8 }, { kind: 'build', bars: 8 }, { kind: 'drop', bars: 16 }, { kind: 'break', bars: 8 },
     { kind: 'drop', bars: 16 }, { kind: 'outro', bars: 8 },
   ],
+  rock: [
+    { kind: 'intro', bars: 4 }, { kind: 'verse', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'verse', bars: 8 },
+    { kind: 'chorus', bars: 8 }, { kind: 'solo', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'outro', bars: 4 },
+  ],
+  // Twelve-bar choruses, so every section is the whole blues form.
+  'rock-blues': [
+    { kind: 'intro', bars: 4 }, { kind: 'verse', bars: 12 }, { kind: 'chorus', bars: 12 }, { kind: 'solo', bars: 12 },
+    { kind: 'verse', bars: 12 }, { kind: 'chorus', bars: 12 }, { kind: 'outro', bars: 4 },
+  ],
+  'rock-grunge': [
+    { kind: 'intro', bars: 4 }, { kind: 'verse', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'verse', bars: 8 },
+    { kind: 'chorus', bars: 8 }, { kind: 'bridge', bars: 8 }, { kind: 'solo', bars: 8 }, { kind: 'chorus', bars: 8 }, { kind: 'outro', bars: 4 },
+  ],
+  acoustic: POP_FORM,
+  'metal-grind': [
+    { kind: 'intro', bars: 2 }, { kind: 'verse', bars: 4 }, { kind: 'chorus', bars: 4 }, { kind: 'breakdown', bars: 4 },
+    { kind: 'verse', bars: 4 }, { kind: 'chorus', bars: 4 }, { kind: 'outro', bars: 2 },
+  ],
+}
+
+/** The song shape for a genre: its own, else its family's (metal, rock), else verse/chorus. */
+export function structureFor(genre: GenreDefinition): StructureItem[] {
+  return STRUCTURES[genre.id] ?? (genre.family ? STRUCTURES[genre.family] : undefined) ?? POP_FORM
 }
 
 /** Extra chord progressions per genre (scale degrees), so choruses can differ from verses. */
@@ -62,12 +85,16 @@ const PROGRESSIONS: Record<string, number[][]> = {
   darkwave: [[1, 7, 6, 7], [1, 6, 4, 5], [6, 4, 1, 5], [1, 3, 6, 7]],
   ebm: [[1, 1, 1, 7], [1, 7, 6, 7], [1, 1, 6, 5], [6, 7, 1, 1]],
   darksynth: [[1, 6, 3, 7], [1, 7, 6, 5], [6, 4, 1, 5], [1, 1, 6, 7]],
+  rock: [[1, 4, 5, 4], [1, 7, 4, 1], [4, 5, 1, 1], [6, 4, 1, 5], [1, 5, 4, 4]],
+  // Quick change, plain and turnaround twelve-bar forms.
+  'rock-blues': [[1, 4, 1, 1, 4, 4, 1, 1, 5, 4, 1, 5], [1, 1, 1, 1, 4, 4, 1, 1, 5, 5, 1, 1], [1, 4, 1, 1, 4, 4, 1, 1, 5, 4, 1, 1]],
+  acoustic: [[1, 5, 6, 4], [6, 4, 1, 5], [1, 4, 6, 5], [4, 1, 5, 6], [1, 6, 4, 5]],
 }
 
 const GENERIC_PROGRESSIONS = [[1, 6, 4, 5], [1, 4, 6, 5], [6, 4, 1, 5], [1, 5, 6, 4]]
 
 export function progressionPool(genre: GenreDefinition): number[][] {
-  return [genre.progression, ...(PROGRESSIONS[genre.id] ?? (genre.family === 'metal' ? PROGRESSIONS.metal : GENERIC_PROGRESSIONS))]
+  return [genre.progression, ...(PROGRESSIONS[genre.id] ?? (genre.family ? PROGRESSIONS[genre.family] : undefined) ?? GENERIC_PROGRESSIONS)]
 }
 
 /** Note rhythms for the melody: `n` starts a note, `-` holds, `.` rests. */
@@ -331,7 +358,7 @@ export function generateSong(genreId: string, options: GenerateOptions = {}): So
   const seed = options.seed ?? newSeed()
   const random = seededRandom(seed)
   const material = songMaterial(genre, random)
-  const structure = options.structure?.length ? options.structure : STRUCTURES[genre.id] ?? (genre.family === 'metal' ? STRUCTURES.metal : POP_FORM)
+  const structure = options.structure?.length ? options.structure : structureFor(genre)
   const song: SongSpec = {
     version: 1,
     title: options.title?.trim() || songTitle(random),
@@ -347,7 +374,7 @@ export function generateSong(genreId: string, options: GenerateOptions = {}): So
     seed: Math.floor(random() * 2 ** 31),
   }
   // Metal plays riffs on recorded guitars (own random stream, so the rest of the song is unchanged).
-  return isMetalGenre(genre.id) ? withRealGuitars(song, genre, seededRandom(seed ^ 0x6d74)) : song
+  return isRiffGenre(genre.id) ? withRealGuitars(song, genre, seededRandom(seed ^ 0x6d74)) : song
 }
 
 export function clampTempo(bpm: number): number {

@@ -218,6 +218,103 @@ export const VOCAL_PRESETS: VocalPreset[] = [
     tip: 'Warm up first. The high notes are the whole job.',
     chain: chain({ lowCut: 100, high: 3.5, compThreshold: -22, compRatio: 5, deess: 0.5, doubler: 0.25, delayTime: '8n.', delayFeedback: 0.35, delayMix: 0.18, reverbDecay: 3.6, reverbMix: 0.3 }),
   },
+  {
+    id: 'melodeath-roar', name: 'Melodeath Roar', genre: 'metal-melodeath', role: 'scream',
+    description: 'Mid-range harsh roar that sits under the guitar melodies.',
+    tip: 'Keep it mid-range and rhythmic; the guitars carry the tune.',
+    chain: chain({ gate: true, gateThreshold: -42, lowCut: 120, mid: 3, midFreq: 1700, compThreshold: -28, compRatio: 7, drive: 0.55, driveMix: 0.5, doubler: 0.3, reverbDecay: 1.8, reverbMix: 0.14 }),
+  },
+  {
+    id: 'deathcore-low', name: 'Deathcore Lows', genre: 'metal-deathcore', role: 'scream',
+    description: 'Very low, compressed gutturals with a sub layer for breakdowns.',
+    tip: 'Save the lowest notes for the breakdown hits.',
+    chain: chain({ gate: true, gateThreshold: -40, lowCut: 70, low: 4, mid: 1.5, midFreq: 1200, compThreshold: -30, compRatio: 9, drive: 0.6, driveMix: 0.55, octaveDown: 0.45, reverbDecay: 1.1, reverbMix: 0.08 }),
+  },
+  {
+    id: 'grind-bark', name: 'Grind Bark', genre: 'metal-grind', role: 'scream',
+    description: 'Short, distorted barks and squeals, nearly dry.',
+    tip: 'Short bursts. Breathe between them.',
+    chain: chain({ gate: true, gateThreshold: -38, lowCut: 130, mid: 4, midFreq: 2200, compThreshold: -30, compRatio: 10, drive: 0.75, driveMix: 0.7, reverbDecay: 0.8, reverbMix: 0.05 }),
+  },
+  {
+    id: 'sludge-yell', name: 'Sludge Yell', genre: 'metal-sludge', role: 'lead',
+    description: 'Raw, strained yell in a big dirty room.',
+    tip: 'Push from the chest and let it crack.',
+    chain: chain({ lowCut: 100, mid: 3, midFreq: 1500, compThreshold: -26, compRatio: 6, drive: 0.5, driveMix: 0.45, delayTime: '4n', delayFeedback: 0.3, delayMix: 0.12, reverbDecay: 2.8, reverbMix: 0.24 }),
+  },
+  {
+    id: 'industrial-machine', name: 'Machine Shout', genre: 'metal-industrial', role: 'lead',
+    description: 'Distorted, compressed, megaphone-tight shout.',
+    tip: 'Stay on the grid, like the kick.',
+    chain: chain({ gate: true, gateThreshold: -44, lowCut: 160, mid: 5, midFreq: 2000, high: -2, compThreshold: -28, compRatio: 8, drive: 0.6, driveMix: 0.6, doubler: 0.35, reverbDecay: 0.9, reverbMix: 0.08 }),
+  },
+  // Rock
+  {
+    id: 'rock-lead', name: 'Rock Lead', genre: 'rock', role: 'lead',
+    description: 'Upfront, bright, a little grit, slapback and a plate.',
+    tip: 'Sing it like you mean it, a little louder than feels polite.',
+    chain: chain({ lowCut: 95, mid: 2, midFreq: 2500, high: 2.5, compThreshold: -23, compRatio: 5, deess: 0.4, drive: 0.15, driveMix: 0.25, delayTime: 'slap', delayFeedback: 0.12, delayMix: 0.12, reverbDecay: 1.8, reverbMix: 0.16 }),
+  },
+  {
+    id: 'rock-blues', name: 'Bluesy Grit', genre: 'rock-blues', role: 'lead',
+    description: 'Warm, raspy and close, in a small room.',
+    tip: 'Bend into the notes like the guitar does.',
+    chain: chain({ lowCut: 90, low: 1.5, mid: 2, midFreq: 1800, compThreshold: -22, compRatio: 4, drive: 0.25, driveMix: 0.3, reverbDecay: 1.4, reverbMix: 0.14 }),
+  },
+  {
+    id: 'rock-grunge', name: 'Grunge Rasp', genre: 'rock-grunge', role: 'lead',
+    description: 'Mumbled verse, torn chorus: doubled and compressed hard.',
+    tip: 'Hold back in the verse so the chorus can tear.',
+    chain: chain({ lowCut: 100, mid: 3, midFreq: 2000, compThreshold: -27, compRatio: 7, drive: 0.35, driveMix: 0.35, doubler: 0.4, reverbDecay: 1.3, reverbMix: 0.1 }),
+  },
+  {
+    id: 'rock-arena', name: 'Arena Belt', genre: 'rock-hard', role: 'lead',
+    description: 'High belted lead, wide doubles, a long delay.',
+    tip: 'Hit the high note and hold it.',
+    chain: chain({ lowCut: 100, high: 3, compThreshold: -22, compRatio: 5, deess: 0.45, doubler: 0.35, delayTime: '4n', delayFeedback: 0.3, delayMix: 0.14, reverbDecay: 2.8, reverbMix: 0.22 }),
+  },
+  {
+    id: 'rock-double', name: 'Chorus Double', genre: 'rock', role: 'double',
+    description: 'A tight second take under the lead for big choruses.',
+    tip: 'Sing the chorus twice the same way; the double does the rest.',
+    chain: chain({ lowCut: 120, high: 2, compThreshold: -24, compRatio: 6, doubler: 0.5, chorus: 0.1, reverbDecay: 1.8, reverbMix: 0.16 }),
+  },
+  {
+    id: 'rock-classic', name: 'Seventies Plate', genre: 'rock-classic', role: 'lead',
+    description: 'Warm, confident lead on a bright plate with a tape slap.',
+    tip: 'Swagger. Lean on the ends of the lines.',
+    chain: chain({ lowCut: 90, mid: 1.5, midFreq: 2200, high: 2, compThreshold: -22, compRatio: 4, drive: 0.12, driveMix: 0.2, delayTime: 'slap', delayFeedback: 0.15, delayMix: 0.14, reverbDecay: 2.2, reverbMix: 0.2 }),
+  },
+  {
+    id: 'rock-stoner', name: 'Desert Haze', genre: 'rock-stoner', role: 'lead',
+    description: 'Hazy lead with long echoes, sitting back in the fuzz.',
+    tip: 'Lazy timing, behind the beat.',
+    chain: chain({ lowCut: 110, mid: 2, midFreq: 1400, high: -1, compThreshold: -24, compRatio: 5, drive: 0.25, driveMix: 0.3, delayTime: '4n.', delayFeedback: 0.4, delayMix: 0.18, reverbDecay: 2.6, reverbMix: 0.22 }),
+  },
+  {
+    id: 'rock-alt', name: 'Alt Rock Lead', genre: 'rock-alt', role: 'lead',
+    description: 'Natural, doubled, a bit of room: the nineties radio sound.',
+    tip: 'Talk-sing the verse, open up in the chorus.',
+    chain: chain({ lowCut: 95, mid: 1.5, midFreq: 2400, high: 2.5, compThreshold: -23, compRatio: 5, deess: 0.4, doubler: 0.3, reverbDecay: 1.6, reverbMix: 0.14 }),
+  },
+  {
+    id: 'rock-garage', name: 'Garage Yelp', genre: 'rock-garage', role: 'lead',
+    description: 'Thin, trashy, overdriven with a short slap.',
+    tip: 'Yelp it. Perfect pitch is not the point.',
+    chain: chain({ lowCut: 160, mid: 4, midFreq: 2600, high: 1, compThreshold: -26, compRatio: 6, drive: 0.4, driveMix: 0.4, delayTime: 'slap', delayFeedback: 0.2, delayMix: 0.18, reverbDecay: 1, reverbMix: 0.1 }),
+  },
+  {
+    id: 'rock-southern', name: 'Southern Drawl', genre: 'rock-southern', role: 'lead',
+    description: 'Warm and roomy with a little rasp.',
+    tip: 'Let the vowels stretch.',
+    chain: chain({ lowCut: 85, low: 1.5, mid: 1.5, midFreq: 1900, compThreshold: -22, compRatio: 4, drive: 0.15, driveMix: 0.25, reverbDecay: 1.8, reverbMix: 0.17 }),
+  },
+  {
+    id: 'acoustic-intimate', name: 'Intimate Acoustic', genre: 'acoustic', role: 'lead',
+    description: 'Close, warm and natural, with a soft room.',
+    tip: 'Sit close to the mic and sing softly; let the guitar breathe.',
+    chain: chain({ lowCut: 80, low: 1, high: 2, compThreshold: -20, compRatio: 3, deess: 0.35, reverbDecay: 1.6, reverbMix: 0.15 }),
+  },
   // Punk
   {
     id: 'punk-raw', name: 'Raw Snarl', genre: 'punk', role: 'lead',
@@ -421,8 +518,13 @@ export function presetsForGenre(genre: string): VocalPreset[] {
 
 /** The preset a new vocal track gets for a genre and track role. */
 export function defaultPresetFor(genre: string, role: VocalPreset['role'] = 'lead'): VocalPreset {
-  const own = VOCAL_PRESETS.filter((preset) => preset.genre === genre)
-  return own.find((preset) => preset.role === role) ?? own.find((preset) => preset.role === 'lead') ?? getVocalPreset('natural')
+  const family = genre.startsWith('metal-') ? 'metal' : genre.startsWith('rock-') ? 'rock' : undefined
+  for (const id of family ? [genre, family] : [genre]) {
+    const own = VOCAL_PRESETS.filter((preset) => preset.genre === id)
+    const found = own.find((preset) => preset.role === role) ?? own.find((preset) => preset.role === 'lead')
+    if (found) return found
+  }
+  return getVocalPreset('natural')
 }
 
 /** Delay length in seconds for a tempo. */

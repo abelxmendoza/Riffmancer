@@ -12,6 +12,13 @@ import type { StructureItem } from './generate'
 export type Palette = Record<SoundPart, string[]>
 
 export const PALETTES: Record<string, Palette> = {
+  // Acoustic: the chords are always an acoustic guitar (steel or nylon), the rest stays unplugged.
+  acoustic: {
+    bass: ['upright bass', 'upright bass, warm', 'bass guitar, warm, soft', 'fretless bass, warm'],
+    chords: ['acoustic guitar', 'acoustic guitar, bright', 'acoustic guitar, warm', 'nylon guitar', 'nylon guitar, warm'],
+    lead: ['nylon guitar, high', 'piano, soft', 'acoustic guitar, high, bright', 'violin, soft', 'flute, soft'],
+    drums: ['acoustic kit, roomy', 'live drums, roomy', 'acoustic kit, dry'],
+  },
   'post-punk': {
     bass: ['post punk bass', 'post punk bass, fuzzy', 'picked bass, punchy', 'post punk bass, dark, echoey', 'bass guitar, dark', 'fuzz bass', 'synth bass, dark', 'fretless bass, spacey'],
     chords: ['clean guitar, wide, echoey', 'clean guitar, spacey, dark', 'distorted guitar, thin', 'synth strings, dark', 'organ, thin', 'pad, dark, spacey', 'chorused clean guitars, dark'],
@@ -91,6 +98,8 @@ export const PALETTE_TRIM: Record<string, Partial<Record<'bass' | 'chords' | 'le
   ebm: { chords: 1, lead: 1 },
   darksynth: { chords: 9, lead: 7, bass: -3 },
   'post-punk': { chords: 3, lead: 3 },
+  // A strummed acoustic sample is quieter than a held synth chord: lift it to sit with the band.
+  acoustic: { chords: 6, lead: 3, bass: 2 },
 }
 
 export function paletteFor(genreId: string): Palette {

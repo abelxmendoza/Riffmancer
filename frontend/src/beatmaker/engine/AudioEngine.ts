@@ -126,7 +126,17 @@ export class AudioEngine<T extends Ticker = Conductor> {
       } else {
         const muted = event.part === 'chords' && event.muted
         const length = muted ? stepSeconds * 0.75 : stepSeconds * event.steps * 0.95
-        this.channels[event.part].play(event.notes, length, time, event.velocity, event.part === 'lead' ? event.bend ?? 0 : 0, muted)
+        const strum = event.part === 'chords' ? event.strum ?? 0 : 0
+        if (strum && event.notes.length > 1) {
+          // One string after another, like a pick across the strings; upstrokes start high and play softer.
+          const order = strum > 0 ? [...event.notes] : [...event.notes].reverse()
+          order.forEach((note, index) => {
+            const offset = index * Math.abs(strum)
+            this.channels.chords.play([note], Math.max(0.03, length - offset), time + offset, event.velocity * (strum > 0 ? 1 : 0.82) * (1 - index * 0.03), 0, false)
+          })
+        } else {
+          this.channels[event.part].play(event.notes, length, time, event.velocity, event.part === 'lead' ? event.bend ?? 0 : 0, muted)
+        }
         shown.push({ kind: 'on', part: event.part, notes: event.notes, velocity: event.velocity, seconds: length, muted })
       }
     }

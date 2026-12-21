@@ -156,6 +156,8 @@ export interface SongSpec {
   songKit?: SongKit
   /** The electric guitar's tuning and amp (song/guitar.ts). Chords on a guitar are voiced for the tuning. */
   guitar?: GuitarSetup
+  /** How an acoustic guitar plays its chords: strummed (default) or fingerpicked. */
+  guitarPlay?: 'strum' | 'fingers'
   /** Seed for the next random choice, so "surprise me" is repeatable in tests. */
   seed: number
 }

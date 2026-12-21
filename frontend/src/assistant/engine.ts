@@ -48,6 +48,12 @@ export interface EngineContext {
 }
 
 const GENRE_ALIASES: [RegExp, string][] = [
+  // Metal and rock kinds whose names contain other genres' words come first.
+  [/\bgoth(?:ic)? metal\b/, 'metal-doom'],
+  [/\bindustrial metal\b|\brammstein\b|\bministry\b/, 'metal-industrial'],
+  [/\bfolk metal\b|\bviking metal\b|\bsymphonic( metal)?\b|\bepic metal\b/, 'metal-power'],
+  [/\bglam (rock|metal)\b|\bhair metal\b|\barena rock\b|\bhard rock\b|\bac ?dc\b/, 'rock-hard'],
+  [/\bstoner rock\b|\bdesert rock\b|\bkyuss\b/, 'rock-stoner'],
   [/\bdark ?wave\b|\bgoth(?:ic)?\b|\bbatcave\b|\bmareux\b/, 'darkwave'],
   [/\bebm\b|\bindustrial\b|\bfront 242\b|\bnitzer ebb\b/, 'ebm'],
   [/\bdark ?synth\b|\bsynth ?wave\b|\boutrun\b|\bkarl casey\b/, 'darksynth'],
@@ -59,18 +65,30 @@ const GENRE_ALIASES: [RegExp, string][] = [
   [/\bshoe ?gaze\b|\bmy bloody valentine\b|\bmbv\b|\bguitar wall\b/, 'shoegaze'],
   [/\bboom ?bap\b|\bhip ?hop\b|\brap\b/, 'boom-bap'],
   [/\bhouse\b|\bdance\b|\btechno\b/, 'house'],
-  [/\bthrash( metal)?\b|\bslayer\b|\bmegadeth\b/, 'metal-thrash'],
-  [/\bdeath metal\b|\bdeathcore\b/, 'metal-death'],
-  [/\bblack metal\b/, 'metal-black'],
+  [/\bthrash( metal)?\b|\bslayer\b|\bmegadeth\b|\bspeed metal\b|\bcrossover\b/, 'metal-thrash'],
+  [/\bmelodic death( metal)?\b|\bmelodeath\b|\bgothenburg\b|\bin flames\b|\bat the gates\b/, 'metal-melodeath'],
+  [/\bdeathcore\b|\bslam\b/, 'metal-deathcore'],
+  [/\bgrind ?core\b|\bgrind\b|\bgoregrind\b|\bnapalm death\b/, 'metal-grind'],
+  [/\bsludge( metal)?\b|\bpost[\s-]?metal\b|\bmelvins\b|\beyehategod\b/, 'metal-sludge'],
+  [/\bdeath metal\b/, 'metal-death'],
+  [/\bblack ?metal\b|\bblackgaze\b/, 'metal-black'],
   [/\bdoom( metal)?\b|\bstoner metal\b/, 'metal-doom'],
   [/\bmetalcore\b/, 'metal-metalcore'],
-  [/\bdjent\b/, 'metal-djent'],
+  [/\bdjent\b|\bprog(ressive)? metal\b/, 'metal-djent'],
   [/\bnu[\s-]?metal\b/, 'metal-nu'],
   [/\bgroove metal\b/, 'metal-groove'],
   [/\bheavy metal\b|\bnwobhm\b/, 'metal-heavy'],
   [/\bpower metal\b/, 'metal-power'],
   [/\bmetal\b|\bheavy\b|\bbreakdown\b/, 'metal'],
   [/\bpunk\b|\bskate\b|\bhardcore\b|\bpop[\s-]?punk\b/, 'punk'],
+  [/\bclassic rock\b|\b(60s|70s|seventies|sixties) rock\b|\bboogie\b|\bled zeppelin\b/, 'rock-classic'],
+  [/\bblues( rock)?\b|\b12[\s-]?bar\b|\btwelve[\s-]?bar\b|\bshuffle\b/, 'rock-blues'],
+  [/\bgrunge\b|\bseattle\b|\bnirvana\b|\bsoundgarden\b/, 'rock-grunge'],
+  [/\balt(ernative)?[\s-]?rock\b|\balternative\b|\b90s rock\b|\bpost[\s-]?grunge\b/, 'rock-alt'],
+  [/\bgarage rock\b|\bgarage band\b/, 'rock-garage'],
+  [/\bsouthern rock\b|\bcountry rock\b|\blynyrd\b/, 'rock-southern'],
+  [/\bacoustic (song|track|ballad|tune|guitar song)\b|\bfolk( song| rock| tune)?\b|\bcampfire( song)?\b|\bsinger[\s-]?songwriter\b/, 'acoustic'],
+  [/\brock\b|\brock ?n ?roll\b/, 'rock'],
 ]
 
 const NOTE_LOOKUP: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }

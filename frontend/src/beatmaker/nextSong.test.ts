@@ -21,12 +21,12 @@ describe('Next song (Jam)', () => {
   it('plain metal cycles through every kind, never repeating', () => {
     let session = sessionForGenre(getGenre('metal'))
     const seen: string[] = []
-    for (let press = 0; press < 10; press += 1) {
+    for (let press = 0; press < METAL_KINDS.length; press += 1) {
       session = nextSongSession(session).session
       seen.push(session.genreId)
     }
     expect(seen).toEqual(METAL_KINDS.map((genre) => genre.id))
-    expect(nextMetalKind('metal-power')).toBe('metal-thrash')
+    expect(nextMetalKind('metal-industrial')).toBe('metal-thrash')
     expect(nextSongSession(session).session.genreId).not.toBe(session.genreId)
   })
 

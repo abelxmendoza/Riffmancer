@@ -124,5 +124,5 @@ export interface GenreDefinition {
   /** Bass doubles the rhythm-guitar riff rhythm instead of its own line. */
   bassDoublesRiff?: boolean
   /** Solo style the shred generator uses for this genre. */
-  soloStyle?: 'shred' | 'melodic' | 'doom' | 'djent' | 'tremolo'
+  soloStyle?: 'shred' | 'melodic' | 'doom' | 'djent' | 'tremolo' | 'blues'
 }
