@@ -20,8 +20,11 @@ export class AudioEngine {
   private readonly bandKit = new DrumKit()
   private readonly liveKit = new DrumKit()
   private readonly channels: Record<SynthPart, SynthChannel>
+  private readonly riffChannel: SynthChannel
   private readonly liveChords: SynthChannel
+  private readonly liveBass: SynthChannel
   private readonly mixers: Record<MixPart, Tone.Volume>
+  private readonly riffMixer: Tone.Volume
   private repeatId?: number
   private recording = false
 
@@ -35,6 +38,7 @@ export class AudioEngine {
       chords: new Tone.Volume(0).connect(this.masterVolume),
       lead: new Tone.Volume(0).connect(this.masterVolume),
     }
+    this.riffMixer = new Tone.Volume(0).connect(this.masterVolume)
     this.bandKit.output.connect(this.mixers.drums)
     this.liveKit.output.connect(this.mixers.drums)
     this.channels = {
@@ -42,11 +46,15 @@ export class AudioEngine {
       chords: new SynthChannel(patches.chords, 12),
       lead: new SynthChannel(patches.lead, 10),
     }
+    this.riffChannel = new SynthChannel(getSong().genre.sounds.riff ?? patches.lead, 6)
     this.liveChords = new SynthChannel(patches.chords, 12)
+    this.liveBass = new SynthChannel(patches.bass, 6)
     this.channels.bass.output.connect(this.mixers.bass)
+    this.liveBass.output.connect(this.mixers.bass)
     this.channels.chords.output.connect(this.mixers.chords)
     this.liveChords.output.connect(this.mixers.chords)
     this.channels.lead.output.connect(this.mixers.lead)
+    this.riffChannel.output.connect(this.riffMixer)
   }
 
   /** Must be called from a click or key press: browsers only allow audio to start after a user gesture. */
@@ -85,14 +93,18 @@ export class AudioEngine {
     transport.position = 0
     this.conductor.reset()
     Object.values(this.channels).forEach((channel) => channel.releaseAll())
+    this.riffChannel.releaseAll()
   }
 
   private step(time: number) {
     const tick = this.conductor.tick()
     const stepSeconds = Tone.Time('16n').toSeconds()
     for (const event of tick.events) {
-      if (event.part === 'drums') this.bandKit.hit(event.voice, time, event.velocity)
-      else {
+      if (event.part === 'drums') {
+        this.bandKit.hit(event.voice, time, event.velocity)
+      } else if (event.part === 'riff') {
+        this.riffChannel.play(event.notes, stepSeconds * event.steps * 0.95, time, event.velocity)
+      } else {
         const length = event.part === 'chords' && event.muted ? stepSeconds * 0.45 : stepSeconds * event.steps * 0.95
         this.channels[event.part].play(event.notes, length, time, event.velocity)
       }
@@ -126,9 +138,31 @@ export class AudioEngine {
     this.channels.lead.release([note])
   }
 
+  pressBass(notes: number[], velocity: number) {
+    this.liveBass.press(notes, velocity)
+  }
+
+  releaseBass(notes: number[]) {
+    this.liveBass.release(notes)
+  }
+
+  /** One-shot strum across strings with a slight low-to-high stagger so it rings like a picked chord. */
+  strum(notes: number[], velocity: number, target: 'chords' | 'bass' = 'chords', duration = 0.55) {
+    const channel = target === 'bass' ? this.liveBass : this.liveChords
+    const now = Tone.immediate()
+    notes.forEach((note, index) => {
+      channel.play([note], duration, now + index * 0.016, velocity)
+    })
+  }
+
   applyPatch(part: SynthPart, patch: SynthPatch) {
     this.channels[part].applyPatch(patch)
     if (part === 'chords') this.liveChords.applyPatch(patch)
+    if (part === 'bass') this.liveBass.applyPatch(patch)
+  }
+
+  applyRiffPatch(patch: SynthPatch) {
+    this.riffChannel.applyPatch(patch)
   }
 
   applyKit(kit: KitPatch) {
@@ -169,8 +203,11 @@ export class AudioEngine {
     this.bandKit.dispose()
     this.liveKit.dispose()
     Object.values(this.channels).forEach((channel) => channel.dispose())
+    this.riffChannel.dispose()
     this.liveChords.dispose()
+    this.liveBass.dispose()
     Object.values(this.mixers).forEach((node) => node.dispose())
+    this.riffMixer.dispose()
     this.master.dispose()
     this.masterVolume.dispose()
     this.recorder.dispose()

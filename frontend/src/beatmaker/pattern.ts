@@ -60,6 +60,7 @@ export function mutateGrid(grid: DrumGrid, random: () => number = Math.random, a
 export type BandEvent =
   | { part: 'drums'; voice: DrumVoice; velocity: number }
   | { part: 'bass'; notes: number[]; steps: number; velocity: number }
+  | { part: 'riff'; notes: number[]; steps: number; velocity: number }
   | { part: 'chords'; notes: number[]; steps: number; velocity: number; muted: boolean }
 
 export interface Harmony {
@@ -105,6 +106,16 @@ export function bassNoteFor(symbol: string, harmony: Harmony): number | undefine
   }
 }
 
+/** Maps a relative scale degree into the backing-riff register (C3–B5). */
+export function riffNoteFor(symbol: string, harmony: Harmony): number | undefined {
+  if (!/^[1-8]$/.test(symbol)) return undefined
+  const relative = symbol === '8' ? 7 : Number(symbol) - 1
+  let note = scaleStepToMidi(harmony.degree - 1 + relative, harmony.root, harmony.scale, 48)
+  while (note < 48) note += 12
+  while (note > 71) note -= 12
+  return note
+}
+
 /** Chord notes kept between C3 and B4 so changes don't jump around. */
 export function chordNotesFor(harmony: Harmony, voicing: GenreDefinition['voicing']): number[] {
   const notes = buildChord(harmony.degree, harmony.root, harmony.scale, voicing, 48)
@@ -117,14 +128,15 @@ export interface StepInput {
   step: number
   grid: DrumGrid
   bass: string
+  riff?: string
   chords: string
   voicing: GenreDefinition['voicing']
   harmony: Harmony
-  parts: { drums: boolean; bass: boolean; chords: boolean }
+  parts: { drums: boolean; bass: boolean; riff?: boolean; chords: boolean }
 }
 
 /** Everything the backing band plays on one 16th-note step. Pure so it can be tested without audio. */
-export function eventsForStep({ step, grid, bass, chords, voicing, harmony, parts }: StepInput): BandEvent[] {
+export function eventsForStep({ step, grid, bass, riff = '................', chords, voicing, harmony, parts }: StepInput): BandEvent[] {
   const events: BandEvent[] = []
   if (parts.drums) {
     for (const voice of DRUM_VOICES) {
@@ -136,6 +148,11 @@ export function eventsForStep({ step, grid, bass, chords, voicing, harmony, part
     const symbol = bass[step]
     const note = bassNoteFor(symbol, harmony)
     if (note !== undefined) events.push({ part: 'bass', notes: [note], steps: holdLength(bass, step), velocity: symbol === 'r' ? 0.6 : symbol === 'R' ? 1 : 0.8 })
+  }
+  if (parts.riff) {
+    const symbol = riff[step]
+    const note = riffNoteFor(symbol, harmony)
+    if (note !== undefined) events.push({ part: 'riff', notes: [note], steps: holdLength(riff, step), velocity: symbol === '1' || symbol === '8' ? 1 : 0.78 })
   }
   if (parts.chords) {
     const symbol = chords[step]
