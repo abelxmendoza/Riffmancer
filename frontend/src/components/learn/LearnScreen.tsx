@@ -35,6 +35,8 @@ export function LearnScreen() {
   const [viewBar, setViewBar] = useState(0)
   const [copied, setCopied] = useState(false)
   const timers = useRef<number[]>([])
+  const run = useRef(0)
+  const [preparing, setPreparing] = useState(false)
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches)
   useEffect(() => {
     const query = window.matchMedia?.('(max-width: 640px)')
@@ -48,7 +50,7 @@ export function LearnScreen() {
   const playSong = useMemo(() => song && { ...song, bpm: Math.round(song.bpm * speed), levels: { ...song.levels, bass: bandOnly ? 0 : song.levels.bass } }, [song, speed, bandOnly])
   const player = useSongPlayer(playSong)
 
-  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), [])
+  useEffect(() => () => { run.current += 1; timers.current.forEach((id) => window.clearTimeout(id)) }, [])
 
   if (!song || !part || !playSong) {
     return (
@@ -73,18 +75,25 @@ export function LearnScreen() {
   const tabText = `${song.title}: bass (${part.tuning.name}), ${DIFFICULTIES.find((d) => d.id === difficulty)?.label}\n${song.bpm} BPM\n\n${renderTab({ tuning: part.tuning, positions: part.notes, moved: part.moved }, part.bars, 2)}`
   const lowestMissing = part.moved > 0
 
-  const stopAll = () => { timers.current.forEach((id) => window.clearTimeout(id)); timers.current = []; setCounting(0); player.stop() }
-  const start = (sectionIndex: number) => {
+  const stopAll = () => { run.current += 1; timers.current.forEach((id) => window.clearTimeout(id)); timers.current = []; setCounting(0); setPreparing(false); player.stop() }
+  const start = async (sectionIndex: number) => {
     stopAll()
     if (!countIn) { void player.play(sectionIndex, playSong); return }
+    // Load the instruments first, so the four clicks are even and the song lands on the next downbeat.
+    const mine = run.current
+    setPreparing(true)
+    const ok = await player.prepare(playSong)
+    if (run.current !== mine) return
+    setPreparing(false)
+    if (!ok) return
     const beat = 60000 / playSong.bpm
     for (let count = 0; count < 4; count += 1) {
       timers.current.push(window.setTimeout(() => { setCounting(4 - count); void player.audition('rim') }, count * beat))
     }
     timers.current.push(window.setTimeout(() => { setCounting(0); void player.play(sectionIndex, playSong) }, 4 * beat))
   }
-  const toggle = () => (player.playing || counting ? stopAll() : start(player.loopSection ?? sectionOfBar(viewBar)))
-  const loop = (index: number | undefined) => { player.setLoopSection(index); if (index !== undefined) setViewBar(starts[index]); if (player.playing) start(index ?? 0) }
+  const toggle = () => (player.playing || counting || preparing ? stopAll() : void start(player.loopSection ?? sectionOfBar(viewBar)))
+  const loop = (index: number | undefined) => { player.setLoopSection(index); if (index !== undefined) setViewBar(starts[index]); if (player.playing) void start(index ?? 0) }
   const copy = async () => { try { await navigator.clipboard.writeText(tabText); setCopied(true); window.setTimeout(() => setCopied(false), 1500) } catch { setCopied(false) } }
   const download = () => {
     const url = URL.createObjectURL(new Blob([tabText], { type: 'text/plain' }))
@@ -106,7 +115,7 @@ export function LearnScreen() {
         <div className="flex items-center gap-3">
           {counting > 0 && <span aria-live="polite" className="font-display text-4xl font-black text-secondary">{counting}</span>}
           {player.loadingSounds && <span className="text-xs text-foreground/50">Loading sounds…</span>}
-          <PlayButton playing={player.playing || counting > 0} onClick={toggle} label="Play and follow along" size="lg" />
+          <PlayButton playing={player.playing || counting > 0 || preparing} onClick={toggle} label="Play and follow along" size="lg" />
         </div>
       </header>
 
