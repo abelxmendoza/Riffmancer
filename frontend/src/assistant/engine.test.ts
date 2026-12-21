@@ -107,4 +107,33 @@ describe('assistant brain', () => {
       for (const chip of chipsFor(route, beat)) expect(respond(chip, { route, beat }).unknown, chip).toBe(false)
     }
   })
+
+  it('controls recording without accidentally starting playback', () => {
+    expect(respond('start recording', ctx).actions).toEqual([{ type: 'record', on: true }])
+    expect(respond('record a take', ctx).actions).toEqual([{ type: 'record', on: true }])
+    expect(respond('stop recording', { ...ctx, beat: { ...beat, playing: true, recording: true } }).actions).toEqual([{ type: 'record', on: false }])
+    expect(chipsFor('beats', { ...beat, recording: true })).toContain('Stop recording')
+  })
+
+  it('triggers take ingestion and stem separation without forcing navigation', () => {
+    const ingest = respond('ingest my take', { ...ctx, route: 'stems' })
+    expect(ingest.actions).toEqual([{ type: 'ingestTake', separate: false }])
+    expect(ingest.navigate).toBeUndefined()
+
+    const split = respond('separate my take', ctx)
+    expect(split.actions).toEqual([{ type: 'ingestTake', separate: true }])
+
+    const sendToLab = respond('send my take to stem lab', ctx)
+    expect(sendToLab.actions).toEqual([{ type: 'ingestTake', separate: false }])
+  })
+
+  it('switches between keyboard, guitar, and bass fretboards and tunings without muting bass', () => {
+    expect(respond('switch to guitar fretboard', ctx).actions).toEqual([{ type: 'instrument', view: 'guitar', tuning: undefined, playMode: undefined }])
+    expect(respond('drop d bass', ctx).actions).toEqual([{ type: 'instrument', view: 'bass', tuning: 'bass-drop-d', playMode: undefined }])
+    expect(respond('5 string bass', ctx).actions).toEqual([{ type: 'instrument', view: 'bass', tuning: 'bass-5-string', playMode: undefined }])
+    expect(respond('drop c with power chords', ctx).actions).toEqual([{ type: 'instrument', view: 'guitar', tuning: 'guitar-drop-c', playMode: 'power' }])
+    expect(respond('show keyboard', ctx).actions).toEqual([{ type: 'instrument', view: 'keyboard', tuning: undefined, playMode: undefined }])
+    // Still mutes bass when asked to drop the bass.
+    expect(respond('drop the bass', ctx).actions).toEqual([{ type: 'part', part: 'bass', on: false }])
+  })
 })

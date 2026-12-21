@@ -3,6 +3,7 @@ import { SharedStemTransport, STEM_NAMES, type StemControls } from '../audio/Sha
 import { formatTime } from '../lib/format'
 import { stemAudioUrl, stemDownloadUrl, stemsZipUrl } from '../services/api'
 import type { SeparationJob, StemName } from '../types'
+import { projectTransport } from '../workstation/transport'
 import { DownloadIcon, PauseIcon, PlayIcon } from './Icons'
 
 const initialControls = (): StemControls => ({
@@ -30,6 +31,7 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
       .then(() => {
         if (cancelled) return
         setDuration(instance.duration)
+        projectTransport.update({ durationSeconds: instance.duration, positionSeconds: 0 })
         setLoading(false)
       })
       .catch((reason: unknown) => {
@@ -37,8 +39,26 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
         setLoadError(reason instanceof Error ? reason.message : 'Stem audio could not be loaded.')
         setLoading(false)
       })
+    const unregister = projectTransport.registerSource('project', {
+      play: async () => {
+        if (!instance.playing) {
+          await instance.play()
+          setPlaying(true)
+          projectTransport.notifySourcePlaying('project')
+        }
+      },
+      stop: () => {
+        if (instance.playing) {
+          instance.pause()
+          setPosition(instance.position())
+          setPlaying(false)
+          projectTransport.notifySourceStopped('project')
+        }
+      },
+    })
     return () => {
       cancelled = true
+      unregister()
       transport.current = null
       void instance.destroy()
     }
@@ -55,9 +75,11 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
       if (!instance) return
       const next = instance.position()
       setPosition(next)
+      projectTransport.update({ positionSeconds: next, durationSeconds: instance.duration })
       if (next >= instance.duration) {
         instance.pause()
         setPlaying(false)
+        projectTransport.notifySourceStopped('project')
       }
     }, 100)
     return () => window.clearInterval(timer)
@@ -71,9 +93,11 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
         instance.pause()
         setPosition(instance.position())
         setPlaying(false)
+        projectTransport.notifySourceStopped('project')
       } else {
         await instance.play()
         setPlaying(true)
+        projectTransport.notifySourcePlaying('project')
       }
     } catch (reason) {
       setLoadError(reason instanceof Error ? reason.message : 'Playback could not start.')

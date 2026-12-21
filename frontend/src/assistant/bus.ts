@@ -1,3 +1,4 @@
+import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/fretboard'
 import type { KeyboardMode } from '../beatmaker/input/keymap'
 import type { ScaleName } from '../beatmaker/theory'
 
@@ -14,14 +15,18 @@ export type BeatAction =
   | { type: 'key'; root?: number; scale?: ScaleName }
   | { type: 'part'; part: 'drums' | 'bass' | 'chords'; on: boolean }
   | { type: 'keyboardMode'; mode: KeyboardMode }
+  | { type: 'instrument'; view?: InstrumentView; tuning?: TuningId; playMode?: FretboardPlayMode }
   | { type: 'synth'; tweak: SynthTweak }
   | { type: 'record'; on: boolean }
+  | { type: 'ingestTake'; separate?: boolean }
 
 export type SynthTweak = 'darker' | 'brighter' | 'heavier' | 'cleaner' | 'spacier' | 'drier' | 'wider'
 
 export interface BeatStatus {
   ready: boolean
   playing: boolean
+  recording?: boolean
+  recordingStartedAt?: number | null
   genreId: string
   bpm: number
   root: number
@@ -45,7 +50,7 @@ export function registerBeatHandler(next: Handler): () => void {
   return () => { if (handler === next) handler = undefined }
 }
 
-let status: BeatStatus = { ready: false, playing: false, genreId: 'post-punk', bpm: 142, root: 4, scale: 'minor' }
+let status: BeatStatus = { ready: false, playing: false, recording: false, recordingStartedAt: null, genreId: 'post-punk', bpm: 142, root: 4, scale: 'minor' }
 const listeners = new Set<(status: BeatStatus) => void>()
 
 export function publishBeatStatus(next: BeatStatus) {
@@ -67,4 +72,11 @@ export const OPEN_ASSISTANT_EVENT = 'riffmancer:open-assistant'
 
 export function openAssistant() {
   window.dispatchEvent(new Event(OPEN_ASSISTANT_EVENT))
+}
+
+/** Opens the collapsible Recorder dock from anywhere (Global Transport, Practice workspace). */
+export const OPEN_RECORDER_EVENT = 'riffmancer:open-recorder'
+
+export function openRecorder() {
+  window.dispatchEvent(new Event(OPEN_RECORDER_EVENT))
 }

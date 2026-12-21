@@ -1,6 +1,7 @@
+import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/fretboard'
 import { GENRES, getGenre } from '../beatmaker/genres'
 import { NOTE_NAMES, SCALE_LABELS, type ScaleName } from '../beatmaker/theory'
-import type { Route } from '../lib/route'
+import { isBeatRoute, type Route } from '../lib/route'
 import type { BeatAction, BeatStatus, SynthTweak } from './bus'
 import { ASSISTANT_NAME } from './persona'
 
@@ -99,7 +100,7 @@ const ANSWERS: [RegExp, string][] = [
   [/\b(play|do|make|use) chords?\b|\bhow.*chords?\b/, 'Easy mode: in Band mode, every white key left of the split (C4 by default) is a whole chord that fits the song. Hit one and the bass and drums follow it. You can\'t pick a wrong one. On a computer keyboard, Z X C V B N M are chords 1 to 7.'],
   [/\bwrong notes?\b|\bscale lock\b|\bout of key\b/, '"No wrong notes" snaps every synth key to the nearest note in the song\'s key, so even random mashing sounds musical. Turn it off in the keyboard panel if you want every note exactly as pressed.'],
   [/\bcapture\b|\brecord (my|the) (drums|beat|hits)\b/, 'Turn on Capture, press play, and finger-drum on the pads. Every hit lands in the drum grid at the nearest step, and chords you play get written into the progression. Turn it off when you like the loop.'],
-  [/\b(download|export|save).*(song|beat|track|audio|take)\b|\brecord(ing)? audio\b/, 'Hit "● Record audio", jam, then hit stop. A "Download take" button appears with your audio file. Your beat settings also save automatically in the browser.'],
+  [/\b(download|export|save|ingest|process).*(song|beat|track|audio|take)\b|\brecord(ing)? audio\b/, 'Use the recorder dock right above me (or say "start recording") to capture the band or your mic. Every stop saves a take you can play back, download, or send straight into the Stem Lab ingestion pipeline.'],
   [/\bdrum pads?\b|\bfinger drum/, 'The pads on the right (or keys 1–8) play drums any time. Switch the keyboard to "Drum pads" to turn every key into a drum. Pad controllers on MIDI channel 10 always play drums.'],
   [/\bwhat('s| is) (a )?(bpm|tempo)\b/, 'BPM is beats per minute, the speed of the song. Reggaeton sits around 95, punk around 180, drum & bass at 174. Say "faster", "slower" or "tempo 160".'],
   [/\bwhat('s| is) swing\b/, 'Swing delays every other 16th note a little so the groove bounces instead of marching. Hip hop loves it; metal and punk usually keep it at zero.'],
@@ -109,7 +110,8 @@ const ANSWERS: [RegExp, string][] = [
   [/\bstem ?lab\b|\bstems?\b|\bsplit (a )?song\b/, 'The Stem Lab splits a finished song into vocals, drums, bass and everything else so a band can rehearse it. It needs the local Riffmancer server running. Say "open the stem lab" to go there.'],
   [/\bwhat genres\b|\bwhich genres\b|\blist (the )?genres\b|\bgenres\?/, `I can play ${GENRES.filter((genre) => genre.primary).map((genre) => genre.name).join(', ')}, plus ${GENRES.filter((genre) => !genre.primary).map((genre) => genre.name).join(' and ')}. Just say one, like "make it reggaeton".`],
   [/\bwho are you\b|\bwhat are you\b|\byour name\b/, `I'm ${ASSISTANT_NAME}, Riffmancer's roadie. Bone head, headstock hair, piano-key teeth. I set up the band, explain the buttons, and keep you out of music-theory homework.`],
-  [/\bwhat (is|does) riffmancer\b|\bwhat can (you|i) do\b|\bhelp\b|\bhow (does this|do i start|does it work)\b/, `Pick a genre, press play, and the band starts. Left side of your keyboard picks chords (the band follows), right side plays the synth, and every note fits. Ask me things like "make a punk beat at 190", "add a fill", "switch to beat B", "make the synth darker", "no bass" or "start recording".`],
+  [/\bfretboard\b|\bguitar neck\b|\bbass neck\b|\bdrop [dc]\b|\bpower chord mode\b/, 'Switch Panel 2 between Keyboard, Guitar (6-string), and Bass (4- or 5-string). Click any fret or drag along a string to slide, use Power Chords for one-click power chords that guide the band, or tap Strum on the right edge. Your computer keyboard rows (1–0, Q–P, A–;, Z–/) also play the 4 lowest strings fret-by-fret.'],
+  [/\bwhat (is|does) riffmancer\b|\bwhat can (you|i) do\b|\bhelp\b|\bhow (does this|do i start|does it work)\b/, `Pick a genre, press play, and the band starts. Play on the keyboard, guitar fretboard, or bass neck — every note snaps into the key. Ask me things like "make a punk beat at 190", "switch to guitar fretboard", "drop d bass", "add a fill", "make the synth darker", or "start recording".`],
 ]
 
 const isQuestion = (text: string) => /\?$|^(how|what|why|where|when|can|does|do|is|which|who)\b/.test(text)
@@ -206,26 +208,64 @@ export function respond(input: string, context: EngineContext): Reply {
   if (/\b(mutate|surprise me|remix|shake (it )?up|randomi[sz]e|variation)\b/.test(text)) { actions.push({ type: 'mutate' }); said.push('mutated the drums') }
   if (/\b(reset|start over|default)\b/.test(text)) { actions.push({ type: 'reset' }); said.push('reset to the genre preset') }
 
+  const partText = text.replace(/\bdrop [dc]\b|\bpower chords?( mode)?\b/g, '')
   for (const [pattern, part] of PART_WORDS) {
-    if (!pattern.test(text)) continue
-    if (/\b(no|mute|drop|kill|remove|without|turn off|lose)\b/.test(text)) { actions.push({ type: 'part', part, on: false }); said.push(`muted the ${part}`) }
-    else if (/\b(bring back|unmute|add|turn on|with)\b/.test(text) && !/\badd (a )?fill\b/.test(text)) { actions.push({ type: 'part', part, on: true }); said.push(`${part} are back`) }
+    if (!pattern.test(partText)) continue
+    if (/\b(no|mute|drop|kill|remove|without|turn off|lose)\b/.test(partText)) { actions.push({ type: 'part', part, on: false }); said.push(`muted the ${part}`) }
+    else if (/\b(bring back|unmute|add|turn on|with)\b/.test(partText) && !/\badd (a )?fill\b/.test(partText)) { actions.push({ type: 'part', part, on: true }); said.push(`${part} are back`) }
   }
 
   if (/\bdrum pads? mode\b|\bkeys? (as|are) drums\b|\bevery key (a|is a) drum\b/.test(text)) { actions.push({ type: 'keyboardMode', mode: 'drums' }); said.push('every key is a drum now') }
   else if (/\bsynth only\b|\bmelody mode\b/.test(text)) { actions.push({ type: 'keyboardMode', mode: 'synth' }); said.push('every key plays the synth now') }
   else if (/\bband mode\b/.test(text)) { actions.push({ type: 'keyboardMode', mode: 'band' }); said.push('back to Band mode') }
 
-  if (/\b(start|begin) recording\b|^record\b|\brecord (a take|this|it)\b/.test(text)) { actions.push({ type: 'record', on: true }); said.push('recording') }
-  else if (/\bstop recording\b/.test(text)) { actions.push({ type: 'record', on: false }); said.push('stopped recording; grab your take from "Download take"') }
+  let instrumentView: InstrumentView | undefined
+  let tuning: TuningId | undefined
+  let playMode: FretboardPlayMode | undefined
+  if (/\b(5[\s-]?string|five[\s-]?string)\s+bass\b/.test(text)) { instrumentView = 'bass'; tuning = 'bass-5-string' }
+  else if (/\bdrop d\s+bass\b|\bbass\s+(in\s+)?drop d\b/.test(text)) { instrumentView = 'bass'; tuning = 'bass-drop-d' }
+  else if (/\bdrop c\b/.test(text)) { instrumentView = 'guitar'; tuning = 'guitar-drop-c' }
+  else if (/\bdrop d\b/.test(text)) { instrumentView = 'guitar'; tuning = 'guitar-drop-d' }
+  else if (/\b(bass (fretboard|neck|view)|switch to bass|show (the )?bass( fretboard| neck)?|use bass)\b/.test(text)) { instrumentView = 'bass' }
+  else if (/\b(guitar (fretboard|neck|view)|switch to guitar|show (the )?guitar( fretboard| neck)?|use guitar|fretboard)\b/.test(text)) { instrumentView = 'guitar' }
+  else if (/\b(switch to (the )?(keyboard|piano)|show (the )?(keyboard|piano)|(keyboard|piano) view)\b/.test(text)) { instrumentView = 'keyboard' }
 
-  const wantsStop = /\b(stop|pause|silence|shut up|quiet)\b/.test(text) && !/\bstop recording\b/.test(text)
-  const wantsPlay = /\b(play|start|go|hit it|drop it|jam|let's go|lets go|rock|make (a|me a|some)? ?(beat|song|track|instrumental))\b/.test(text) && !wantsStop
+  if (/\bpower chords?( mode)?\b/.test(text)) playMode = 'power'
+  else if (/\b(riff mode|single notes? mode)\b/.test(text)) playMode = 'notes'
+
+  if (instrumentView || tuning || playMode) {
+    actions.push({ type: 'instrument', view: instrumentView, tuning, playMode })
+    const partsSaid: string[] = []
+    if (instrumentView === 'guitar') partsSaid.push('switched to the guitar fretboard')
+    else if (instrumentView === 'bass') partsSaid.push('switched to the bass fretboard')
+    else if (instrumentView === 'keyboard') partsSaid.push('switched back to the keyboard')
+    if (tuning === 'guitar-drop-d' || tuning === 'bass-drop-d') partsSaid.push('tuned to Drop D')
+    else if (tuning === 'guitar-drop-c') partsSaid.push('tuned to Drop C')
+    else if (tuning === 'bass-5-string') partsSaid.push('loaded the 5-string bass')
+    if (playMode === 'power') partsSaid.push('turned on Power Chords mode')
+    else if (playMode === 'notes') partsSaid.push('switched to Riff / Notes mode')
+    said.push(partsSaid.join(', '))
+  }
+
+  if (/\b(start|begin) recording\b|^record\b|\brecord (a take|this|it)\b/.test(text)) { actions.push({ type: 'record', on: true }); said.push('recording') }
+  else if (/\bstop recording\b/.test(text)) { actions.push({ type: 'record', on: false }); said.push('stopped recording; your take is saved in the recorder above me') }
+
+  if (/\b(split|separate)\b.*\btake\b|\b(ingest|process|send)\b.*\btake\b.*\b(stems\b|separate|split)\b/.test(text)) {
+    actions.push({ type: 'ingestTake', separate: true })
+    said.push('sending your latest take through the ingestion pipeline and queueing stem separation')
+  } else if (/\b(ingest|process)\b.*\btake\b|\b(send|save|push)\b.*\btake\b.*\b(stem ?lab|pipeline|library|ingest)\b/.test(text)) {
+    actions.push({ type: 'ingestTake', separate: false })
+    said.push('sending your latest take into the ingestion pipeline')
+  }
+
+  const transportText = text.replace(/\b(start|stop) recording\b/g, '')
+  const wantsStop = /\b(stop|pause|silence|shut up|quiet)\b/.test(transportText)
+  const wantsPlay = /\b(play|start|go|hit it|drop it|jam|let's go|lets go|rock|make (a|me a|some)? ?(beat|song|track|instrumental))\b/.test(transportText) && !wantsStop
   if (wantsStop) { actions.push({ type: 'stop' }); said.push('band stopped') }
   else if (wantsPlay && !context.beat.playing) { actions.push({ type: 'play' }); said.push('band is playing') }
   else if (genreAsked && !context.beat.playing && !wantsStop) { actions.push({ type: 'play' }); said.push('band is playing') }
 
-  const needsBeatMaker = actions.length > 0 && context.route !== 'beats'
+  const needsBeatMaker = actions.some((action) => action.type !== 'ingestTake') && !isBeatRoute(context.route)
   if (actions.length) {
     const sentence = said.join(', ')
     const lead = actions.some((action) => action.type === 'genre') ? '🤘 ' : ''
@@ -242,8 +282,9 @@ export function respond(input: string, context: EngineContext): Reply {
 
 /** Suggestion chips that fit the page the player is on. */
 export function chipsFor(route: Route, beat: BeatStatus): string[] {
-  if (route === 'beats') {
+  if (isBeatRoute(route)) {
     return [
+      beat.recording ? 'Stop recording' : 'Record a take',
       beat.playing ? 'Add a fill' : 'Play',
       beat.playing ? 'Faster' : 'Make a metal beat',
       'Switch to beat B',
@@ -254,6 +295,8 @@ export function chipsFor(route: Route, beat: BeatStatus): string[] {
       beat.playing ? 'Stop' : 'Surprise me',
     ]
   }
-  if (route === 'stems') return ['What is the Stem Lab?', 'Take me to the Beat Maker', 'Make a punk beat']
+  if (route === 'stems' || route === 'practice' || route === 'mix') {
+    return ['What is the Stem Lab?', 'Take me to the Beat Maker', 'Make a punk beat']
+  }
   return ['Make a post punk beat', 'Tell me about metal', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
 }

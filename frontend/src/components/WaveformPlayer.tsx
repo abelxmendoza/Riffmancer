@@ -3,6 +3,7 @@ import WaveSurfer from 'wavesurfer.js'
 import { audioUrl } from '../services/api'
 import type { Project } from '../types'
 import { formatBytes, formatSampleRate, formatTime } from '../lib/format'
+import { projectTransport } from '../workstation/transport'
 import { PauseIcon, PlayIcon } from './Icons'
 
 export function WaveformPlayer({ project }: { project: Project }) {
@@ -33,14 +34,37 @@ export function WaveformPlayer({ project }: { project: Project }) {
       normalize: true,
     })
     wave.current = instance
-    instance.on('ready', () => setReady(true))
-    instance.on('timeupdate', (time) => setCurrentTime(time))
-    instance.on('play', () => setPlaying(true))
-    instance.on('pause', () => setPlaying(false))
-    instance.on('finish', () => setPlaying(false))
+    instance.on('ready', () => {
+      setReady(true)
+      projectTransport.update({ durationSeconds: project.audio.duration_seconds })
+    })
+    instance.on('timeupdate', (time) => {
+      setCurrentTime(time)
+      projectTransport.update({ positionSeconds: time, durationSeconds: project.audio.duration_seconds })
+    })
+    instance.on('play', () => {
+      setPlaying(true)
+      projectTransport.notifySourcePlaying('project')
+    })
+    instance.on('pause', () => {
+      setPlaying(false)
+      projectTransport.notifySourceStopped('project')
+    })
+    instance.on('finish', () => {
+      setPlaying(false)
+      projectTransport.notifySourceStopped('project')
+    })
     instance.on('error', () => setLoadError('This browser could not decode the audio. Try WAV, MP3, or M4A.'))
-    return () => { instance.destroy(); wave.current = null }
-  }, [project.id])
+    const unregister = projectTransport.registerSource('project', {
+      play: () => { void instance.play() },
+      stop: () => { instance.pause() },
+    })
+    return () => {
+      unregister()
+      instance.destroy()
+      wave.current = null
+    }
+  }, [project.id, project.audio.duration_seconds])
 
   const metadata = [
     ['Duration', formatTime(project.audio.duration_seconds)],

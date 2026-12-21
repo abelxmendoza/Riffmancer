@@ -4,10 +4,13 @@ import { UploadPanel } from './components/UploadPanel'
 import { ChatBar } from './components/assistant/ChatBar'
 import { Landing } from './components/Landing'
 import { NavBar } from './components/NavBar'
-import { useRoute } from './lib/route'
+import { WorkstationShell } from './components/workstation/WorkstationShell'
+import { isFeatureEnabled } from './lib/features'
+import { useRoute, workspaceForRoute } from './lib/route'
 import { SeparationWorkspace } from './components/SeparationWorkspace'
 import { BeatMaker } from './components/beatmaker/BeatMaker'
 import { listProjects, uploadProject } from './services/api'
+import { consumePendingProjectId, PROJECT_INGESTED_EVENT, SELECT_PROJECT_EVENT } from './takes/store'
 import type { Project } from './types'
 
 function StemLab() {
@@ -19,10 +22,38 @@ function StemLab() {
   const [error, setError] = useState<string>()
 
   useEffect(() => {
+    const pendingId = consumePendingProjectId()
     listProjects()
-      .then((items) => { setProjects(items); setSelected(items[0]) })
+      .then((items) => {
+        setProjects(items)
+        setSelected((pendingId ? items.find((item) => item.id === pendingId) : undefined) ?? items[0])
+      })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Could not load the project library.'))
       .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    const onIngested = (event: Event) => {
+      const project = (event as CustomEvent<Project>).detail
+      if (!project) return
+      setProjects((current) => [project, ...current.filter((item) => item.id !== project.id)])
+      setSelected(project)
+    }
+    const onSelect = (event: Event) => {
+      const projectId = (event as CustomEvent<string>).detail
+      if (!projectId) return
+      setProjects((current) => {
+        const match = current.find((item) => item.id === projectId)
+        if (match) setSelected(match)
+        return current
+      })
+    }
+    window.addEventListener(PROJECT_INGESTED_EVENT, onIngested)
+    window.addEventListener(SELECT_PROJECT_EVENT, onSelect)
+    return () => {
+      window.removeEventListener(PROJECT_INGESTED_EVENT, onIngested)
+      window.removeEventListener(SELECT_PROJECT_EVENT, onSelect)
+    }
   }, [])
 
   const upload = async (file: File) => {
@@ -60,15 +91,19 @@ function StemLab() {
 
 export default function App() {
   const route = useRoute()
+  const shellEnabled = isFeatureEnabled('workstationShell')
+  const inWorkstation = shellEnabled && workspaceForRoute(route) !== null
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <NavBar route={route} />
-      <div className="mx-auto max-w-[1500px] p-4 pb-32 sm:p-6 sm:pb-32">
+      <div className={`mx-auto max-w-[1500px] p-4 sm:p-6 ${shellEnabled ? 'pb-24 sm:pb-24' : 'pb-44 sm:pb-44'}`}>
         {route === 'home' && <Landing />}
-        {route === 'beats' && <BeatMaker />}
-        {route === 'stems' && <StemLab />}
+        {inWorkstation && <WorkstationShell route={route} />}
+        {!shellEnabled && route === 'beats' && <BeatMaker />}
+        {!shellEnabled && route === 'stems' && <StemLab />}
       </div>
-      <ChatBar route={route} />
+      <ChatBar route={route} collapsible={shellEnabled} />
     </div>
   )
 }

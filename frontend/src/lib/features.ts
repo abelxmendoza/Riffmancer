@@ -17,7 +17,7 @@ export const FEATURES_STORAGE_KEY = 'riffmancer.features'
  * remain gated off until their slice's acceptance criteria and tests pass.
  */
 export const DEFAULT_FEATURES: Readonly<FeatureFlags> = Object.freeze({
-  workstationShell: false,
+  workstationShell: true,
   micTuner: false,
   sectionArrangements: false,
   charts: false,

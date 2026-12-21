@@ -10,7 +10,7 @@ describe('feature flags', () => {
   it('keeps incomplete Rehearsal OS surfaces off by default and stabilized surfaces on', () => {
     const flags = getFeatureFlags({ env: {}, storage: null })
     expect(flags).toEqual(DEFAULT_FEATURES)
-    expect(flags.workstationShell).toBe(false)
+    expect(flags.workstationShell).toBe(true)
     expect(flags.micTuner).toBe(false)
     expect(flags.sectionArrangements).toBe(false)
     expect(flags.charts).toBe(false)
@@ -27,13 +27,13 @@ describe('feature flags', () => {
     const flags = getFeatureFlags({
       env: {
         VITE_FEATURE_MIC_TUNER: 'true',
-        VITE_FEATURE_WORKSTATION_SHELL: '1',
+        VITE_FEATURE_WORKSTATION_SHELL: '0',
         VITE_FEATURE_FRETBOARD: 'false',
       },
       storage,
     })
 
-    expect(flags.workstationShell).toBe(true)
+    expect(flags.workstationShell).toBe(false)
     expect(flags.micTuner).toBe(false)
     expect(flags.externalTools).toBe(true)
     expect(flags.charts).toBe(false)
