@@ -4,6 +4,7 @@ import { NOTE_NAMES, SCALE_LABELS, type ScaleName } from '../beatmaker/theory'
 import type { Route } from '../lib/route'
 import type { BeatAction, BeatStatus, StudioAction, StudioStatus, SynthTweak } from './bus'
 import { respondStudio } from './studioBrain'
+import { LEARN } from '../learn/words'
 import type { JamRequest } from '../jam/bus'
 import { jamReplyText, parseJamAsk } from '../jam/words'
 import type { PlayerAction } from '../player/bus'
@@ -294,6 +295,8 @@ export function respond(input: string, context: EngineContext): Reply {
 
   const look = themeReply(text)
   if (look) return reply(look.text, { theme: look.theme })
+
+  if (LEARN.test(text) && !/\b(my|recorded) (riff|recording|playing)\b/.test(text)) return reply('🎸 Opening Learn: the bass part of your latest song on a fretboard, tab and notes. Slow it down or loop a section.', { navigate: 'learn' })
 
   const jam = isQuestion(text.replace(/^(can|could|will|would) you /, '')) ? undefined : parseJamAsk(text)
   if (jam) return reply(jamReplyText(jam), { navigate: 'riff', jam, mood: 'rocking' })

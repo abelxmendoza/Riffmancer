@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 
-export type Route = 'home' | 'create' | 'riff' | 'beats' | 'studio' | 'player' | 'stems' | 'live' | 'workstation' | 'library' | 'status'
+export type Route = 'home' | 'create' | 'riff' | 'beats' | 'studio' | 'player' | 'stems' | 'live' | 'workstation' | 'library' | 'status' | 'learn'
 
-const ROUTES: Record<string, Route> = { '': 'home', '#/': 'home', '#/create': 'create', '#/riff': 'riff', '#/studio': 'studio', '#/player': 'player', '#/live': 'live', '#/workstation': 'workstation', '#/library': 'library', '#/status': 'status' }
+const ROUTES: Record<string, Route> = { '': 'home', '#/': 'home', '#/create': 'create', '#/riff': 'riff', '#/studio': 'studio', '#/player': 'player', '#/live': 'live', '#/workstation': 'workstation', '#/library': 'library', '#/status': 'status', '#/learn': 'learn' }
 
 /** Pages that were merged into others: the Jam keyboard lives in Create, stem splitting in the Player. */
 const MOVED: Partial<Record<Route, Route>> = { beats: 'create', stems: 'player' }

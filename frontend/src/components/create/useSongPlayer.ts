@@ -167,9 +167,24 @@ export function useSongPlayer(song: SongSpec | undefined) {
     return done
   }, [ensureEngine, soundsReady])
 
+  /** Starts the engine and waits for the song's instruments without playing, e.g. before a count-in. False if the engine failed. */
+  const prepare = useCallback(async (song?: SongSpec) => {
+    try {
+      const engine = await ensureEngine()
+      const current = song ?? songRef.current
+      if (!current) return false
+      engine.applyKit(current.kit)
+      for (const part of ['bass', 'chords', 'lead'] as SynthPart[]) engine.applyPatch(part, current.sounds[part])
+      await soundsReady(engine)
+      return true
+    } catch {
+      return false
+    }
+  }, [ensureEngine, soundsReady])
+
   const audition = useCallback(async (voice: DrumVoice) => {
     try { (await ensureEngine()).hitDrum(voice, 0.9) } catch { /* reported */ }
   }, [ensureEngine])
 
-  return { ready, loadingSounds, error: error ?? sampleError, playing, position, loopSection, bouncing, play, stop, setLoopSection, audition, bounce }
+  return { ready, loadingSounds, error: error ?? sampleError, playing, position, loopSection, bouncing, play, prepare, stop, setLoopSection, audition, bounce }
 }
