@@ -33,6 +33,7 @@ export const TUNINGS: Tuning[] = [
   { id: 'seven-drop-a', name: '7-string guitar, drop A', instrument: 'guitar', strings: [33, 40, 45, 50, 55, 59, 64], frets: 24 },
   { id: 'bass', name: 'Bass, standard (E)', instrument: 'bass', strings: [28, 33, 38, 43], frets: 20 },
   { id: 'bass-drop-d', name: 'Bass, drop D', instrument: 'bass', strings: [26, 33, 38, 43], frets: 20 },
+  { id: 'bass-eb', name: 'Bass, half step down (E♭)', instrument: 'bass', strings: [27, 32, 37, 42], frets: 20 },
   { id: 'bass-five', name: '5-string bass (B)', instrument: 'bass', strings: [23, 28, 33, 38, 43], frets: 20 },
 ]
 

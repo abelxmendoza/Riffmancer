@@ -9,6 +9,7 @@ import { ThemeChoices, ThemePicker } from './ThemePicker'
 const LINKS: { route: Route; label: string }[] = [
   { route: 'create', label: 'Create' },
   { route: 'riff', label: 'Riff Lab' },
+  { route: 'learn', label: 'Learn' },
   { route: 'studio', label: 'Studio' },
   { route: 'player', label: 'Player' },
   { route: 'live', label: 'Live' },

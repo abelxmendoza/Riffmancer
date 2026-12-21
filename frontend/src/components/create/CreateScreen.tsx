@@ -355,6 +355,12 @@ export function CreateScreen() {
       return
     }
 
+    if (reply.learn) {
+      addBot(reply.text)
+      window.location.hash = '#/learn'
+      return
+    }
+
     if (reply.riffLab) {
       addBot(reply.text)
       dispatchRiffPrompt(text)

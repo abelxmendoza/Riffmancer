@@ -167,6 +167,7 @@ export function SongCard(props: SongCardProps) {
             {props.exportingDawPack ? 'Building pack…' : 'DAW export pack'}
           </button>
         )}
+        <a href="#/learn" title="Learn to play the bass part: fretboard, tab and notes that follow the song" className="rounded-full border border-primary/50 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-background">🎸 Learn the bass</a>
         <button type="button" onClick={props.onSingOver} aria-pressed={props.bouncing} title="Record this song into the Studio and sing over it" className={`rounded-full border px-3 py-1.5 text-xs font-bold ${props.bouncing ? 'border-red-400 bg-red-500/20 text-red-200' : 'border-primary/50 text-primary hover:bg-primary hover:text-background'}`}>
           {props.bouncing ? '● Recording… stop' : '🎤 Sing over it'}
         </button>

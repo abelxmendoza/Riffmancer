@@ -19,6 +19,7 @@ import type { SectionKind, SectionParts, SongSpec } from '../song/spec'
 import { findGenre, findKey, findSynthTweak, findTempo, normalize, type Mood } from './engine'
 import { RIFF_LAB } from '../riff/riffBrain'
 import { ASSISTANT_NAME } from './persona'
+import { LEARN } from '../learn/words'
 import { INSTRUMENT_LIBRARY } from '../song/instruments'
 
 const LOCAL_NAMES = INSTRUMENT_LIBRARY.filter((instrument) => instrument.local).map((instrument) => instrument.name.toLowerCase()).join(', ')
@@ -57,7 +58,10 @@ export interface SongReply {
   sampler?: boolean | SamplerTarget
   /** Belongs in the Riff Lab (record or clean up a riff, tabs, notes): open it and pass the request on. */
   riffLab?: boolean
+  /** Open Learn: the song's bass part on a fretboard, tab and piano roll. */
+  learn?: boolean
 }
+
 
 /** "Copy the guitar tone from this song", "mimic effects from other songs": the instruments, not the voice. */
 export const COPY_FX = /^(?!.*\b(vocals?|voice|singer|singing)\b).*\b(copy|match|steal|clone|grab|recreate|borrow|mimic|use|get|take)\b.{0,50}\b(effects?|fx|tones?|sound|distortion|pedals?|chorus|reverb|delay)\b.{0,50}\b(songs?|tracks?|records?|tunes?|bands?)\b/
@@ -236,6 +240,9 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   }
   if (song?.riff && /\b(take|remove|drop|lose|get rid of)\b.{0,15}\bmy riff\b|\bwithout my riff\b/.test(text)) {
     return reply('Took your riff out. The written part is back.', { edits: [{ type: 'set_riff' }] })
+  }
+  if (LEARN.test(text) && !/\b(my|recorded) (riff|recording|playing)\b/.test(text)) {
+    return reply(song ? `🎸 Opening Learn for "${song.title}": the green dot on the neck is the note to play, with the finger number. Slow it down, loop a section, or mute the bass and play it yourself.` : '🎸 Make a song first, then say "teach me the bass" and I\'ll show you how to play it.', song ? { learn: true, mood: 'ready' } : { mood: 'ready' })
   }
   if (RIFF_LAB.test(text)) {
     return reply('🎸 Opening the Riff Lab: record or upload your playing (or a song) and I\'ll turn it into notes and tabs, clean it up, and give you ideas for what comes next.', { riffLab: true, mood: 'ready' })
