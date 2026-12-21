@@ -1,35 +1,26 @@
 import { useState } from 'react'
 import { hrefFor, type Route } from '../lib/route'
+import { groupOf, NAV_GROUPS, type NavGroup } from '../lib/navGroups'
 import { BrandMark } from './BrandMark'
 import { openAddAudio } from './audio/addAudioBus'
 import { ThemeChoices, ThemePicker } from './ThemePicker'
 
-const LINKS: { route: Route; label: string }[] = [
-  { route: 'create', label: 'Create' },
-  { route: 'riff', label: 'Riff Lab' },
-  { route: 'learn', label: 'Learn' },
-  { route: 'studio', label: 'Studio' },
-  { route: 'player', label: 'Player' },
-  { route: 'live', label: 'Live' },
-  { route: 'workstation', label: 'Keys' },
-  { route: 'library', label: 'Library' },
-]
-
 export function NavBar({ route }: { route: Route }) {
   const [open, setOpen] = useState(false)
-  const link = (item: (typeof LINKS)[number], mobile = false) => {
-    const active = item.route === route
+  const current = groupOf(route)
+  const link = (group: NavGroup, mobile = false) => {
+    const active = group.id === current?.id
     return (
       <a
-        key={item.route}
-        href={hrefFor(item.route)}
+        key={group.id}
+        href={hrefFor(group.pages[0].route)}
         aria-current={active ? 'page' : undefined}
         onClick={() => setOpen(false)}
         className={mobile
           ? `block rounded-xl px-4 py-3 text-sm font-black uppercase tracking-wider ${active ? 'bg-primary text-background' : 'text-foreground/70 hover:bg-foreground/5'}`
-          : `rounded-full px-4 py-2 text-xs font-black uppercase tracking-wider transition ${active ? 'bg-primary text-background' : 'text-foreground/55 hover:text-foreground'}`}
+          : `rounded-full px-5 py-2 text-xs font-black uppercase tracking-wider transition ${active ? 'bg-primary text-background' : 'text-foreground/55 hover:text-foreground'}`}
       >
-        {item.label}
+        {group.label}
       </a>
     )
   }
@@ -47,7 +38,7 @@ export function NavBar({ route }: { route: Route }) {
           Beta
         </a>
         <div className="hidden items-center gap-1 rounded-full border border-foreground/10 bg-surface p-1 md:flex">
-          {LINKS.map((item) => link(item))}
+          {NAV_GROUPS.map((group) => link(group))}
         </div>
         <div className="hidden items-center gap-2 md:flex">
           <ThemePicker />
@@ -68,9 +59,19 @@ export function NavBar({ route }: { route: Route }) {
           </svg>
         </button>
       </nav>
+      {current && current.pages.length > 1 && (
+        <div aria-label={`${current.label} pages`} role="navigation" className="mx-auto flex max-w-[1500px] gap-1 overflow-x-auto px-4 pb-2 sm:px-6">
+          {current.pages.map((page) => (
+            <a key={page.route} href={hrefFor(page.route)} title={page.about} aria-current={page.route === route ? 'page' : undefined}
+              className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold transition ${page.route === route ? 'bg-foreground/10 text-foreground' : 'text-foreground/50 hover:text-foreground'}`}>
+              {page.label}
+            </a>
+          ))}
+        </div>
+      )}
       {open && (
         <div id="mobile-menu" className="space-y-1 border-t border-foreground/10 px-4 py-3 md:hidden">
-          {LINKS.map((item) => link(item, true))}
+          {NAV_GROUPS.map((group) => link(group, true))}
           <button type="button" onClick={() => { setOpen(false); openAddAudio() }} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-black uppercase tracking-wider text-foreground hover:bg-foreground/5">
             + Add audio
           </button>
