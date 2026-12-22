@@ -99,7 +99,9 @@ export function withSectionLyrics(song: SongSpec, index: number, text: string): 
  * name ("Verse 2" to "Verse 2"). Sections that kept their words, or have new ones, are left alone.
  */
 export function keepLyrics(before: SongSpec, after: SongSpec): SongSpec {
-  if (before === after || !hasLyrics(before)) return after
+  if (before === after) return after
+  if (before.story && !after.story) after = { ...after, story: before.story }
+  if (!hasLyrics(before)) return after
   const byName = new Map(before.sections.map((section, index) => [sectionName(before, index), section.lyrics]))
   let changed = false
   const sections = after.sections.map((section, index) => {

@@ -13,8 +13,10 @@ type State = { state: 'closed' } | { state: 'thinking' } | { state: 'open'; rewr
  * The line doctor: three takes on the line you're on (darker, plainer, stranger) that keep the
  * rhyme word, plus picture prompts from your genre. Uses the live coach when it's on.
  */
-export function LineDoctor({ line, lyrics, genreId, bpm, dict, onUse }: {
+export function LineDoctor({ line, lyrics, genreId, bpm, dict, story, onUse }: {
   line: string
+  /** The story map in one line, so live rewrites stay on story. */
+  story?: string
   lyrics: string
   genreId: string
   bpm: number
@@ -36,7 +38,7 @@ export function LineDoctor({ line, lyrics, genreId, bpm, dict, onUse }: {
     if (!live) { setDoctor({ state: 'open', rewrites: offline }); return }
     setDoctor({ state: 'thinking' })
     try {
-      const rewrites = parseLiveRewrites(await askDoctor({ line, lyrics, genre: genreId, bpm }), line, dict)
+      const rewrites = parseLiveRewrites(await askDoctor({ line, lyrics, genre: genreId, bpm, feeling: story || undefined }), line, dict)
       setDoctor(rewrites.length ? { state: 'open', rewrites } : { state: 'open', rewrites: offline, note: 'The live coach gave no usable answer, so these are offline swaps.' })
     } catch {
       setDoctor({ state: 'open', rewrites: offline, note: 'The live coach is unreachable, so these are offline swaps.' })

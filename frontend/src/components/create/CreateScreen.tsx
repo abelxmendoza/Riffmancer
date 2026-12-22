@@ -675,6 +675,8 @@ export function CreateScreen() {
               section={lyricSection(song, selected)}
               onSection={setSelected}
               onChange={(index, text) => handSong(withSectionLyrics(song, index, text), `lyrics for ${sectionName(song, index)}`)}
+              onStory={(story) => handSong({ ...song, story }, 'story map')}
+              onChangeMany={(changes) => handSong(changes.reduce((next, { index, text }) => withSectionLyrics(next, index, text), song), 'hook in the chorus')}
               extra={({ dict }) => (
                 <LyricTools
                   song={song}

@@ -132,6 +132,13 @@ export function riffProblems(riff: SongRiff): string[] {
   return problems
 }
 
+export interface SongStory {
+  speaker: string
+  listener: string
+  /** What has changed (or broken) by the last chorus. */
+  turn: string
+}
+
 export interface SongSpec {
   version: 1
   title: string
@@ -150,6 +157,8 @@ export interface SongSpec {
   levels: Record<MixPart, number>
   /** The self-fixing mix: EQ per part and master gain (see mix/plan.ts). */
   mix?: SongMix
+  /** Who is singing, to whom, and what changes by the end (the lyric story map). */
+  story?: SongStory
   /** The person's own riff from the Riff Lab, played in place of the lead or bass pattern. */
   riff?: SongRiff
   /** Parts written as notes (the song kit), played instead of the section patterns for that part. */

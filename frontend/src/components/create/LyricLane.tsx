@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadDict, RHYME_TYPES, type Dict } from '../../lyrics/words'
 import { checkSectionLyrics, lyricLines, rhymeIdeas, type LineCheck } from '../../song/songLyrics'
 import { sectionName, type SongSpec } from '../../song/spec'
+import { sectionJob, storyLine } from '../../song/story'
+import type { SongStory } from '../../song/spec'
+import { HookFinder } from './HookFinder'
+import { StoryMap } from './StoryMap'
 import { LineDoctor } from './LineDoctor'
 
 /** Sections people usually sing in; the others are hidden unless they already have words. */
@@ -21,11 +25,15 @@ const getDict = () => (dictPromise ??= loadDict())
  * Lyrics on the song: pick a section and write in it. Beside each line: syllables against the beats
  * the line gets, and a rhyme letter. Under it: rhymes for the line you're on, and what to fix.
  */
-export function LyricLane({ song, section, onSection, onChange, extra }: {
+export function LyricLane({ song, section, onSection, onChange, onChangeMany, onStory, extra }: {
   song: SongSpec
+  /** Save who's talking, to whom and what changes; each section then gets a job. */
+  onStory?: (story: SongStory) => void
   section: number
   onSection: (index: number) => void
   onChange: (index: number, text: string) => void
+  /** Several sections at once (the hook going into every chorus). */
+  onChangeMany?: (changes: { index: number; text: string }[]) => void
   /** More tools for the line you're on (Hear it, Mumble to words). */
   extra?: (context: { line: string; lineIndex: number; insert: (text: string) => void; dict?: Dict }) => React.ReactNode
 }) {
@@ -81,6 +89,8 @@ export function LyricLane({ song, section, onSection, onChange, extra }: {
       <p className="mt-2 text-xs text-foreground/50">
         {sectionName(song, section)} · {current.bars} bars{sungLines ? ` · ${sungLines} ${sungLines === 1 ? 'line' : 'lines'}, about ${checks.find((check) => check.beats)?.beats ?? 0} beats each` : ' · one sung line per line, usually 2 bars each'}
       </p>
+      {sectionJob(song, section) && <p className="mt-1 text-xs text-secondary" data-testid="section-job">🧭 {sectionJob(song, section)}</p>}
+      {onStory && <StoryMap story={song.story} onStory={onStory} />}
       <div className="mt-3 flex gap-2 rounded-2xl border border-foreground/10 bg-background/60 focus-within:border-primary">
         <textarea
           ref={area}
@@ -117,12 +127,14 @@ export function LyricLane({ song, section, onSection, onChange, extra }: {
         genreId={song.genreId}
         bpm={song.bpm}
         dict={dict}
+        story={storyLine(song.story)}
         onUse={(rewrite) => {
           const all = text.split('\n')
           all[caretLine] = rewrite
           onChange(section, all.join('\n'))
         }}
       />
+      <HookFinder song={song} dict={dict} onPlace={(changes) => (onChangeMany ? onChangeMany(changes) : changes.forEach(({ index, text: words }) => onChange(index, words)))} />
       {ideas.length > 0 && (
         <div className="mt-3 space-y-1.5" aria-label="Rhyme ideas">
           {ideas.map((group) => (

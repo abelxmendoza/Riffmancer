@@ -18,7 +18,7 @@ export async function askCoach(input: { ask: string; lyrics: string; genre?: str
 }
 
 /** Ask the live coach for three rewrites of one line (darker, plainer, stranger) as JSON text. */
-export async function askDoctor(input: { line: string; lyrics: string; genre?: string; bpm?: number }, fetcher: typeof fetch = fetch): Promise<string> {
+export async function askDoctor(input: { line: string; lyrics: string; genre?: string; bpm?: number; feeling?: string }, fetcher: typeof fetch = fetch): Promise<string> {
   const response = await fetcher(ENDPOINT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...input, mode: 'doctor' }) })
   const body = (await response.json().catch(() => ({}))) as { answer?: string; error?: string }
   if (!response.ok || !body.answer) throw new Error(body.error ?? `The coach answered ${response.status}`)
