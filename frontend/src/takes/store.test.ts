@@ -188,6 +188,25 @@ describe('takes store', () => {
     })
   })
 
+  it('ignores a late ingestion result after the take is deleted', async () => {
+    let resolveUpload!: (project: Project) => void
+    mocks.uploadProject.mockImplementation(() => new Promise<Project>((resolve) => { resolveUpload = resolve }))
+    const take = addTake({
+      blob: new Blob(['late'], { type: 'audio/wav' }), extension: 'wav', mimeType: 'audio/wav',
+      durationSeconds: 2, source: 'mic',
+    })
+    const received = vi.fn()
+    window.addEventListener(PROJECT_INGESTED_EVENT, received)
+    const pending = ingestTake(take.id)
+    deleteTake(take.id)
+    resolveUpload(sampleProject)
+
+    expect(await pending).toBeUndefined()
+    expect(getTakes()).toHaveLength(0)
+    expect(received).not.toHaveBeenCalled()
+    window.removeEventListener(PROJECT_INGESTED_EVENT, received)
+  })
+
   it('auto-ingests newly added takes when auto-ingest is turned on', async () => {
     mocks.uploadProject.mockResolvedValue(sampleProject)
     setAutoIngest(true)

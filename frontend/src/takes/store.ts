@@ -65,6 +65,7 @@ let counter = 0
 let autoIngest = loadAutoIngest()
 const listeners = new Set<() => void>()
 const pollTimers = new Map<string, number>()
+const operationGenerations = new Map<string, number>()
 
 function loadAutoIngest(): boolean {
   try {
@@ -165,6 +166,7 @@ export function addTake(input: AddTakeInput): RecordedTake {
   }
 
   takes = [take, ...takes]
+  operationGenerations.set(id, 0)
   notify()
 
   if (autoIngest) {
@@ -225,6 +227,7 @@ export function deleteTake(id: string): void {
   const target = takes.find((take) => take.id === id)
   if (!target) return
   stopPolling(id)
+  operationGenerations.set(id, (operationGenerations.get(id) ?? 0) + 1)
   if (target.url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
     URL.revokeObjectURL(target.url)
   }
@@ -321,15 +324,22 @@ export async function ingestTake(id: string, options: { separate?: boolean } = {
   }
 
   updateTake(id, (current) => ({ ...current, ingest: { status: 'uploading', progress: 0 } }))
+  const generation = (operationGenerations.get(id) ?? 0) + 1
+  operationGenerations.set(id, generation)
   try {
     const file = new File([take.blob], take.filename, { type: take.mimeType })
     const project = await uploadProject(file, (progress) => {
+      if (operationGenerations.get(id) !== generation) return
       updateTake(id, (current) => (
         current.ingest.status === 'uploading'
           ? { ...current, ingest: { status: 'uploading', progress } }
           : current
       ))
     })
+
+    if (operationGenerations.get(id) !== generation || !takes.some((item) => item.id === id)) {
+      return undefined
+    }
 
     updateTake(id, (current) => ({ ...current, ingest: { status: 'ingested', project } }))
 
@@ -342,6 +352,9 @@ export async function ingestTake(id: string, options: { separate?: boolean } = {
     }
     return project
   } catch (reason) {
+    if (operationGenerations.get(id) !== generation || !takes.some((item) => item.id === id)) {
+      return undefined
+    }
     const message = reason instanceof Error ? reason.message : 'Could not send take to the local ingestion pipeline.'
     updateTake(id, (current) => ({ ...current, ingest: { status: 'error', message } }))
     return undefined
@@ -382,6 +395,7 @@ export function resetTakesStore(): void {
     }
   }
   takes = []
+  operationGenerations.clear()
   counter = 0
   autoIngest = false
   notify()
