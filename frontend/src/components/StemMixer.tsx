@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { SharedStemTransport, STEM_NAMES, type StemControls } from '../audio/SharedStemTransport'
+import { SharedStemTransport, STEM_NAMES, type StemControls, type StemLoopRange } from '../audio/SharedStemTransport'
 import { formatTime } from '../lib/format'
+import { controlsForStemPreset, detectStemPreset, STEM_FOCUS_PRESETS } from '../practice/stemPresets'
+import type { StemFocusPresetId } from '../practice/types'
 import { stemAudioUrl, stemDownloadUrl, stemsZipUrl } from '../services/api'
 import type { SeparationJob, StemName } from '../types'
+import { projectTransport } from '../workstation/transport'
 import { DownloadIcon, PauseIcon, PlayIcon } from './Icons'
 
 const initialControls = (): StemControls => ({
@@ -12,7 +15,27 @@ const initialControls = (): StemControls => ({
   other: { muted: false, soloed: false, volume: 1 },
 })
 
-export function StemMixer({ projectId, job }: { projectId: string; job: SeparationJob }) {
+interface StemMixerProps {
+  projectId: string
+  job: SeparationJob
+  loopRegion?: StemLoopRange | null
+  playbackRate?: number
+  pitchSemitones?: number
+  seekRequest?: { time: number; seq: number }
+  stemPresetRequest?: { presetId: StemFocusPresetId; seq: number }
+  onTimeChange?: (seconds: number) => void
+}
+
+export function StemMixer({
+  projectId,
+  job,
+  loopRegion = null,
+  playbackRate = 1,
+  pitchSemitones = 0,
+  seekRequest,
+  stemPresetRequest,
+  onTimeChange,
+}: StemMixerProps) {
   const transport = useRef<SharedStemTransport | null>(null)
   const [controls, setControls] = useState<StemControls>(initialControls)
   const [loading, setLoading] = useState(true)
@@ -30,6 +53,7 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
       .then(() => {
         if (cancelled) return
         setDuration(instance.duration)
+        projectTransport.update({ durationSeconds: instance.duration, positionSeconds: 0 })
         setLoading(false)
       })
       .catch((reason: unknown) => {
@@ -37,8 +61,28 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
         setLoadError(reason instanceof Error ? reason.message : 'Stem audio could not be loaded.')
         setLoading(false)
       })
-    return () => {
+    const unregister = projectTransport.registerSource('project', {
+      play: async () => {
+        if (!instance.playing) {
+          await instance.play()
+          setPlaying(true)
+          projectTransport.notifySourcePlaying('project')
+        }
+      },
+      stop: () => {
+        if (instance.playing) {
+          instance.pause()
+          setPosition(instance.position())
+          setPlaying(false)
+          projectTransport.notifySourceStopped('project')
+        }
+      },
+    })
+    const activePreset = detectStemPreset(controls)
+
+  return () => {
       cancelled = true
+      unregister()
       transport.current = null
       void instance.destroy()
     }
@@ -49,18 +93,44 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
   }, [controls])
 
   useEffect(() => {
+    transport.current?.setTimePitch(playbackRate, pitchSemitones)
+  }, [playbackRate, pitchSemitones])
+
+  useEffect(() => {
+    void transport.current?.setLoopRange(loopRegion)
+  }, [loopRegion?.start, loopRegion?.end])
+
+  useEffect(() => {
+    if (!seekRequest || loading) return
+    void transport.current?.seek(seekRequest.time).then(() => {
+      setPosition(seekRequest.time)
+      onTimeChange?.(seekRequest.time)
+    }).catch(() => undefined)
+  }, [seekRequest?.seq])
+
+  useEffect(() => {
+    if (!stemPresetRequest) return
+    setControls(controlsForStemPreset(stemPresetRequest.presetId))
+  }, [stemPresetRequest?.seq])
+
+  useEffect(() => {
     if (!playing) return
     const timer = window.setInterval(() => {
       const instance = transport.current
       if (!instance) return
       const next = instance.position()
       setPosition(next)
-      if (next >= instance.duration) {
+      onTimeChange?.(next)
+      projectTransport.update({ positionSeconds: next, durationSeconds: instance.duration })
+      if (!loopRegion && next >= instance.duration) {
         instance.pause()
         setPlaying(false)
+        projectTransport.notifySourceStopped('project')
       }
     }, 100)
-    return () => window.clearInterval(timer)
+    const activePreset = detectStemPreset(controls)
+
+  return () => window.clearInterval(timer)
   }, [playing])
 
   const togglePlayback = async () => {
@@ -71,9 +141,11 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
         instance.pause()
         setPosition(instance.position())
         setPlaying(false)
+        projectTransport.notifySourceStopped('project')
       } else {
         await instance.play()
         setPlaying(true)
+        projectTransport.notifySourcePlaying('project')
       }
     } catch (reason) {
       setLoadError(reason instanceof Error ? reason.message : 'Playback could not start.')
@@ -92,6 +164,8 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
       setLoadError(reason instanceof Error ? reason.message : 'Could not seek the stem mix.')
     }
   }
+
+  const activePreset = detectStemPreset(controls)
 
   return (
     <section className="overflow-hidden rounded-3xl border border-foreground/10 bg-surface">
@@ -123,11 +197,34 @@ export function StemMixer({ projectId, job }: { projectId: string; job: Separati
                 </div>
               </div>
             </div>
+            <div className="mb-5">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-foreground/45">Stem focus presets</p>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stem focus presets">
+                {STEM_FOCUS_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={activePreset === preset.id}
+                    title={preset.description}
+                    onClick={() => setControls(controlsForStemPreset(preset.id))}
+                    className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
+                      activePreset === preset.id
+                        ? 'border-primary bg-primary text-background'
+                        : 'border-foreground/15 text-foreground/70 hover:border-primary hover:text-primary'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="space-y-3">
               {STEM_NAMES.map((name) => {
                 const stem = job.stems[name]
                 const control = controls[name]
-                return (
+                const activePreset = detectStemPreset(controls)
+
+  return (
                   <div key={name} className="grid gap-4 rounded-2xl border border-foreground/5 bg-background/70 p-4 sm:grid-cols-[130px_auto_minmax(150px,1fr)_40px] sm:items-center">
                     <div><p className="font-bold text-foreground">{stem?.label ?? name}</p><p className="text-xs uppercase tracking-wider text-foreground/35">{stem?.audio.codec_name ?? 'WAV'}</p></div>
                     <div className="flex gap-2">

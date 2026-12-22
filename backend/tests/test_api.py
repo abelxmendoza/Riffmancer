@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import io
+import shutil
+import subprocess
 import wave
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.services.audio import _parse_duration_tag
 
 
 def wav_bytes(duration_seconds: float = 0.1, sample_rate: int = 8_000) -> bytes:
@@ -75,3 +79,38 @@ def test_upload_limit_is_enforced(tmp_path: Path) -> None:
     )
     assert response.status_code == 413
     assert client(tmp_path).get("/api/projects").json() == []
+
+
+def test_parse_duration_tag_reads_matroska_timestamps() -> None:
+    assert _parse_duration_tag("00:01:23.450000000") == pytest.approx(83.45)
+    assert _parse_duration_tag("00:00:00.000") is None
+    assert _parse_duration_tag("N/A") is None
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")
+def test_upload_accepts_browser_recorded_webm_take(tmp_path: Path) -> None:
+    source_wav = tmp_path / "take.wav"
+    target_webm = tmp_path / "take.webm"
+    source_wav.write_bytes(wav_bytes(duration_seconds=0.35, sample_rate=48_000))
+    conversion = subprocess.run(
+        ["ffmpeg", "-y", "-i", str(source_wav), "-c:a", "libopus", str(target_webm)],
+        capture_output=True,
+        check=False,
+    )
+    assert conversion.returncode == 0, conversion.stderr.decode(errors="ignore")
+
+    api = client(tmp_path / "store")
+    upload = api.post(
+        "/api/projects",
+        files={"file": ("post-punk-142bpm-take-1.webm", target_webm.read_bytes(), "audio/webm")},
+    )
+    assert upload.status_code == 201
+    project = upload.json()
+    assert project["title"] == "post-punk-142bpm-take-1"
+    assert project["audio"]["duration_seconds"] > 0
+    assert project["audio"]["channels"] == 1
+    assert project["audio"]["codec_name"] == "opus"
+
+    stream = api.get(f"/api/projects/{project['id']}/audio")
+    assert stream.status_code == 200
+    assert len(stream.content) == target_webm.stat().st_size

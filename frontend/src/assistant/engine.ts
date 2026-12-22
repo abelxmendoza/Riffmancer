@@ -333,6 +333,7 @@ export function respond(input: string, context: EngineContext): Reply {
     const player = playerCommand(text)
     if (player) return reply(player.said, { playerActions: player.actions, mood: player.actions.some((action) => action.type === 'play' || action.type === 'demo') ? 'rocking' : 'ready' })
   }
+  if (/\b(go|take me|open|show|switch)\b.*\bpractice\b/.test(text)) return reply('Opening Practice: loop the hard part, slow it down, tune up and sing over a real song.', { navigate: 'practice' })
   if (/\b(go|take me|open|show|switch)\b.*\b(live mode|rehearsal|garage|setlist)\b/.test(text)) return reply('Opening Live Mode. Mute your part and I will count you in.', { navigate: 'live' })
   // On the Live page, transport words drive the rehearsal, unless they ask for a beat or a genre.
   if (context.route === 'live' && !findGenre(text) && !/\b(beat|groove|bpm|tempo)\b/.test(text)) {

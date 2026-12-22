@@ -68,3 +68,91 @@ export interface TranscriptionJob {
   note_count: number | null
   notes: TranscribedNoteEvent[]
 }
+
+export type AnalysisTaskStatus = 'completed' | 'failed'
+
+export interface TempoResult {
+  status: AnalysisTaskStatus
+  bpm: number | null
+  confidence: number
+  beats: number[]
+  provider: string
+  version: string
+  error_message: string | null
+}
+
+export interface ChordEvent {
+  start_seconds: number
+  end_seconds: number
+  label: string
+  confidence: number
+}
+
+export interface KeyChordResult {
+  status: AnalysisTaskStatus
+  key: string | null
+  root: string | null
+  mode: 'major' | 'minor' | null
+  confidence: number
+  chords: ChordEvent[]
+  provider: string
+  version: string
+  error_message: string | null
+}
+
+export interface SectionSegment {
+  id: string
+  label: string
+  start_seconds: number
+  end_seconds: number
+  confidence: number
+}
+
+export interface SectionResult {
+  status: AnalysisTaskStatus
+  sections: SectionSegment[]
+  provider: string
+  version: string
+  error_message: string | null
+}
+
+export interface ProjectAnalysis {
+  schema_version: 1
+  project_id: string
+  analyzed_at: string
+  duration_seconds: number
+  tempo: TempoResult
+  harmony: KeyChordResult
+  sections: SectionResult
+}
+
+export type LyricsSourceAudio = 'vocals_stem' | 'original_mix'
+
+export interface LyricWord {
+  start_seconds: number
+  end_seconds: number
+  word: string
+  confidence: number
+}
+
+export interface LyricLine {
+  id: string
+  start_seconds: number
+  end_seconds: number
+  text: string
+  confidence: number
+  edited: boolean
+  words: LyricWord[]
+}
+
+export interface ProjectLyrics {
+  schema_version: 1
+  project_id: string
+  extracted_at: string
+  source_audio: LyricsSourceAudio
+  provider: string
+  model: string
+  language: string | null
+  edited: boolean
+  lines: LyricLine[]
+}

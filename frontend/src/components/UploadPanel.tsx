@@ -7,7 +7,7 @@ interface UploadPanelProps {
   onFile: (file: File) => void
 }
 
-const accepted = '.wav,.mp3,.flac,.m4a,.aac,.ogg,audio/*'
+const accepted = '.wav,.mp3,.flac,.m4a,.aac,.ogg,.webm,audio/*'
 
 export function UploadPanel({ busy, progress, onFile }: UploadPanelProps) {
   const input = useRef<HTMLInputElement>(null)
@@ -32,7 +32,7 @@ export function UploadPanel({ busy, progress, onFile }: UploadPanelProps) {
           <div>
             <p className="mb-1 text-xs font-bold uppercase tracking-[0.22em] text-primary">New session</p>
             <h2 className="text-xl font-bold text-foreground">Drop in a finished song — yours, or from anywhere</h2>
-            <p className="mt-1 max-w-xl text-sm leading-6 text-foreground/70">You don't need Suno — Fret generates whole songs in Create. But if you already have a finished song (your own recording, or a Suno/Udio download), drop it here as WAV or MP3 to split it into stems, rehearse in Live Mode, make MIDI, and export to any DAW. WAV, MP3, FLAC, M4A, AAC, or OGG · up to 500 MB · stays on this machine. Only import songs you have the rights to use; your Suno plan terms govern commercial use.</p>
+            <p className="mt-1 max-w-xl text-sm leading-6 text-foreground/70">You don't need Suno — Fret generates whole songs in Create. But if you already have a finished song (your own recording, or a Suno/Udio download), drop it here as WAV or MP3 to split it into stems, rehearse in Live Mode, make MIDI, and export to any DAW. WAV, MP3, FLAC, M4A, AAC, OGG, or WEBM · up to 500 MB · stays on this machine. Only import songs you have the rights to use; your Suno plan terms govern commercial use.</p>
           </div>
         </div>
         <button

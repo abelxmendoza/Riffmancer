@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { SynthPart } from '../../beatmaker/engine/types'
 import type { SynthPatch } from '../../beatmaker/genres'
 import { askFret, startFretRecording } from '../../assistant/bus'
@@ -18,6 +18,9 @@ import { Workstation } from '../workstation/Workstation'
 import { BassRigPanel } from './BassRigPanel'
 import { SoundTools } from './SoundTools'
 import { INSTRUMENT_TABS, OPEN_INSTRUMENT_EVENT, saveInstrumentTab, savedInstrumentTab, type InstrumentTab } from './instrumentTab'
+
+// The garage drum machine imports Tone.js directly, so it loads only when the Drums tab opens.
+const DrumWorkstation = lazy(() => import('../drums/DrumWorkstation').then((module) => ({ default: module.DrumWorkstation })))
 
 const CARD = 'rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5'
 const H2 = 'text-[11px] font-black uppercase tracking-[0.2em] text-secondary'
@@ -182,6 +185,13 @@ export function InstrumentsPage() {
           </Block>
         </>
       ) : noSong)}
+      {tab === 'drums' && (
+        <Block title="Drum machine (on its own, no song needed)">
+          <Suspense fallback={<p className="text-sm text-foreground/55">Loading the drum machine…</p>}>
+            <DrumWorkstation />
+          </Suspense>
+        </Block>
+      )}
 
       {tab === 'synth' && (song ? (
         <>
