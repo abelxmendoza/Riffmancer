@@ -19,7 +19,7 @@ const FEATURES: { route: Route; icon: string; title: string; body: string; promp
   { route: 'create', icon: '🎹', title: 'MIDI keyboard, no wrong notes', body: 'Play along in Create: plug in any USB or Bluetooth MIDI keyboard (or use computer keys). Scale lock snaps every note into the song\'s key, and the drums and bass follow your chords.' },
   { route: 'create', icon: '🥁', title: 'Any sound becomes an instrument', body: 'Record a clap, a loop or one note and play it as your drums, bass or lead.' },
   { route: 'create', icon: '🎚️', title: 'Copy a sound you love', body: 'Fret estimates a song\'s distortion, chorus, echo and room, and its vocal effects for your own voice.' },
-  { route: 'studio', icon: '✍️', title: 'Lyrics that land on the beat', body: 'A stress check for every line, rhymes from settled to open, and inspiration from any artist, album or song.' },
+  { route: 'create', icon: '✍️', title: 'Lyrics that land on the beat', body: 'Write on the song card: syllables against beats, a stress check for every line, rhymes from perfect to slant, a guide melody, mumble-to-words, and themes from any artist, album or song.' },
   { route: 'studio', icon: '🎤', title: 'Karaoke with a singing guide', body: 'Your lyrics follow the beat, with suggested notes, held words and effects for every line.' },
   { route: 'player', icon: '🔪', title: 'Split songs into stems', body: 'Vocals, drums, bass and the rest, with the local Riffmancer server running. Optional extra for songs from elsewhere (Suno, Udio, anywhere) — only import songs you have the rights to use.' },
   { route: 'player', icon: '🌀', title: 'Play it back with visuals', body: 'A music player with MilkDrop and genre-colored visualizers.' },
@@ -38,7 +38,7 @@ export function Landing() {
               Raise riffs<br />from the <span className="text-primary">dead.</span>
             </h1>
             <p className="mt-5 font-display text-lg font-black uppercase tracking-wide text-foreground/80 sm:text-xl">It knows the theory. You bring the taste.</p>
-            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">A music workstation with the theory built in: keys and modes, chord voicings for your tuning, bass lines that follow the chords, riffs, rhythms and lyrics that land on the beat. Ask Fret, Riffmancer's own AI, for a whole song in plain words, or take the wheel and write every note yourself. Either way the song is yours to play, edit and take to any DAW. Local-first, in your browser, no uploads.</p>
+            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">A music workstation with the theory built in: keys and modes, chord voicings for your tuning, bass lines that follow the chords, riffs and rhythms, and lyrics checked for meter and rhyme. Ask Fret, Riffmancer's own AI, for a whole song in plain words, or take the wheel and write every note yourself. Either way the song is yours to play, edit and take to any DAW. Local-first, in your browser, no uploads.</p>
             <dl className="mt-5 grid max-w-xl gap-3 sm:grid-cols-2" data-testid="two-ways-in">
               <div className="rounded-2xl border border-primary/25 bg-background/50 p-4">
                 <dt className="font-display text-sm font-black uppercase tracking-wide text-primary">Just ask</dt>
@@ -47,6 +47,10 @@ export function Landing() {
               <div className="rounded-2xl border border-primary/25 bg-background/50 p-4">
                 <dt className="font-display text-sm font-black uppercase tracking-wide text-primary">Go deep</dt>
                 <dd className="mt-1 text-sm leading-6 text-foreground/65">Set key, mode and tempo, see the chords, write riffs in tab, edit the MIDI, pick tunings and amps.</dd>
+              </div>
+              <div className="rounded-2xl border border-primary/25 bg-background/50 p-4 sm:col-span-2">
+                <dt className="font-display text-sm font-black uppercase tracking-wide text-primary">Write the words</dt>
+                <dd className="mt-1 text-sm leading-6 text-foreground/65">Lyrics live on the song, section by section. Every line shows if it fits its bars, where the stress falls and what it rhymes with. Hear a guide melody for your words, or mumble the tune and get the rhythm and words that fit.</dd>
               </div>
             </dl>
           </div>
