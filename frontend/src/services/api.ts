@@ -1,4 +1,4 @@
-import type { ChartTarget, LyricLine, Project, ProjectAnalysis, ProjectChart, ProjectLyrics, SeparationJob, StemName, TranscribedNote, WorkspaceManifestPayload, WorkspaceUpdatePayload } from '../types'
+import type { AnalysisJob, ChartTarget, LyricLine, Project, ProjectChart, ProjectLyrics, SeparationJob, StemName, TranscribedNote, WorkspaceManifestPayload, WorkspaceUpdatePayload } from '../types'
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -64,17 +64,17 @@ export const stemDownloadUrl = (projectId: string, stem: StemName): string =>
 export const stemsZipUrl = (projectId: string): string =>
   `/api/projects/${projectId}/separation/download`
 
-export async function getAnalysis(projectId: string): Promise<ProjectAnalysis | null> {
-  const response = await fetch(`/api/projects/${projectId}/analysis`)
+export async function getAnalysis(projectId: string, signal?: AbortSignal): Promise<AnalysisJob | null> {
+  const response = await fetch(`/api/projects/${projectId}/analysis`, { signal })
   if (response.status === 404) return null
   if (!response.ok) throw new Error(await readError(response))
-  return response.json() as Promise<ProjectAnalysis>
+  return response.json() as Promise<AnalysisJob>
 }
 
-export async function runAnalysis(projectId: string): Promise<ProjectAnalysis> {
-  const response = await fetch(`/api/projects/${projectId}/analysis`, { method: 'POST' })
+export async function runAnalysis(projectId: string, signal?: AbortSignal): Promise<AnalysisJob> {
+  const response = await fetch(`/api/projects/${projectId}/analysis`, { method: 'POST', signal })
   if (!response.ok) throw new Error(await readError(response))
-  return response.json() as Promise<ProjectAnalysis>
+  return response.json() as Promise<AnalysisJob>
 }
 
 export async function getLyrics(projectId: string): Promise<ProjectLyrics | null> {

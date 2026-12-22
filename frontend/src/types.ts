@@ -101,6 +101,22 @@ export interface ProjectAnalysis {
   sections: SectionResult
 }
 
+export type AnalysisJobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted'
+
+export interface AnalysisJob {
+  id: string
+  project_id: string
+  provider: string
+  status: AnalysisJobStatus
+  stage: string
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+  error_code: string | null
+  error_message: string | null
+  result: ProjectAnalysis | null
+}
+
 export type LyricsSourceAudio = 'vocals_stem' | 'original_mix'
 
 export interface LyricWord {

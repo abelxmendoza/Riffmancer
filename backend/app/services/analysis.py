@@ -2,16 +2,21 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import queue
 import shutil
 import subprocess
+import threading
+import uuid
 import wave
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 import numpy as np
 
 from app.schemas.analysis import (
+    AnalysisJob,
     ChordEvent,
     KeyChordResult,
     ProjectAnalysis,
@@ -449,28 +454,132 @@ class LocalSpectralAnalysisProvider:
         )
 
 
-class AnalysisService:
-    """Runs independent local tempo, key/chord, and section analysis jobs and persists versioned manifests."""
+class AnalysisError(RuntimeError):
+    code = "analysis_failed"
 
-    def __init__(self, repository: ProjectRepository, provider: AnalysisProvider | None = None) -> None:
+
+class ActiveAnalysisError(AnalysisError):
+    code = "analysis_already_active"
+
+
+class AnalysisQueueFullError(AnalysisError):
+    code = "analysis_queue_full"
+
+
+class AnalysisJobNotFoundError(LookupError):
+    pass
+
+
+class AnalysisManager:
+    """Persists and runs bounded, single-worker local analysis jobs."""
+
+    def __init__(
+        self,
+        repository: ProjectRepository,
+        provider: AnalysisProvider | None = None,
+        queue_size: int = 4,
+    ) -> None:
         self.repository = repository
         self.provider: AnalysisProvider = provider or LocalSpectralAnalysisProvider()
+        self._queue: queue.Queue[tuple[str, str] | None] = queue.Queue(maxsize=queue_size)
+        self._lock = threading.RLock()
+        self._closed = False
+        self._recover_unfinished_jobs()
+        self._worker = threading.Thread(target=self._work, name="riffmancer-analysis", daemon=True)
+        self._worker.start()
 
-    def get(self, project_id: str) -> ProjectAnalysis | None:
-        analysis_path = self._analysis_path(project_id)
-        if not analysis_path.is_file():
-            return None
+    def start(self, project_id: str) -> AnalysisJob:
+        project = self.repository.get(project_id)
+        with self._lock:
+            current = self._read_job(project.id, required=False)
+            if current and current.status in ("queued", "running"):
+                raise ActiveAnalysisError("An analysis job is already queued or running for this project.")
+            job = AnalysisJob(
+                id=str(uuid.uuid4()),
+                project_id=project.id,
+                provider=self.provider.name,
+                status="queued",
+                stage="Waiting for the analysis worker",
+                created_at=datetime.now(UTC),
+            )
+            self._write_job(job)
+            try:
+                self._queue.put_nowait((project.id, job.id))
+            except queue.Full as exc:
+                job.status = "failed"
+                job.stage = "Queue is full"
+                job.error_code = AnalysisQueueFullError.code
+                job.error_message = "The local analysis queue is full. Try again after another job finishes."
+                job.finished_at = datetime.now(UTC)
+                self._write_job(job)
+                raise AnalysisQueueFullError(job.error_message) from exc
+            return job
+
+    def get(self, project_id: str) -> AnalysisJob:
+        self.repository.get(project_id)
+        return cast(AnalysisJob, self._read_job(project_id, required=True))
+
+    def close(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            self._interrupt_unfinished_jobs("The app stopped before analysis finished. Start the job again.")
         try:
-            return ProjectAnalysis.model_validate_json(analysis_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+            self._queue.put_nowait(None)
+        except queue.Full:
+            pass
+        self._worker.join(timeout=2)
 
-    def analyze_project(self, project_id: str) -> ProjectAnalysis:
+    def _work(self) -> None:
+        while True:
+            item = self._queue.get()
+            try:
+                if item is None:
+                    return
+                self._run(*item)
+            finally:
+                self._queue.task_done()
+
+    def _run(self, project_id: str, job_id: str) -> None:
+        with self._lock:
+            job = cast(AnalysisJob, self._read_job(project_id, required=True))
+            if job.id != job_id or job.status != "queued" or self._closed:
+                return
+            job.status = "running"
+            job.stage = "Decoding source audio"
+            job.started_at = datetime.now(UTC)
+            self._write_job(job)
+        try:
+            result = self._analyze_project(project_id, job_id)
+            with self._lock:
+                current = cast(AnalysisJob, self._read_job(project_id, required=True))
+                if current.id != job_id or current.status != "running" or self._closed:
+                    return
+                current.status = "completed"
+                current.stage = "Tempo, key, chords, and sections are ready"
+                current.finished_at = datetime.now(UTC)
+                current.result = result
+                self._write_job(current)
+        except Exception as exc:
+            with self._lock:
+                current = cast(AnalysisJob, self._read_job(project_id, required=True))
+                if current.id != job_id or current.status == "interrupted":
+                    return
+                current.status = "failed"
+                current.stage = "Analysis failed"
+                current.finished_at = datetime.now(UTC)
+                current.error_code = exc.code if isinstance(exc, AnalysisError) else "processing_failed"
+                current.error_message = str(exc) or "Local analysis failed."
+                self._write_job(current)
+
+    def _analyze_project(self, project_id: str, job_id: str) -> ProjectAnalysis:
         project = self.repository.get(project_id)
         audio_path = self.repository.audio_path(project)
         samples, sample_rate = load_mono_audio(audio_path)
         duration_seconds = project.audio.duration_seconds or (samples.size / sample_rate if sample_rate else 0.0)
 
+        self._set_stage(project_id, job_id, "Estimating tempo")
         try:
             tempo = self.provider.analyze_tempo(samples, sample_rate)
         except Exception as exc:
@@ -481,6 +590,7 @@ class AnalysisService:
                 error_message=str(exc) or "Tempo analysis failed.",
             )
 
+        self._set_stage(project_id, job_id, "Estimating key and chords")
         try:
             harmony = self.provider.analyze_harmony(samples, sample_rate, bpm=tempo.bpm)
         except Exception as exc:
@@ -491,6 +601,7 @@ class AnalysisService:
                 error_message=str(exc) or "Key and chord analysis failed.",
             )
 
+        self._set_stage(project_id, job_id, "Finding song sections")
         try:
             sections = self.provider.analyze_sections(samples, sample_rate, duration_seconds)
         except Exception as exc:
@@ -511,8 +622,54 @@ class AnalysisService:
         )
         analysis_path = self._analysis_path(project.id)
         analysis_path.parent.mkdir(parents=True, exist_ok=True)
-        analysis_path.write_text(json.dumps(analysis.model_dump(mode="json"), indent=2), encoding="utf-8")
+        temporary = analysis_path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(analysis.model_dump(mode="json"), indent=2), encoding="utf-8")
+        os.replace(temporary, analysis_path)
         return analysis
+
+    def _set_stage(self, project_id: str, job_id: str, stage: str) -> None:
+        with self._lock:
+            job = cast(AnalysisJob, self._read_job(project_id, required=True))
+            if job.id == job_id and job.status == "running" and not self._closed:
+                job.stage = stage
+                self._write_job(job)
 
     def _analysis_path(self, project_id: str) -> Path:
         return self.repository.project_dir(project_id) / "derived" / "analysis" / "analysis-v1.json"
+
+    def _job_path(self, project_id: str) -> Path:
+        return self.repository.project_dir(project_id) / "analysis" / "job.json"
+
+    def _read_job(self, project_id: str, required: bool) -> AnalysisJob | None:
+        path = self._job_path(project_id)
+        if not path.is_file():
+            if required:
+                raise AnalysisJobNotFoundError(project_id)
+            return None
+        try:
+            return AnalysisJob.model_validate_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            if required:
+                raise AnalysisJobNotFoundError(project_id) from exc
+            return None
+
+    def _write_job(self, job: AnalysisJob) -> None:
+        path = self._job_path(job.project_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(job.model_dump(mode="json"), indent=2), encoding="utf-8")
+        os.replace(temporary, path)
+
+    def _interrupt_unfinished_jobs(self, message: str) -> None:
+        for project in self.repository.list():
+            job = self._read_job(project.id, required=False)
+            if job and job.status in ("queued", "running"):
+                job.status = "interrupted"
+                job.stage = "Interrupted when Riffmancer stopped"
+                job.error_code = "process_interrupted"
+                job.error_message = message
+                job.finished_at = datetime.now(UTC)
+                self._write_job(job)
+
+    def _recover_unfinished_jobs(self) -> None:
+        self._interrupt_unfinished_jobs("Riffmancer restarted before analysis finished. Start the job again.")
