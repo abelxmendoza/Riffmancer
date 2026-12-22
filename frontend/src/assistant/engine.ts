@@ -6,6 +6,8 @@ import { NOTE_NAMES, SCALE_LABELS, type ScaleName } from '../beatmaker/theory'
 import { isBeatRoute, type Route } from '../lib/route'
 import { STEM_FOCUS_PRESETS } from '../practice/stemPresets'
 import type { StemFocusPresetId } from '../practice/types'
+import { findVocalFxPreset, type VocalFxRecipe } from '../practice/vocalFx'
+import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../practice/vocalGuide'
 import type { BeatAction, BeatStatus, SynthTweak, WorkstationAction } from './bus'
 import { ASSISTANT_NAME } from './persona'
 
@@ -25,6 +27,10 @@ export type FretSuggestion =
     presetId: StemFocusPresetId
     label: string
     description: string
+  }
+  | {
+    kind: 'vocalFx'
+    recipe: VocalFxRecipe
   }
 
 export interface Reply {
@@ -241,6 +247,85 @@ function matchVocalOrPracticeCommand(text: string, context: EngineContext): Repl
   if (/\b(record|start)\b.*\b(vocal overdub|vocals?|singing)\b|\boverdub vocals?\b/.test(text)) {
     workstationActions.push({ type: 'startVocalOverdub' })
     said.push('triggered synchronized vocal overdub recording against the active track')
+  }
+
+  // Sound out a local melodic vocal guide phrase
+  if (
+    /\b(sound out|hum|sing)\b.*\b(vocal|melody|chorus|verse|hook|idea|part|line)\b/.test(text)
+    || /\b(vocal guide|guide voice|melody guide|sing something)\b/.test(text)
+  ) {
+    const style: VocalGuideStyle | undefined = /\bpost[\s-]?punk\b/.test(text)
+      ? 'post-punk'
+      : /\b(ballad|slow)\b/.test(text)
+        ? 'ballad'
+        : /\b(anthem|chorus|big)\b/.test(text)
+          ? 'anthem'
+          : /\bhook\b/.test(text)
+            ? 'hook'
+            : undefined
+    const register: VocalGuideRegister | undefined = /\bbaritone\b/.test(text)
+      ? 'baritone'
+      : /\btenor\b/.test(text)
+        ? 'tenor'
+        : /\balto\b/.test(text)
+          ? 'alto'
+          : /\bsoprano\b/.test(text)
+            ? 'soprano'
+            : undefined
+    const vowel: VocalGuideVowel | undefined = /\b(hum|mmm)\b/.test(text)
+      ? 'mmm'
+      : /\baah\b/.test(text)
+        ? 'aah'
+        : /\booh\b/.test(text)
+          ? 'ooh'
+          : undefined
+    workstationActions.push({ type: 'soundOutVocal', style, register, vowel })
+    said.push('sounding out an editable melodic vocal guide idea in your key')
+  }
+
+  // Analyze recorded vocal take (pitch, tone, delivery, phrasing + custom FX recommendations)
+  if (
+    /\b(analyze|listen to|check|critique|review|coach|rate)\b.*\b(vocals?|voice|singing|take)\b/.test(text)
+    || /\bhow (did|do) my (vocals?|voice|singing|take) sound\b/.test(text)
+    || /\b(suggest|recommend)\b.*\b(vocal (fx|effects?|chain|tone)|effects? for my (vocals?|voice))\b/.test(text)
+    || /\bvocal coach\b/.test(text)
+  ) {
+    workstationActions.push({ type: 'analyzeVocalTake' })
+    said.push('listening to your latest vocal take locally for pitch, tone, delivery, and FX tips')
+  }
+
+  // Direct vocal FX recipe commands
+  const fxCard = (id: string): FretSuggestion => ({ kind: 'vocalFx', recipe: findVocalFxPreset(id) })
+  if (/\b(post[\s-]?punk vocals?|slapback( vocals?| echo)?|add slapback)\b/.test(text)) {
+    const recipe = findVocalFxPreset('post-punk-slap')
+    workstationActions.push({ type: 'applyVocalFx', recipe })
+    said.push(`applied ${recipe.label} to your vocal playback chain`)
+    suggestions.push(fxCard('post-punk-slap'), fxCard('grit-punch'), fxCard('dreamy-wash'))
+  } else if (/\b(muddy vocals?|boxy vocals?|de-?mud vocals?|fix (the )?mud(dy)? vocals?|clearer vocals?)\b/.test(text)) {
+    const recipe = findVocalFxPreset('de-mud-presence')
+    workstationActions.push({ type: 'applyVocalFx', recipe })
+    said.push(`applied ${recipe.label} to clean up 320 Hz boxiness`)
+    suggestions.push(fxCard('de-mud-presence'), fxCard('clean'), fxCard('post-punk-slap'))
+  } else if (/\b(sibilance|de-?ess(er)? vocals?|harsh vocals?|smooth vocals?)\b/.test(text)) {
+    const recipe = findVocalFxPreset('de-ess-smooth')
+    workstationActions.push({ type: 'applyVocalFx', recipe })
+    said.push(`applied ${recipe.label} to tame 7 kHz sibilance`)
+    suggestions.push(fxCard('de-ess-smooth'), fxCard('clean'), fxCard('room'))
+  } else if (/\b(gritty vocals?|metal vocals?|punk vocals?|vocal grit|vocal saturation|vocal drive)\b/.test(text)) {
+    const recipe = findVocalFxPreset('grit-punch')
+    workstationActions.push({ type: 'applyVocalFx', recipe })
+    said.push(`applied ${recipe.label} for tight vocal punch and subtle saturation`)
+    suggestions.push(fxCard('grit-punch'), fxCard('post-punk-slap'), fxCard('clean'))
+  } else if (/\b(dreamy vocals?|vocal reverb|spacious vocals?|shoegaze vocals?)\b/.test(text)) {
+    const recipe = findVocalFxPreset('dreamy-wash')
+    workstationActions.push({ type: 'applyVocalFx', recipe })
+    said.push(`applied ${recipe.label} for spacious vocal ambience`)
+    suggestions.push(fxCard('dreamy-wash'), fxCard('room'), fxCard('post-punk-slap'))
+  } else if (/\b(raw vocals?|dry vocals?|reset vocal (fx|effects?|chain))\b/.test(text)) {
+    const recipe = findVocalFxPreset('raw')
+    workstationActions.push({ type: 'applyVocalFx', recipe })
+    said.push('reset vocal playback FX to Raw / Dry')
+    suggestions.push(fxCard('clean'), fxCard('room'))
   }
 
   if (workstationActions.length === 0) return undefined
@@ -539,11 +624,11 @@ export function chipsFor(route: Route, beat: BeatStatus): string[] {
   }
   if (route === 'stems' || route === 'practice' || route === 'mix') {
     return [
+      'Sound out a vocal melody',
+      'Analyze my vocal take',
+      'Post punk vocals',
       'Vocal rehearsal setup',
       'Karaoke mode',
-      'Guide vocals',
-      'Solo vocals',
-      'Drop 2 semitones for vocals',
       'Extract lyrics',
     ]
   }

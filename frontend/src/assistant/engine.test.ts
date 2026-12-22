@@ -180,5 +180,32 @@ describe('assistant brain', () => {
 
     const overdub = respond('record a vocal overdub', { ...ctx, route: 'practice' })
     expect(overdub.workstationActions).toEqual([{ type: 'startVocalOverdub' }])
+
+    const coach = respond('analyze my vocal take', { ...ctx, route: 'practice' })
+    expect(coach.workstationActions).toEqual([{ type: 'analyzeVocalTake' }])
+
+    const questionCoach = respond('how did my vocals sound?', { ...ctx, route: 'practice' })
+    expect(questionCoach.workstationActions).toEqual([{ type: 'analyzeVocalTake' }])
+
+    const postPunkVox = respond('post punk vocals', { ...ctx, route: 'practice' })
+    expect(postPunkVox.workstationActions?.[0]).toMatchObject({ type: 'applyVocalFx', recipe: { id: 'post-punk-slap' } })
+    expect(postPunkVox.suggestions?.[0]).toMatchObject({ kind: 'vocalFx', recipe: { id: 'post-punk-slap' } })
+
+    const mudVox = respond('fix muddy vocals', { ...ctx, route: 'practice' })
+    expect(mudVox.workstationActions?.[0]).toMatchObject({ type: 'applyVocalFx', recipe: { id: 'de-mud-presence' } })
+
+    const sibVox = respond('tame sibilance', { ...ctx, route: 'practice' })
+    expect(sibVox.workstationActions?.[0]).toMatchObject({ type: 'applyVocalFx', recipe: { id: 'de-ess-smooth' } })
+
+    const grittyVox = respond('gritty vocals', { ...ctx, route: 'practice' })
+    expect(grittyVox.workstationActions?.[0]).toMatchObject({ type: 'applyVocalFx', recipe: { id: 'grit-punch' } })
+
+    const guide = respond('hum a post punk baritone melody', { ...ctx, route: 'practice' })
+    expect(guide.workstationActions?.[0]).toEqual({
+      type: 'soundOutVocal',
+      style: 'post-punk',
+      register: 'baritone',
+      vowel: 'mmm',
+    })
   })
 })

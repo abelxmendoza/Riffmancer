@@ -3,6 +3,8 @@ import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/f
 import type { KeyboardMode } from '../beatmaker/input/keymap'
 import type { ScaleName } from '../beatmaker/theory'
 import type { StemFocusPresetId } from '../practice/types'
+import type { VocalFxRecipe } from '../practice/vocalFx'
+import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../practice/vocalGuide'
 
 /** Things the assistant can do to the Beat Maker. */
 export type BeatAction =
@@ -33,6 +35,9 @@ export type WorkstationAction =
   | { type: 'extractLyrics' }
   | { type: 'openVocalTuner' }
   | { type: 'startVocalOverdub' }
+  | { type: 'analyzeVocalTake' }
+  | { type: 'applyVocalFx'; recipe: VocalFxRecipe; takeId?: string }
+  | { type: 'soundOutVocal'; style?: VocalGuideStyle; register?: VocalGuideRegister; vowel?: VocalGuideVowel }
 
 export type SynthTweak = 'darker' | 'brighter' | 'heavier' | 'cleaner' | 'spacier' | 'drier' | 'wider'
 

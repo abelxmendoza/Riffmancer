@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { registerWorkstationHandler } from '../../assistant/bus'
+import { getBeatStatus, registerWorkstationHandler } from '../../assistant/bus'
 import { PracticeMetronome } from '../../audio/Metronome'
 import type { StemLoopRange } from '../../audio/SharedStemTransport'
 import { getTuning, TUNINGS, type TuningId } from '../../beatmaker/fretboard'
@@ -15,6 +15,7 @@ import {
   savePracticeState,
 } from '../../practice/store'
 import type { LoopRegion, PracticeProjectState, StemFocusPresetId } from '../../practice/types'
+import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../../practice/vocalGuide'
 import type { Project } from '../../types'
 import { InstrumentTuner, type TunerMode, type VocalSongKey } from '../beatmaker/InstrumentTuner'
 import { ProjectLibrary } from '../ProjectLibrary'
@@ -24,6 +25,7 @@ import { PracticeControlsBar } from './PracticeControlsBar'
 import { SongMapPanel } from './SongMapPanel'
 import { StatusBadge } from './StatusBadge'
 import { TakeComparisonPanel } from './TakeComparisonPanel'
+import { VocalGuidePanel } from './VocalGuidePanel'
 import { VocalPrompterPanel } from './VocalPrompterPanel'
 
 interface PracticeWorkspaceProps {
@@ -61,6 +63,13 @@ export function PracticeWorkspace({
   const [stemPresetRequest, setStemPresetRequest] = useState<{ presetId: StemFocusPresetId; seq: number } | undefined>(undefined)
   const [lyricsTrigger, setLyricsTrigger] = useState(0)
   const [overdubTrigger, setOverdubTrigger] = useState(0)
+  const [analyzeTrigger, setAnalyzeTrigger] = useState(0)
+  const [soundOutTrigger, setSoundOutTrigger] = useState<{
+    seq: number
+    style?: VocalGuideStyle
+    register?: VocalGuideRegister
+    vowel?: VocalGuideVowel
+  }>({ seq: 0 })
   const [practice, setPractice] = useState<PracticeProjectState>(() =>
     selected ? loadPracticeState(selected.id, selected.audio.duration_seconds) : defaultPracticeState('none'),
   )
@@ -121,6 +130,19 @@ export function PracticeWorkspace({
         break
       case 'startVocalOverdub':
         setOverdubTrigger((n) => n + 1)
+        break
+      case 'analyzeVocalTake':
+        setAnalyzeTrigger((n) => n + 1)
+        break
+      case 'applyVocalFx':
+        break
+      case 'soundOutVocal':
+        setSoundOutTrigger((prev) => ({
+          seq: prev.seq + 1,
+          style: action.style,
+          register: action.register,
+          vowel: action.vowel,
+        }))
         break
     }
   }), [])
@@ -246,6 +268,14 @@ export function PracticeWorkspace({
           </section>
         )}
 
+        {/* Melodic Guide Voice (local browser formant synth) */}
+        <VocalGuidePanel
+          root={detectedKey?.root ?? getBeatStatus().root}
+          scale={detectedKey?.scale ?? getBeatStatus().scale}
+          bpm={practice.metronomeBpm}
+          soundOutTrigger={soundOutTrigger}
+        />
+
         {/* Instrument & Vocal Setup (Tuner + Pitch Guide) & Take Overdub / Comparison */}
         <div className="grid gap-5 xl:grid-cols-2">
           <section aria-label="Instrument and vocal setup" className="space-y-3 rounded-2xl border border-foreground/10 bg-surface p-4">
@@ -284,6 +314,9 @@ export function PracticeWorkspace({
               currentTime={currentTime}
               metronomeBpm={practice.metronomeBpm}
               overdubTrigger={overdubTrigger}
+              analyzeTrigger={analyzeTrigger}
+              songKey={detectedKey}
+              genreId={getBeatStatus().genreId}
               onSeekProject={seekTo}
             />
 

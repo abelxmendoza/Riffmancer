@@ -8,7 +8,8 @@ import { presetCatalog } from '../../beatmaker/presets/catalog'
 import { NOTE_NAMES } from '../../beatmaker/theory'
 import { isFeatureEnabled } from '../../lib/features'
 import { hrefFor, type Route } from '../../lib/route'
-import { getTakes, ingestTake, subscribeTakes } from '../../takes/store'
+import { findVocalFxPreset } from '../../practice/vocalFx'
+import { analyzeStoredTake, getTakes, ingestTake, subscribeTakes, updateTakeSettings } from '../../takes/store'
 import { StatusBadge } from '../workstation/StatusBadge'
 import { FretBot } from './FretBot'
 import { FretRecorder } from './FretRecorder'
@@ -161,6 +162,7 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
 
     if (reply.navigate && reply.navigate !== route) window.location.hash = hrefFor(reply.navigate)
     let botText = reply.text
+    let botSuggestions = reply.suggestions
     for (const action of reply.actions) {
       if (action.type === 'ingestTake') {
         const latest = getTakes()[0]
@@ -173,10 +175,38 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
         dispatchBeat(action)
       }
     }
+
+    const wantsVocalAnalysis = (reply.workstationActions ?? []).some((action) => action.type === 'analyzeVocalTake')
     for (const action of reply.workstationActions ?? []) {
+      if (action.type === 'applyVocalFx') {
+        const targetTake = getTakes().find((t) => t.source === 'mic') ?? getTakes()[0]
+        if (targetTake) {
+          updateTakeSettings(targetTake.id, { vocalFx: action.recipe })
+        }
+      }
       dispatchWorkstation(action)
     }
-    setMessages((current) => [...current, { id: nextId.current++, from: 'bot', text: botText, suggestions: reply.suggestions }])
+
+    if (wantsVocalAnalysis) {
+      const targetTake = getTakes().find((t) => t.source === 'mic') ?? getTakes()[0]
+      if (!targetTake) {
+        botText = 'No vocal take recorded yet — hit "Record vocal overdub" in Practice (or open the Recorder dock), sing a phrase, and ask me again!'
+      } else {
+        try {
+          const report = await analyzeStoredTake(targetTake.id, { genreId: status.genreId })
+          const pitchLine = report.pitch.lowNote && report.pitch.highNote
+            ? `Pitch: ${report.pitch.lowNote}–${report.pitch.highNote} (${report.pitch.meanCentsOffset > 0 ? '+' : ''}${report.pitch.meanCentsOffset}¢ avg)`
+            : `Pitch: ${report.pitch.registerLabel}`
+          const tips = report.coachingTips.slice(0, 2).map((tip) => `• ${tip}`).join('\n')
+          botText = `Analyzed "${targetTake.name}" locally:\n${pitchLine} · Tone: ${report.tone.profile} · Delivery: ${report.delivery.profile} · ${report.phrasing.phraseCount} phrase(s)\n${tips}`
+          botSuggestions = report.recommendedFx.map((recipe) => ({ kind: 'vocalFx' as const, recipe }))
+        } catch (reason) {
+          botText = reason instanceof Error ? `Could not analyze "${targetTake.name}": ${reason.message}` : 'Could not analyze vocal take.'
+        }
+      }
+    }
+
+    setMessages((current) => [...current, { id: nextId.current++, from: 'bot', text: botText, suggestions: botSuggestions }])
     setFlash({ mood: reply.mood, until: Date.now() + (reply.mood === 'confused' ? 3000 : 2400) })
   }, [busy, live, messages, route, setChatOpen])
   sendRef.current = send
@@ -185,6 +215,11 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
     if (suggestion.kind === 'preset') {
       dispatchBeat({ type: 'preset', part: suggestion.part, patchName: suggestion.patchName })
       setAppliedKey(`${suggestion.part}:${suggestion.patchName}`)
+    } else if (suggestion.kind === 'vocalFx') {
+      const targetTake = getTakes().find((t) => t.source === 'mic') ?? getTakes()[0]
+      if (targetTake) updateTakeSettings(targetTake.id, { vocalFx: suggestion.recipe })
+      dispatchWorkstation({ type: 'applyVocalFx', recipe: suggestion.recipe, takeId: targetTake?.id })
+      setAppliedKey(`fx:${suggestion.recipe.id}`)
     } else {
       dispatchWorkstation({ type: 'stemPreset', presetId: suggestion.presetId })
       setAppliedKey(`stem:${suggestion.presetId}`)
@@ -269,6 +304,46 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
                               className="rounded-full border border-foreground/15 px-2 py-1 text-[10px] font-bold text-foreground/60 hover:text-foreground"
                             >
                               Undo
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    }
+                    if (suggestion.kind === 'vocalFx') {
+                      const key = `fx:${suggestion.recipe.id}`
+                      const isApplied = appliedKey === key
+                      return (
+                        <div key={`${key}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-foreground/15 bg-surface px-2.5 py-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-black text-foreground">{suggestion.recipe.label}</span>
+                              <span className="rounded-full bg-secondary/15 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-secondary">Vocal FX</span>
+                            </div>
+                            <p className="truncate text-[11px] text-foreground/55">{suggestion.recipe.description}</p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => applySuggestion(suggestion)}
+                              className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+                                isApplied ? 'bg-secondary text-background' : 'bg-primary text-background hover:bg-secondary'
+                              }`}
+                            >
+                              {isApplied ? 'Applied ✓' : 'Apply FX'}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Reset vocal FX to raw"
+                              onClick={() => {
+                                const raw = findVocalFxPreset('raw')
+                                const targetTake = getTakes().find((t) => t.source === 'mic') ?? getTakes()[0]
+                                if (targetTake) updateTakeSettings(targetTake.id, { vocalFx: raw })
+                                dispatchWorkstation({ type: 'applyVocalFx', recipe: raw, takeId: targetTake?.id })
+                                setAppliedKey(null)
+                              }}
+                              className="rounded-full border border-foreground/15 px-2 py-1 text-[10px] font-bold text-foreground/60 hover:text-foreground"
+                            >
+                              Dry
                             </button>
                           </div>
                         </div>
