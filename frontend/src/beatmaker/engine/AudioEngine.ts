@@ -35,6 +35,7 @@ export class AudioEngine<T extends Ticker = Conductor> {
   private readonly liveKit = new DrumKit()
   private readonly channels: Record<SynthPart, SynthChannel>
   private readonly liveChords: SynthChannel
+  private readonly liveBass: SynthChannel
   private readonly mixers: Record<MixPart, Tone.Volume>
   private repeatId?: number
   private recording = false
@@ -61,7 +62,9 @@ export class AudioEngine<T extends Ticker = Conductor> {
       lead: new SynthChannel(patches.lead, 10),
     }
     this.liveChords = new SynthChannel(patches.chords, 12)
+    this.liveBass = new SynthChannel(patches.bass, 6)
     this.channels.bass.output.connect(this.mixers.bass)
+    this.liveBass.output.connect(this.mixers.bass)
     this.channels.chords.output.connect(this.mixers.chords)
     this.liveChords.output.connect(this.mixers.chords)
     this.channels.lead.output.connect(this.mixers.lead)
@@ -204,9 +207,27 @@ export class AudioEngine<T extends Ticker = Conductor> {
     publishStage({ kind: 'off', part: 'lead', notes: [note] })
   }
 
+  pressBass(notes: number[], velocity: number) {
+    this.liveBass.press(notes, velocity)
+  }
+
+  releaseBass(notes: number[]) {
+    this.liveBass.release(notes)
+  }
+
+  /** One-shot strum across strings with a slight low-to-high stagger so it rings like a picked chord. */
+  strum(notes: number[], velocity: number, target: 'chords' | 'bass' = 'chords', duration = 0.55) {
+    const channel = target === 'bass' ? this.liveBass : this.liveChords
+    const now = Tone.immediate()
+    notes.forEach((note, index) => {
+      channel.play([note], duration, now + index * 0.016, velocity)
+    })
+  }
+
   applyPatch(part: SynthPart, patch: SynthPatch) {
     this.channels[part].applyPatch(patch)
     if (part === 'chords') this.liveChords.applyPatch(patch)
+    if (part === 'bass') this.liveBass.applyPatch(patch)
   }
 
   applyKit(kit: KitPatch) {
@@ -271,6 +292,7 @@ export class AudioEngine<T extends Ticker = Conductor> {
     this.liveKit.dispose()
     Object.values(this.channels).forEach((channel) => channel.dispose())
     this.liveChords.dispose()
+    this.liveBass.dispose()
     Object.values(this.mixers).forEach((node) => node.dispose())
     this.master.dispose()
     this.masterVolume.dispose()
