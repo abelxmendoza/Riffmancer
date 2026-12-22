@@ -16,6 +16,7 @@ export const NAV_GROUPS: NavGroup[] = [
   { id: 'play', label: 'Play', pages: [
     { route: 'riff', label: 'Riff Lab', about: 'Record a riff, get notes and tabs, jam with Fret' },
     { route: 'learn', label: 'Learn', about: "Learn the bass part of Fret's songs" },
+    { route: 'practice', label: 'Practice', about: 'Loop a part of a song, slow it down, tune up, sing over it (needs Riffmancer on your computer)' },
     { route: 'live', label: 'Live', about: 'Setlists of your own songs (needs Riffmancer on your computer)' },
   ] },
   { id: 'record', label: 'Record', pages: [

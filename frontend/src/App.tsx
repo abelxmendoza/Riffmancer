@@ -15,6 +15,7 @@ import { BuildBanner } from './components/BuildBanner'
 import { BuildStatus } from './components/BuildStatus'
 import { LyricSheet } from './components/lyrics/LyricSheet'
 import { LearnScreen } from './components/learn/LearnScreen'
+import { PracticePage } from './components/practice/PracticePage'
 
 /**
  * Create (songs, incl. Play along), Riff Lab (your playing), Studio (vocals),
@@ -36,6 +37,7 @@ export default function App() {
         {route === 'studio' && <Studio />}
         {route === 'player' && <Player />}
         {route === 'live' && <LiveMode />}
+        {route === 'practice' && <PracticePage />}
         {route === 'instruments' && <InstrumentsPage />}
         {route === 'library' && <Library />}
         {route === 'status' && <BuildStatus />}

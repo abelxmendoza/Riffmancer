@@ -224,3 +224,32 @@ export const START_RECORDING_EVENT = 'riffmancer:start-recording'
 export function startFretRecording(purpose?: string) {
   window.dispatchEvent(new CustomEvent<string | undefined>(START_RECORDING_EVENT, { detail: purpose }))
 }
+
+/** Things Fret can do on the Practice page (stems, speed, pitch, lyrics, tuner, overdub). */
+export type PracticeAction =
+  | { type: 'stemPreset'; presetId: import('../practice/types').StemFocusPresetId }
+  | { type: 'pitchShift'; semitones?: number; delta?: number }
+  | { type: 'speed'; rate?: number; delta?: number }
+  | { type: 'extractLyrics' }
+  | { type: 'openVocalTuner' }
+  | { type: 'startVocalOverdub' }
+
+let practiceHandler: ((action: PracticeAction) => void) | undefined
+const practiceQueue: PracticeAction[] = []
+
+/** Sends an action to the Practice page, or holds it until the page is on screen. */
+export function dispatchPractice(action: PracticeAction) {
+  if (practiceHandler) practiceHandler(action)
+  else practiceQueue.push(action)
+}
+
+export function registerPracticeHandler(next: (action: PracticeAction) => void): () => void {
+  practiceHandler = next
+  for (const action of practiceQueue.splice(0)) next(action)
+  return () => { if (practiceHandler === next) practiceHandler = undefined }
+}
+
+/** The Practice page's record buttons use Fret's one recorder; Fret asks what the take is for. */
+export function openRecorder() {
+  startFretRecording()
+}

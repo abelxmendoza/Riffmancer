@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 
-export type Route = 'home' | 'create' | 'riff' | 'beats' | 'studio' | 'player' | 'stems' | 'live' | 'workstation' | 'library' | 'status' | 'learn' | 'lyrics' | 'instruments' | 'drums'
+export type Route = 'home' | 'create' | 'riff' | 'beats' | 'studio' | 'player' | 'stems' | 'live' | 'workstation' | 'library' | 'status' | 'learn' | 'lyrics' | 'instruments' | 'drums' | 'practice'
 
-const ROUTES: Record<string, Route> = { '': 'home', '#/': 'home', '#/create': 'create', '#/riff': 'riff', '#/studio': 'studio', '#/player': 'player', '#/live': 'live', '#/library': 'library', '#/status': 'status', '#/learn': 'learn', '#/lyrics': 'lyrics', '#/instruments': 'instruments' }
+const ROUTES: Record<string, Route> = { '': 'home', '#/': 'home', '#/create': 'create', '#/riff': 'riff', '#/studio': 'studio', '#/player': 'player', '#/live': 'live', '#/library': 'library', '#/status': 'status', '#/learn': 'learn', '#/lyrics': 'lyrics', '#/instruments': 'instruments', '#/practice': 'practice' }
 
 /** Pages that were merged into others: the Jam keyboard lives in Create, stem splitting in the Player, the Keys workstation in Instruments. */
 const MOVED: Partial<Record<Route, Route>> = { beats: 'create', stems: 'player', workstation: 'instruments', drums: 'instruments' }

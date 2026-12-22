@@ -4,7 +4,7 @@ import { dispatchJam } from '../../jam/bus'
 import { jamReplyText, parseJamAsk } from '../../jam/words'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyThemeRequest } from '../../theme/store'
-import { ASK_FRET_EVENT, startFretRecording, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
+import { ASK_FRET_EVENT, startFretRecording, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, dispatchPractice, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
 import { chipsFor, normalize, respond, type Mood } from '../../assistant/engine'
 import { addBot, addUser, clearMessages, historyForLive, markDone, resolveMessage, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
 import { isLyricAsk } from '../../lyrics/fretLyrics'
@@ -21,6 +21,7 @@ import { RIFF_LAB } from '../../riff/riffBrain'
 import { deliverAudio, openAddAudio, type AudioPurpose } from '../audio/addAudioBus'
 import { recordingFor } from '../../assistant/recordings'
 import { handleSoundChat } from '../../assistant/soundChatRun'
+import { practiceCommand } from '../../assistant/practiceChat'
 import { MicButton } from './MicButton'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
@@ -79,6 +80,11 @@ export function routeElsewhere(text: string, route: Route): boolean {
     const tab = instrumentTabFor(lower) ?? 'keys'
     addBot(`🎛️ Opening Instruments → ${tab.charAt(0).toUpperCase()}${tab.slice(1)}: pick the sound, play it over your song, then use it.`)
     openInstrument(tab)
+    return true
+  }
+  if (route !== 'practice' && /\b(go|take me|open|show|switch)\b.*\bpractice( page)?\b/.test(lower)) {
+    addBot('🎚️ Opening Practice: loop the hard part, slow it down, tune up and sing over a real song.')
+    window.location.hash = hrefFor('practice')
     return true
   }
   const studioAsk = MUTE_VOCALS.test(lower) ? 'muteVocals' : PICK_PRESETS.test(lower) && !NAMED_PRESET.test(lower) ? 'pickPresets' : undefined
@@ -287,6 +293,9 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       startFretRecording('beatbox')
       return
     }
+    // Practice page: stems, speed, pitch, lyrics, vocal pitch guide, overdubs.
+    const practice = route === 'practice' ? practiceCommand(text) : undefined
+    if (practice) { practice.actions.forEach(dispatchPractice); addBot(`🎚️ ${practice.said}`); return }
     // One instrument's sound ("different drums", "deeper kick"): Create's brain does this itself.
     if (route !== 'create' && handleSoundChat(text)) return
     if (routeElsewhere(text, route)) return

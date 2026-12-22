@@ -1,4 +1,4 @@
-import type { Project, SeparationJob, StemName, TranscriptionJob } from '../types'
+import type { LyricLine, Project, ProjectAnalysis, ProjectLyrics, SeparationJob, StemName, TranscriptionJob } from '../types'
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -92,4 +92,40 @@ export async function fetchControlStatus(): Promise<{ enabled: boolean; queued: 
   const response = await fetch('/api/control/status')
   if (!response.ok) throw new Error(await readError(response))
   return response.json() as Promise<{ enabled: boolean; queued: number }>
+}
+
+export async function getAnalysis(projectId: string): Promise<ProjectAnalysis | null> {
+  const response = await fetch(`/api/projects/${projectId}/analysis`)
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectAnalysis>
+}
+
+export async function runAnalysis(projectId: string): Promise<ProjectAnalysis> {
+  const response = await fetch(`/api/projects/${projectId}/analysis`, { method: 'POST' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectAnalysis>
+}
+
+export async function getLyrics(projectId: string): Promise<ProjectLyrics | null> {
+  const response = await fetch(`/api/projects/${projectId}/lyrics`)
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectLyrics>
+}
+
+export async function extractLyrics(projectId: string, model: 'tiny' | 'base' | 'small' = 'base'): Promise<ProjectLyrics> {
+  const response = await fetch(`/api/projects/${projectId}/lyrics?model=${model}`, { method: 'POST' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectLyrics>
+}
+
+export async function saveLyrics(projectId: string, lines: LyricLine[]): Promise<ProjectLyrics> {
+  const response = await fetch(`/api/projects/${projectId}/lyrics`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lines }),
+  })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectLyrics>
 }

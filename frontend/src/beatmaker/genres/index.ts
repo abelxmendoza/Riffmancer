@@ -23,7 +23,7 @@ import { reggaeton } from './reggaeton'
 import { acoustic, rock, ROCK_KIND_LIST } from './rock'
 import { MORE_METAL_KINDS } from './metalMore'
 import { EXTRA_PATCHES } from './patches'
-import type { GenreDefinition, SynthPatch } from './types'
+import type { GenreDefinition, GenreVariationLibrary, SynthPatch } from './types'
 
 export * from './types'
 export { DEFAULT_KIT, DEFAULT_PATCH } from './patches'
@@ -61,6 +61,25 @@ export function kindsOf(id: string): GenreDefinition[] {
 
 export function getGenre(id: string): GenreDefinition {
   return GENRES.find((genre) => genre.id === id) ?? GENRES[0]
+}
+
+/** Converts a legacy one-loop genre into the same phrase-library shape used by generated arrangements. */
+export function variationLibraryFor(genre: GenreDefinition): GenreVariationLibrary {
+  if (genre.variations) return genre.variations
+  const section = (kind: 'intro' | 'verse' | 'chorus' | 'outro', bars: 2 | 4) => ({
+    kind, bars, drums: 'default-drums', bass: 'default-bass', riff: 'default-riff', chords: 'default-chords',
+  })
+  return {
+    progressions: [{ id: 'default-progression', label: 'Original progression', degrees: [...genre.progression] }],
+    structures: [{
+      id: 'default-structure', label: 'Original song',
+      sections: [section('intro', 2), section('verse', 4), section('chorus', 4), section('outro', 2)],
+    }],
+    drums: [{ id: 'default-drums', label: 'Original beat', pattern: genre.drums.main }],
+    bass: [{ id: 'default-bass', label: 'Original bass', pattern: genre.bass }],
+    riffs: [{ id: 'default-riff', label: 'No backing riff', pattern: '................' }],
+    chords: [{ id: 'default-chords', label: 'Original chords', pattern: genre.chords }],
+  }
 }
 
 /** Every synth sound available in the synth panel: each genre's lead, chord, and bass sounds plus extras. */

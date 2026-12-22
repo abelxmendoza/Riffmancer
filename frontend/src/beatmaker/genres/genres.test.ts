@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DRUM_VOICES, GENRES, allPatches } from '.'
+import { DRUM_VOICES, GENRES, allPatches, variationLibraryFor } from '.'
+import { validateVariationLibrary } from '../arrangement/validation'
 
 const DRUM_CHARS = /^[Xxo.]{16}$/
 const BASS_CHARS = /^[Rr3578.-]{16}$/
@@ -38,5 +39,48 @@ describe('genre registry', () => {
     const names = allPatches().map((patch) => patch.name)
     expect(new Set(names).size).toBe(names.length)
     for (const genre of GENRES) expect(names).toContain(genre.sounds.lead.name)
+  })
+
+  it('normalizes every legacy genre into a structurally valid variation library', () => {
+    for (const genre of GENRES) {
+      const normalized = { ...genre, variations: variationLibraryFor(genre) }
+      expect(validateVariationLibrary(normalized), genre.name).toEqual([])
+      if (!genre.variations) {
+        expect(normalized.variations.progressions).toHaveLength(1)
+        expect(normalized.variations.structures).toHaveLength(1)
+      }
+    }
+  })
+
+  // Curated variation libraries and riff patches came from the arrangement work, which covered the
+  // original six primary genres; newer genres fall back to variationLibraryFor's single-choice library.
+  const CURATED = ['post-punk', 'metal', 'punk', 'drum-and-bass', 'reggaeton']
+  it('gives the curated genres multiple validated song and part choices', () => {
+    for (const genre of GENRES.filter((candidate) => CURATED.includes(candidate.id))) {
+      expect(genre.variations, `${genre.name} variations`).toBeDefined()
+      const library = variationLibraryFor(genre)
+      expect(validateVariationLibrary({ ...genre, variations: library }), genre.name).toEqual([])
+      expect(library.progressions.length, `${genre.name} progressions`).toBeGreaterThanOrEqual(2)
+      expect(library.structures.length, `${genre.name} structures`).toBeGreaterThanOrEqual(2)
+      for (const phrases of [library.drums, library.bass, library.riffs, library.chords]) {
+        expect(phrases.length, genre.name).toBeGreaterThanOrEqual(2)
+        expect(new Set(phrases.map((phrase) => phrase.id)).size).toBe(phrases.length)
+      }
+      for (const structure of library.structures) {
+        expect(structure.sections.some((section) => section.kind === 'verse')).toBe(true)
+        expect(structure.sections.some((section) => section.kind === 'chorus')).toBe(true)
+      }
+    }
+  })
+
+  it('ships a distinct riff patch and avoids harsh stacked default effects', () => {
+    for (const genre of GENRES.filter((candidate) => CURATED.includes(candidate.id))) {
+      expect(genre.sounds.riff, `${genre.name} riff patch`).toBeDefined()
+      const patches = [genre.sounds.bass, genre.sounds.chords, genre.sounds.lead, genre.sounds.riff!]
+      for (const sound of patches) {
+        if (genre.id !== 'metal') expect(sound.drive, `${genre.name} ${sound.name} drive`).toBeLessThanOrEqual(0.7)
+        if (sound.drive > 0.5) expect(sound.delay > 0.4 && sound.reverb > 0.4, sound.name).toBe(false)
+      }
+    }
   })
 })
