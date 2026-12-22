@@ -9,7 +9,7 @@ import { Player } from './components/player/Player'
 import { CreateScreen } from './components/create/CreateScreen'
 import { RiffLab } from './components/riff/RiffLab'
 import { LiveMode } from './components/live/LiveMode'
-import { Workstation } from './components/workstation/Workstation'
+import { InstrumentsPage } from './components/instruments/InstrumentsPage'
 import { Library } from './components/library/Library'
 import { BuildBanner } from './components/BuildBanner'
 import { BuildStatus } from './components/BuildStatus'
@@ -36,7 +36,7 @@ export default function App() {
         {route === 'studio' && <Studio />}
         {route === 'player' && <Player />}
         {route === 'live' && <LiveMode />}
-        {route === 'workstation' && <Workstation />}
+        {route === 'instruments' && <InstrumentsPage />}
         {route === 'library' && <Library />}
         {route === 'status' && <BuildStatus />}
       </div>

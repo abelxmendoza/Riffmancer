@@ -1,3 +1,4 @@
+import type { BassRig } from './bassRig'
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
 import type { SongMix } from '../mix/plan'
 import { DRUM_VOICES, type DrumPatternText, type KitPatch, type SynthPatch } from '../beatmaker/genres'
@@ -171,6 +172,8 @@ export interface SongSpec {
   songKit?: SongKit
   /** The electric guitar's tuning and amp (song/guitar.ts). Chords on a guitar are voiced for the tuning. */
   guitar?: GuitarSetup
+  /** The bass and amp (song/bassRig.ts), when one was picked on the Instruments page or asked for. */
+  bassRig?: BassRig
   /** How an acoustic guitar plays its chords: strummed (default) or fingerpicked. */
   guitarPlay?: 'strum' | 'fingers'
   /** Seed for the next random choice, so "surprise me" is repeatable in tests. */

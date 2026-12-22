@@ -33,6 +33,7 @@ import { BandStagePanel } from '../stage/BandStage'
 import { getGuitarTuning } from '../../song/guitar'
 import { SongKitPanel } from './SongKitPanel'
 import { UnderTheHood, type HoodTab } from './UnderTheHood'
+import { openInstrument } from '../instruments/instrumentTab'
 import { useSongPlayer } from './useSongPlayer'
 import { PickOne, type Side } from './PickOne'
 import { getGenre } from '../../beatmaker/genres'
@@ -98,7 +99,7 @@ export function CreateScreen() {
   const [guiding, setGuiding] = useState(false)
   const [exportingPack, setExportingPack] = useState(false)
   const [exportError, setExportError] = useState<string>()
-  const [drawerTab, setDrawerTab] = useState<HoodTab>('part')
+  const [drawerTab] = useState<HoodTab>('part')
   /** The genre asked for with "make one like a song" (e.g. "…as punk"), used when the audio arrives. */
   const listenGenre = useRef<string | undefined>(undefined)
   const [selected, setSelected] = useState<number>()
@@ -333,11 +334,10 @@ export function CreateScreen() {
     if (!text || busy) return
     if (echo) addUser(text)
     const base = currentVersion(historyRef.current)?.song
-    // Jamming on a keyboard (what the old Jam page did) is the Play along tab under the hood.
-    if (base && /\b(play along|jam|midi|my keyboard|piano keys)\b/i.test(text) && !/\b(make|write|add|give)\b/i.test(text)) {
-      setDrawerTab('play')
-      setDrawerOpen(true)
-      addBot('🎹 Opened Play along under the hood. Play your MIDI keyboard, the screen keys, or the computer keys A to \', with the song\'s own sounds, locked to its key. Hit play on the song first to jam over it.')
+    // Jamming on a keyboard (what the old Jam page did) is Play along on the Instruments page.
+    if (base && /\b(play along|midi|my keyboard|piano keys)\b/i.test(text) && !/\b(make|write|add|give)\b/i.test(text)) {
+      addBot('🎹 Opened Play along on Instruments → Keys. Play your MIDI keyboard, the screen keys, or the computer keys A to \', with the song\'s own sounds, locked to its key. Hit play there to jam over the song.')
+      openInstrument('keys')
       return
     }
     if (base && MIX_REQUEST.test(text.toLowerCase())) { void fixMixRef.current(); return }

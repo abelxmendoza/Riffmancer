@@ -11,7 +11,7 @@ export const NAV_GROUPS: NavGroup[] = [
   { id: 'make', label: 'Make', pages: [
     { route: 'create', label: 'Song', about: 'Fret writes and changes your song' },
     { route: 'lyrics', label: 'Lyrics', about: 'The lyric sheet Fret writes into: edit, finalize, download' },
-    { route: 'workstation', label: 'Keys', about: 'Play sounds and a backing band from a keyboard' },
+    { route: 'instruments', label: 'Instruments', about: 'Keys, guitar, bass, drums and synth: pick the sound, play it, use it' },
   ] },
   { id: 'play', label: 'Play', pages: [
     { route: 'riff', label: 'Riff Lab', about: 'Record a riff, get notes and tabs, jam with Fret' },

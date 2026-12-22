@@ -339,8 +339,9 @@ export function respond(input: string, context: EngineContext): Reply {
     const live = liveCommand(text)
     if (live) return reply(live.said, { liveActions: live.actions, mood: live.actions.some((action) => action.type === 'play') ? 'rocking' : 'ready' })
   }
-  if (/\b(go|take me|open|show|switch)\b.*\b(workstation|keyboard|keys|piano)\b/.test(text)) return reply('Opening the Virtual Workstation. Left hand drives the band.', { navigate: 'workstation' })
-  if (context.route === 'workstation' && !findGenre(text)) {
+  if (/\b(go|take me|open|show|switch)\b.*\b(instruments?|bass rigs?|guitar rigs?|rigs?|amps?)\b/.test(text)) return reply('Opening Instruments: pick the sound, play it over your song, then use it.', { navigate: 'instruments' })
+  if (/\b(go|take me|open|show|switch)\b.*\b(workstation|keyboard|keys|piano)\b/.test(text)) return reply('Opening Instruments. The Keys tab has the workstation: left hand drives the band.', { navigate: 'instruments' })
+  if (context.route === 'instruments' && !findGenre(text)) {
     const workstation = workstationCommand(text)
     if (workstation) return reply(workstation.said, { workstationActions: workstation.actions, mood: 'ready' })
   }
@@ -439,6 +440,6 @@ export function chipsFor(route: Route, _beat?: BeatStatus): string[] {
   if (route === 'player') return ['Play a demo', 'Next visual', 'Switch to MilkDrop', 'Make it blood red', 'Next song', 'Full screen', 'What visuals are there?']
   if (route === 'stems') return ['What is the Stem Lab?', 'Take me to the Beat Maker', 'Make a punk beat']
   if (route === 'live') return ['Play', 'Next song', 'Loop this section', 'Mute the bass', 'Click on', 'Count in 8']
-  if (route === 'workstation') return ['Start the band', 'Next preset', 'Arp on up-down', 'Load the acid lead', 'Octave up', 'Stop the band']
+  if (route === 'instruments') return ['Start the band', 'Next preset', 'Arp on up-down', 'Load the acid lead', 'Octave up', 'Stop the band']
   return ['Make a post punk song', 'Take the wheel: make a metal song, then sing over it', 'Tab my guitar riff', 'Open the studio', 'Help me write lyrics', 'Tell me about metal', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
 }

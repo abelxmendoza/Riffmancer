@@ -246,7 +246,7 @@ export function Workstation() {
     <main className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-black">Virtual Workstation</h1>
+          <h2 className="text-2xl font-black">Keys workstation</h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-foreground/55">
             A FANTOM/MX-class board, synthesized in your browser. Left hand picks the chord and the
             style band follows; right hand plays {preset.name}. Click lower on a key for more velocity.

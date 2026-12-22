@@ -20,6 +20,7 @@ import { withRealGuitars } from './metalRiffs'
 import { getStyle, type Style } from './styles'
 import { validSample, type SampleRef } from './samples'
 import { euclidLine, isDrumVoice, NAMED_RHYTHMS } from './euclid'
+import { bassRigPatch, defaultBassRigFor, getBassAmp, getBassModel, isBassAmpId, isBassModelId } from './bassRig'
 import { defaultAmpFor, getAmp, getGuitarTuning, guitarPatch, isAmpId, isGuitarTuning } from './guitar'
 import {
   MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, sectionProblems, SONG_PARTS,
@@ -78,6 +79,8 @@ export type SongEdit =
   | { type: 'set_instrument'; part: SoundPart; instrument: string }
   /** Puts the chords on an electric guitar with a tuning and an amp (either can be left as is). */
   | { type: 'guitar'; tuning?: string; amp?: string }
+  /** Puts the bass on a rig (song/bassRig.ts): a bass model and an amp, either left as is. */
+  | { type: 'bass_rig'; model?: string; amp?: string }
   /** How the acoustic guitar plays: strummed chords, or fingerpicked one string at a time. Puts the chords on an acoustic guitar if they aren't. */
   | { type: 'guitar_play'; style: 'strum' | 'fingers'; nylon?: boolean }
   /** Loops the person's own riff (from the Riff Lab) in place of the lead or bass; no riff takes it out. */
@@ -490,6 +493,15 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const sounds = changedAmp ? { ...song.sounds, chords: guitarPatch(song.sounds.chords, amp) } : song.sounds
       const said = [edit.tuning !== undefined || !song.guitar ? `tuned the guitar to ${tuning.name.replace(/^Guitar, /, '')}` : '', changedAmp ? `put it through the ${amp.name.toLowerCase()} amp` : ''].filter(Boolean)
       return { song: { ...song, sounds, guitar: { tuning: tuning.id, amp: amp.id } }, summary: said.join(' and ') || 'kept the guitar as it is' }
+    }
+    case 'bass_rig': {
+      if (edit.model !== undefined && !isBassModelId(edit.model)) fail(`unknown bass "${edit.model}"`)
+      if (edit.amp !== undefined && !isBassAmpId(edit.amp)) fail(`unknown bass amp "${edit.amp}"`)
+      const fallback = song.bassRig ?? defaultBassRigFor(song.genreId)
+      const model = getBassModel(edit.model ?? fallback.model)
+      const amp = getBassAmp(edit.amp ?? fallback.amp)
+      const sounds = { ...song.sounds, bass: bassRigPatch(song.sounds.bass, model, amp) }
+      return { song: { ...song, sounds, bassRig: { model: model.id, amp: amp.id } }, summary: `put the bass on a ${model.name} bass through the ${amp.name.toLowerCase()}` }
     }
     case 'guitar_play': {
       if (edit.style !== 'strum' && edit.style !== 'fingers') fail('style must be strum or fingers')

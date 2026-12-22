@@ -6,7 +6,7 @@ describe('nav groups', () => {
     expect(NAV_GROUPS.map((group) => group.label)).toEqual(['Make', 'Play', 'Record', 'Listen'])
     const routes = NAV_GROUPS.flatMap((group) => group.pages.map((page) => page.route))
     expect(new Set(routes).size).toBe(routes.length)
-    expect(routes.sort()).toEqual(['create', 'learn', 'library', 'live', 'lyrics', 'player', 'riff', 'studio', 'workstation'])
+    expect(routes.sort()).toEqual(['create', 'instruments', 'learn', 'library', 'live', 'lyrics', 'player', 'riff', 'studio'])
   })
   it('finds the tab for a page', () => {
     expect(groupOf('learn')?.label).toBe('Play')

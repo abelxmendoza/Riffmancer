@@ -7,6 +7,7 @@ import { instrumentNames, KIT_RANGES, PATCH_RANGES, SOUND_PARTS, soundWords } fr
 import { STYLES } from './styles'
 import { DRUM_SETS, INSTRUMENT_LIBRARY } from './instruments'
 import { AMPS, GUITAR_TUNINGS } from './guitar'
+import { BASS_AMPS, BASS_MODELS } from './bassRig'
 import { SECTION_KINDS, type SongSpec } from './spec'
 
 /**
@@ -127,6 +128,11 @@ export const SONG_TOOLS: ToolDefinition[] = [
     description: 'Make the chords an acoustic guitar that strums (down on the beat, up on the offbeat) or fingerpicks one string at a time. nylon: true for a classical/nylon guitar.',
     input_schema: { type: 'object', properties: { style: { type: 'string', enum: ['strum', 'fingers'] }, nylon: { type: 'boolean' } }, required: ['style'] },
   },
+  {
+    name: 'bass_rig',
+    description: `Put the bass on a bass rig: a bass by how it's built, and/or an amp. Basses: ${BASS_MODELS.map((model) => `${model.id} (${model.recipe})`).join(' ')} Amps: ${BASS_AMPS.map((amp) => `${amp.id} (${amp.about})`).join(' ')} An "SVT" is tube; "Darkglass" is grind; "jazz bass" is j-style, not upright.`,
+    input_schema: { type: 'object', properties: { model: { type: 'string', enum: BASS_MODELS.map((model) => model.id) }, amp: { type: 'string', enum: BASS_AMPS.map((amp) => amp.id) } } },
+  },
   { name: 'set_level', description: 'Set an instrument\'s volume, 0–1.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead'] }, level: { type: 'number', minimum: 0, maximum: 1 } }, required: ['part', 'level'] } },
 ]
 
@@ -150,6 +156,7 @@ export function songForModel(song: SongSpec | undefined) {
     scale: song.scale,
     sounds: { bass: song.sounds.bass.name, chords: song.sounds.chords.name, lead: song.sounds.lead.name, drums: song.kit },
     guitar: song.guitar,
+    bassRig: song.bassRig,
     sections: song.sections.map((section, index) => ({
       position: index + 1,
       kind: section.kind,

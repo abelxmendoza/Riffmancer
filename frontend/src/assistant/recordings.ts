@@ -15,7 +15,7 @@ export interface RecordingGuess {
 }
 
 /** Pages where a recording is almost surely you playing an instrument. */
-const PLAYING_PAGES: Route[] = ['riff', 'workstation', 'learn']
+const PLAYING_PAGES: Route[] = ['riff', 'instruments', 'learn']
 
 export function guessRecording(features: Pick<SongFeatures, 'busyness' | 'lowEnd' | 'brightness' | 'seconds'> | undefined, route: Route): RecordingGuess {
   if (PLAYING_PAGES.includes(route)) return { what: 'you playing', purposes: ['tabs', 'sound', 'like'] }

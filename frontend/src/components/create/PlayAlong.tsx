@@ -48,8 +48,9 @@ const isTyping = (target: EventTarget | null) => target instanceof HTMLElement &
  * Play along with the song on a MIDI keyboard, the computer keys or the screen, using the song's
  * own sounds. Locked to the song's key by default, so every note fits.
  */
-export function PlayAlong({ song }: { song: SongSpec }) {
-  const [part, setPart] = useState<SynthPart>('lead')
+export function PlayAlong({ song, fixedPart }: { song: SongSpec; /** Plays only this part's sound and hides the chooser (the Instruments page). */ fixedPart?: SynthPart }) {
+  const [chosen, setPart] = useState<SynthPart>('lead')
+  const part = fixedPart ?? chosen
   const [lock, setLock] = useState(true)
   const [status, setStatus] = useState<MidiStatus>({ state: 'pending' })
   const [active, setActive] = useState<Set<number>>(new Set())
@@ -124,13 +125,13 @@ export function PlayAlong({ song }: { song: SongSpec }) {
         {lock ? ` Locked to ${NOTE_NAMES[song.root]} ${song.scale}, so every note fits.` : ' Notes play exactly as pressed.'}
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex gap-1 rounded-full bg-foreground/5 p-1" role="radiogroup" aria-label="Sound to play">
+        {!fixedPart && <div className="flex gap-1 rounded-full bg-foreground/5 p-1" role="radiogroup" aria-label="Sound to play">
           {(['lead', 'chords', 'bass'] as SynthPart[]).map((value) => (
             <button key={value} type="button" role="radio" aria-checked={part === value} onClick={() => setPart(value)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${part === value ? 'bg-secondary text-background' : 'text-foreground/60 hover:text-foreground'}`}>
               {PART_NAMES[value]}: {song.sounds[value].name}
             </button>
           ))}
-        </div>
+        </div>}
         <Toggle label="Lock to key" on={lock} onClick={() => setLock((value) => !value)} />
       </div>
       <p className="text-xs text-foreground/55" role="status">{midiText}</p>

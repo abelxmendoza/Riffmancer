@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { instrumentTabFor, openInstrument } from '../instruments/instrumentTab'
 import { dispatchJam } from '../../jam/bus'
 import { jamReplyText, parseJamAsk } from '../../jam/words'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -72,6 +73,13 @@ export function startPilot(text: string): boolean {
 
 export function routeElsewhere(text: string, route: Route): boolean {
   const lower = text.toLowerCase()
+  // "open the bass rigs", "show me the instruments", "guitar amps": the Instruments page, on that tab.
+  if (/\b(go|take me|open|show|switch)\b.*\b(instruments?|rigs?|amps?)\b/.test(lower)) {
+    const tab = instrumentTabFor(lower) ?? 'keys'
+    addBot(`🎛️ Opening Instruments → ${tab.charAt(0).toUpperCase()}${tab.slice(1)}: pick the sound, play it over your song, then use it.`)
+    openInstrument(tab)
+    return true
+  }
   const studioAsk = MUTE_VOCALS.test(lower) ? 'muteVocals' : PICK_PRESETS.test(lower) && !NAMED_PRESET.test(lower) ? 'pickPresets' : undefined
   if (studioAsk) {
     dispatchStudio({ type: studioAsk })
@@ -301,6 +309,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       }
       return
     }
+    if (reply.navigate === 'instruments') { const tab = instrumentTabFor(text); if (tab) openInstrument(tab) }
     if (reply.navigate && reply.navigate !== route) window.location.hash = hrefFor(reply.navigate === 'stems' ? 'player' : reply.navigate)
     if (reply.jam) dispatchJam(reply.jam)
     for (const action of reply.studioActions ?? []) dispatchStudio(action)
