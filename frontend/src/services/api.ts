@@ -1,4 +1,4 @@
-import type { ChartTarget, LyricLine, Project, ProjectAnalysis, ProjectChart, ProjectLyrics, SeparationJob, StemName, TranscribedNote } from '../types'
+import type { ChartTarget, LyricLine, Project, ProjectAnalysis, ProjectChart, ProjectLyrics, SeparationJob, StemName, TranscribedNote, WorkspaceManifestPayload, WorkspaceUpdatePayload } from '../types'
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -131,3 +131,28 @@ export async function saveChart(
 
 export const chartMidiUrl = (projectId: string, target: ChartTarget, bpm = 120): string =>
   `/api/projects/${projectId}/charts/${target}/midi?bpm=${Math.round(bpm)}`
+
+export async function getWorkspacePayload(projectId: string, signal?: AbortSignal): Promise<WorkspaceManifestPayload> {
+  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/workspace`, { signal })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<WorkspaceManifestPayload>
+}
+
+export async function saveWorkspacePayload(
+  projectId: string,
+  update: WorkspaceUpdatePayload,
+  signal?: AbortSignal,
+): Promise<WorkspaceManifestPayload> {
+  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/workspace`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(update),
+    signal,
+  })
+  if (!response.ok) {
+    const error = new Error(await readError(response)) as Error & { status?: number }
+    error.status = response.status
+    throw error
+  }
+  return response.json() as Promise<WorkspaceManifestPayload>
+}

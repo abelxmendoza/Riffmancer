@@ -3,7 +3,7 @@ import type { LoopRegion, PracticeMarker, PracticeProjectState } from './types'
 const STORAGE_PREFIX = 'riffmancer.practice.v1.'
 
 export const MIN_SPEED = 0.5
-export const MAX_SPEED = 1.25
+export const MAX_SPEED = 1.5
 export const MIN_PITCH = -6
 export const MAX_PITCH = 6
 
@@ -132,6 +132,58 @@ export function loadPracticeState(
     }
   } catch {
     return fallback
+  }
+}
+
+export function legacyPracticeStorageKey(projectId: string): string {
+  return `${STORAGE_PREFIX}${projectId}`
+}
+
+export function loadLegacyPracticeState(
+  projectId: string,
+  durationSeconds = 0,
+  storage: Pick<Storage, 'getItem'> | undefined = defaultStorage(),
+): PracticeProjectState | null {
+  try {
+    const raw = storage?.getItem(legacyPracticeStorageKey(projectId))
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    return loadPracticeState(projectId, durationSeconds, { getItem: () => raw })
+  } catch {
+    return null
+  }
+}
+
+export function removeLegacyPracticeState(
+  projectId: string,
+  storage: Pick<Storage, 'removeItem'> | undefined = defaultStorage(),
+): void {
+  try {
+    storage?.removeItem(legacyPracticeStorageKey(projectId))
+  } catch {
+    // Storage unavailable.
+  }
+}
+
+export function normalizePracticeState(
+  state: PracticeProjectState,
+  projectId = state.projectId,
+  durationSeconds = 0,
+): PracticeProjectState {
+  const loop = state.loop
+    ? (durationSeconds > 0
+      ? clampLoopRegion(state.loop.startSeconds, state.loop.endSeconds, durationSeconds, state.loop.enabled)
+      : state.loop)
+    : null
+  return {
+    ...state,
+    version: 1,
+    projectId,
+    loop,
+    playbackRate: clampSpeed(state.playbackRate),
+    pitchSemitones: clampPitch(state.pitchSemitones),
+    metronomeBpm: clampBpm(state.metronomeBpm),
   }
 }
 

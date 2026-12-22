@@ -21,6 +21,21 @@ export interface PracticeProjectState {
   metronomeBpm: number
 }
 
+export interface WorkspaceManifest {
+  schemaVersion: 1
+  revision: number
+  projectId: string
+  updatedAt: string | null
+  practice: PracticeProjectState
+}
+
+export interface WorkspaceUpdate {
+  expectedRevision: number
+  practice: PracticeProjectState
+}
+
+export type PracticeSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'conflict'
+
 export type StemFocusPresetId =
   | 'full-mix'
   | 'mute-bass'

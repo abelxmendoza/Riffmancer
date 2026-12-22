@@ -159,3 +159,25 @@ export interface ProjectChart {
   edited: boolean
   notes: TranscribedNote[]
 }
+
+export interface WorkspacePracticePayload {
+  loop: { enabled: boolean; start_seconds: number; end_seconds: number } | null
+  markers: Array<{ id: string; label: string; time_seconds: number }>
+  playback_rate: number
+  pitch_semitones: number
+  metronome_enabled: boolean
+  metronome_bpm: number
+}
+
+export interface WorkspaceManifestPayload {
+  schema_version: 1
+  revision: number
+  project_id: string
+  updated_at: string | null
+  practice: WorkspacePracticePayload
+}
+
+export interface WorkspaceUpdatePayload {
+  expected_revision: number
+  practice: WorkspacePracticePayload
+}

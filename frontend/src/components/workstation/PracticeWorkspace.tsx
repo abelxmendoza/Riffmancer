@@ -9,12 +9,10 @@ import {
   clampLoopRegion,
   clampPitch,
   clampSpeed,
-  defaultPracticeState,
-  loadPracticeState,
   removePracticeMarker,
-  savePracticeState,
 } from '../../practice/store'
-import type { LoopRegion, PracticeProjectState, StemFocusPresetId } from '../../practice/types'
+import type { LoopRegion, StemFocusPresetId } from '../../practice/types'
+import { usePracticeProject } from '../../practice/usePracticeProject'
 import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../../practice/vocalGuide'
 import type { ChartTarget, Project } from '../../types'
 import { InstrumentTuner, type TunerMode, type VocalSongKey } from '../beatmaker/InstrumentTuner'
@@ -55,6 +53,7 @@ export function PracticeWorkspace({
 }: PracticeWorkspaceProps) {
   const tunerEnabled = isFeatureEnabled('micTuner')
   const chartsEnabled = isFeatureEnabled('charts')
+  const durationSeconds = selected?.audio.duration_seconds ?? 0
   const [tuningId, setTuningId] = useState<TuningId>('guitar-standard')
   const [tunerMode, setTunerMode] = useState<TunerMode>('instrument')
   const [detectedKey, setDetectedKey] = useState<VocalSongKey | undefined>(undefined)
@@ -71,26 +70,20 @@ export function PracticeWorkspace({
     vowel?: VocalGuideVowel
   }>({ seq: 0 })
   const [chartTranscribeTrigger, setChartTranscribeTrigger] = useState<{ seq: number; target?: ChartTarget }>({ seq: 0 })
-  const [practice, setPractice] = useState<PracticeProjectState>(() =>
-    selected ? loadPracticeState(selected.id, selected.audio.duration_seconds) : defaultPracticeState('none'),
-  )
+  const {
+    state: practice,
+    setState: setPractice,
+    saveStatus,
+    conflict,
+    reload: reloadPractice,
+  } = usePracticeProject(selected?.id, durationSeconds)
   const metronomeRef = useRef<PracticeMetronome | null>(null)
 
   useEffect(() => {
     setCurrentTime(0)
     setSeekRequest(undefined)
     setDetectedKey(undefined)
-    if (selected) {
-      setPractice(loadPracticeState(selected.id, selected.audio.duration_seconds))
-    } else {
-      setPractice(defaultPracticeState('none'))
-    }
   }, [selected?.id, selected?.audio.duration_seconds])
-
-  useEffect(() => {
-    if (!selected || practice.projectId !== selected.id) return
-    savePracticeState(practice)
-  }, [practice, selected])
 
   useEffect(() => {
     const metronome = metronomeRef.current ?? new PracticeMetronome()
@@ -154,7 +147,6 @@ export function PracticeWorkspace({
     }
   }), [])
 
-  const durationSeconds = selected?.audio.duration_seconds ?? 0
   const activeLoopRange: StemLoopRange | null = practice.loop?.enabled
     ? { start: practice.loop.startSeconds, end: practice.loop.endSeconds }
     : null
@@ -214,6 +206,34 @@ export function PracticeWorkspace({
 
         {!loading && selected && (
           <>
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-surface px-4 py-3" aria-label="Practice workspace status">
+              <div>
+                <h2 className="font-black text-foreground">Practice</h2>
+                <p className="text-xs text-foreground/55" aria-live="polite">
+                  {conflict
+                    ? 'Changed in another tab'
+                    : saveStatus === 'saving'
+                      ? 'Saving…'
+                      : saveStatus === 'error'
+                        ? 'Could not save'
+                        : 'Saved locally'}
+                </p>
+              </div>
+              {conflict && (
+                <button
+                  type="button"
+                  className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-100 hover:bg-amber-400/20"
+                  onClick={() => {
+                    if (window.confirm('Reload the latest saved practice settings? Your unsaved changes will be replaced.')) {
+                      reloadPractice()
+                    }
+                  }}
+                >
+                  Reload saved settings
+                </button>
+              )}
+            </section>
+
             <PracticeControlsBar
               currentTime={currentTime}
               durationSeconds={durationSeconds}
