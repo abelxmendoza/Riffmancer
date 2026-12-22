@@ -4,7 +4,7 @@ import { registerSongEditor } from '../../lyrics/sheet'
 import { LyricTools } from './LyricTools'
 import { setCurrentGenre } from '../../lib/currentGenre'
 import { PAGE_TITLE } from '../ui/PlayButton'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { takePendingBassImport } from '../../beatmaker/midiImport'
 import { NOTE_NAMES } from '../../beatmaker/theory'
 import { dispatchRiffPrompt, dispatchStudio, publishBeatStatus, registerSongPromptHandler, registerSongRiffHandler, type SongRiffRequest, type StudioAction } from '../../assistant/bus'
@@ -12,7 +12,7 @@ import type { Mood } from '../../assistant/engine'
 import { askSongLive, probeSongLive } from '../../assistant/liveSong'
 import type { LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME } from '../../assistant/persona'
-import { describeOutcome, genreButtons, isMetalGenre, isRockGenre, metalKindButtons, moodButtons, respondSong, rockKindButtons, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
+import { describeOutcome, genreButtons, metalKindButtons, moodButtons, respondSong, rockKindButtons, vocalPresetForSong, type PlayCommand, type SongReply } from '../../assistant/songBrain'
 import type { SamplerTarget } from '../../assistant/kitBrain'
 import type { DrumVoice } from '../../beatmaker/genres/types'
 import { sampleLabel, type SampleRef } from '../../song/samples'
@@ -29,6 +29,8 @@ import { FretChat } from '../assistant/FretChat'
 import { addBot, addUser, historyForLive, resolveMessage, type MessageAction } from '../../assistant/fretChat'
 import { openAddAudio, registerAudioHandler } from '../audio/addAudioBus'
 import { SongCard } from './SongCard'
+import { CreateHeader } from './CreateHeader'
+import { isSaved, listSavedSongs, SAVE_SONG, SAVED_SONGS_EVENT, saveSong } from '../../song/savedSongs'
 import { BandStagePanel } from '../stage/BandStage'
 import { getGuitarTuning } from '../../song/guitar'
 import { SongKitPanel } from './SongKitPanel'
@@ -91,6 +93,23 @@ export function CreateScreen() {
   const historyRef = useRef(history)
   historyRef.current = history
   const song = currentVersion(history)?.song
+  const [savedSongs, setSavedSongs] = useState(listSavedSongs)
+  useEffect(() => {
+    const refresh = () => setSavedSongs(listSavedSongs())
+    window.addEventListener(SAVED_SONGS_EVENT, refresh)
+    return () => window.removeEventListener(SAVED_SONGS_EVENT, refresh)
+  }, [])
+  const saved = useMemo(() => (song ? isSaved(song, savedSongs) : false), [song, savedSongs])
+  const saveToLibrary = useCallback((target: SongSpec) => {
+    try {
+      const { updated } = saveSong(target)
+      addBot(`💾 Saved "${target.title}" to your Library${updated ? ', over the older copy with that name' : ''}. Open it any time from Library → Songs. Rename it first if you want to keep both.`)
+    } catch {
+      addBot(`I couldn't save "${target.title}": this browser's storage is full. Delete a saved song in the Library and try again.`)
+    }
+  }, [])
+  const saveRef = useRef(saveToLibrary)
+  saveRef.current = saveToLibrary
   useEffect(() => { setCurrentGenre(song?.genreId) }, [song?.genreId])
   const [busy, setBusy] = useState(false)
   const [live, setLive] = useState<LiveState>('checking')
@@ -354,6 +373,11 @@ export function CreateScreen() {
       return
     }
     if (base && MIX_REQUEST.test(text.toLowerCase())) { void fixMixRef.current(); return }
+    if (SAVE_SONG.test(text)) {
+      if (base) saveRef.current(base)
+      else addBot('There\'s no song to save yet. Pick a style or tell me what to make first.')
+      return
+    }
     const reply = respondSong(text, base, { hasSound: Boolean(lastSound.current) })
 
     if (reply.unknown && live === 'live') {
@@ -678,34 +702,38 @@ export function CreateScreen() {
   // Fret's lyric replies write into this song's undo history while Create is open.
   useEffect(() => registerSongEditor({ get: () => currentVersion(historyRef.current)?.song, set: handSong }), [handSong])
 
+  const nextSong = () => {
+    if (!song) return
+    const result = runEdits([{ type: 'next_song' }], song)
+    if (result.song && result.song !== song) {
+      player.setLoopSection(undefined)
+      setSelected(undefined)
+      addBot(`⏭ ${result.text}`)
+      runPlay({ type: 'play' }, result.song)
+    } else if (result.text) addBot(result.text)
+  }
+
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       {song ? (
         <>
-          {(isMetalGenre(song.genreId) || isRockGenre(song.genreId) || song.genreId === 'acoustic') && (
-            <section aria-label={isMetalGenre(song.genreId) ? 'Metal kinds' : 'Rock kinds'} className="rounded-3xl border border-foreground/10 bg-surface px-5 py-4">
-              <h2 className="text-xs font-black uppercase tracking-wider text-foreground/60">{isMetalGenre(song.genreId) ? '🤘 Metal kinds' : '🎸 Rock kinds'}: pick one, get a whole new song in that kind</h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {(isMetalGenre(song.genreId) ? metalKindButtons() : rockKindButtons()).map((kind) => (
-                  <button key={kind.id} type="button" aria-pressed={song.genreId === kind.id} title={kind.detail} onClick={() => void send(kind.prompt)}
-                    className={song.genreId === kind.id
-                      ? 'rounded-full border border-primary bg-primary px-3.5 py-1.5 text-xs font-black text-background'
-                      : 'rounded-full border border-primary/40 px-3.5 py-1.5 text-xs font-black text-foreground transition hover:border-primary hover:bg-primary hover:text-background'}>
-                    {kind.label}{kind.detail ? <span className="ml-1.5 font-bold opacity-60">{kind.detail}</span> : null}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
+          <CreateHeader
+            song={song}
+            playing={player.playing}
+            saved={saved}
+            onPlay={() => (player.playing ? player.stop() : void player.play(0))}
+            onNext={nextSong}
+            onRename={(title) => handEdit({ type: 'set_title', title }, 'renamed')}
+            onSave={() => saveToLibrary(song)}
+            onStyle={(prompt) => void send(prompt)}
+          />
           <SongCard
             song={song}
             history={history}
-            playing={player.playing}
             position={player.position}
             selected={selected}
             loopSection={player.loopSection}
             drawerOpen={drawerOpen}
-            onPlay={() => (player.playing ? player.stop() : void player.play(0))}
             onSelect={(index) => setSelected((current) => (current === index ? undefined : index))}
             onPlayFrom={(index) => void player.play(index)}
             onLoop={(index) => { player.setLoopSection(index); if (index !== undefined) void player.play(index) }}
@@ -719,15 +747,6 @@ export function CreateScreen() {
             onBandlab={() => void sendToBandlab()}
             lyricsOpen={lyricsOpen || hasLyrics(song)}
             onToggleLyrics={() => setLyricsOpen((open) => !(open || hasLyrics(song)))}
-            onNext={() => {
-              const result = runEdits([{ type: 'next_song' }], song)
-              if (result.song && result.song !== song) {
-                player.setLoopSection(undefined)
-                setSelected(undefined)
-                addBot(`⏭ ${result.text}`)
-                runPlay({ type: 'play' }, result.song)
-              } else if (result.text) addBot(result.text)
-            }}
             loadingSounds={player.loadingSounds}
             onRemoveSample={(voice) => handEdit({ type: 'set_sample', voice }, `synth ${sampleLabel(voice)} back`)}
             bouncing={player.bouncing}
@@ -784,18 +803,21 @@ export function CreateScreen() {
             ))}
             <button type="button" onClick={() => void send('Surprise me')} className="rounded-full border border-foreground/15 px-4 py-2 text-sm font-black text-foreground/70 transition hover:border-primary hover:bg-primary hover:text-background">Surprise me</button>
           </div>
-          <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">🤘 Or pick a metal kind</p>
+          <details className="mt-4 w-full max-w-xl">
+            <summary className="cursor-pointer list-none text-xs font-bold uppercase tracking-wider text-foreground/45 hover:text-foreground [&::-webkit-details-marker]:hidden">More styles: metal and rock kinds ▾</summary>
+          <p className="mt-3 text-xs font-bold uppercase tracking-wider text-foreground/40">🤘 Or pick a metal kind</p>
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             {metalKindButtons().map((kind) => (
               <button key={kind.id} type="button" title={kind.detail} onClick={() => void send(kind.prompt)} className="rounded-full border border-primary/30 px-3.5 py-1.5 text-xs font-black text-foreground/80 transition hover:border-primary hover:bg-primary hover:text-background">{kind.label}</button>
             ))}
           </div>
-          <p className="mt-4 text-xs font-bold uppercase tracking-wider text-foreground/40">🎸 Or a rock kind</p>
+          <p className="mt-3 text-xs font-bold uppercase tracking-wider text-foreground/40">🎸 Or a rock kind</p>
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             {rockKindButtons().map((kind) => (
               <button key={kind.id} type="button" title={kind.detail} onClick={() => void send(kind.prompt)} className="rounded-full border border-primary/30 px-3.5 py-1.5 text-xs font-black text-foreground/80 transition hover:border-primary hover:bg-primary hover:text-background">{kind.label}</button>
             ))}
           </div>
+          </details>
           <button type="button" onClick={() => void send('Make me a post punk song kit')} className="mt-4 rounded-full border border-primary/50 px-4 py-2 text-sm font-black text-primary hover:bg-primary hover:text-background">🧰 Song kit: hook, drum patterns A–D, guitar answer</button>
           <button type="button" onClick={() => openAddAudio('like')} className="mt-2 rounded-full border border-secondary/60 px-4 py-2 text-sm font-black text-secondary hover:bg-secondary hover:text-background">🎧 Make one like a song you love</button>
           <p className="mt-6 text-xs font-bold uppercase tracking-wider text-foreground/40">Or describe it in your own words</p>

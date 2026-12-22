@@ -1,11 +1,9 @@
 import { Menu } from '../ui/Menu'
-import { DRUM_VOICES, getGenre, type DrumVoice } from '../../beatmaker/genres'
+import { DRUM_VOICES, type DrumVoice } from '../../beatmaker/genres'
 import { commercialOk, creditLine, sampleLabel, validSample, type SampleRef } from '../../song/samples'
-import { NOTE_NAMES, SCALE_LABELS } from '../../beatmaker/theory'
 import { DRUM_SETS } from '../../song/instruments'
 import type { SongHistory } from '../../song/history'
 import { formatDuration, sectionName, type SectionKind, type SongSpec } from '../../song/spec'
-import { PlayButton } from '../ui/PlayButton'
 import type { Position } from './useSongPlayer'
 
 /** Section colours come from the theme, so the song map matches whichever genre look is on. */
@@ -35,12 +33,10 @@ function shortName(song: SongSpec, index: number): string {
 interface SongCardProps {
   song: SongSpec
   history: SongHistory
-  playing: boolean
   position: Position | undefined
   selected: number | undefined
   loopSection: number | undefined
   drawerOpen: boolean
-  onPlay: () => void
   onSelect: (index: number) => void
   onPlayFrom: (index: number) => void
   onLoop: (index: number | undefined) => void
@@ -55,8 +51,6 @@ interface SongCardProps {
   exportingDawPack?: boolean
   /** Packs the song for BandLab. */
   onBandlab?: () => void
-  /** A totally different song in the same genre or style. */
-  onNext: () => void
   /** Recorded instruments are still downloading. */
   loadingSounds?: boolean
   /** Takes a real drum sample off, back to the synth drum. */
@@ -74,33 +68,15 @@ function bandLine(song: SongSpec): string {
 
 /** The one thing on screen besides Fret: the song, its parts, and its versions. */
 export function SongCard(props: SongCardProps) {
-  const { song, history, playing, position, selected, loopSection } = props
-  const genre = getGenre(song.genreId)
-  const key = `${NOTE_NAMES[song.root]} ${SCALE_LABELS[song.scale].split(' ')[0].toLowerCase()}`
+  const { song, history, position, selected, loopSection } = props
   const samples = DRUM_VOICES.flatMap((voice) => { const sample = validSample(song.samples?.[voice]); return sample ? [[voice, sample] as [DrumVoice, SampleRef]] : [] })
   const band = bandLine(song)
   const selectedIndex = selected !== undefined && selected < song.sections.length ? selected : undefined
   return (
-    <section aria-label="Your song" className="rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5">
-      <div className="flex items-center gap-4">
-        <PlayButton playing={playing} onClick={props.onPlay} label="Play the song" size="lg" />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-2xl font-black text-foreground sm:text-3xl">{song.title}</h1>
-          <p className="mt-0.5 truncate text-xs font-bold text-foreground/50">{song.style ?? genre.name} · {song.bpm} BPM · {key} · {formatDuration(song)}</p>
-          <p className="mt-1 truncate text-[11px] text-foreground/45" title={band}>{props.loadingSounds ? 'Loading the instruments…' : band}</p>
-        </div>
-        <button
-          type="button"
-          onClick={props.onNext}
-          title={`Don't like it? Get a totally different ${song.style ?? genre.name} song`}
-          className="flex shrink-0 flex-col items-center rounded-2xl border border-primary/50 px-3 py-2 text-primary hover:bg-primary hover:text-background"
-        >
-          <span className="text-lg font-black leading-none" aria-hidden="true">⏭</span>
-          <span className="mt-0.5 text-[11px] font-black uppercase tracking-wider">Next</span>
-        </button>
-      </div>
+    <section aria-label="Song map" className="rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5">
+      <p className="truncate text-[11px] text-foreground/50" title={band}>{props.loadingSounds ? 'Loading the instruments…' : band} · {formatDuration(song)}</p>
 
-      <div className="mt-4 flex gap-1" role="group" aria-label="Song parts">
+      <div className="mt-2 flex gap-1" role="group" aria-label="Song parts">
         {song.sections.map((section, index) => {
           const current = position?.sectionIndex === index
           const progress = current && position ? (position.barInSection * 16 + position.step + 1) / (section.bars * 16) : 0

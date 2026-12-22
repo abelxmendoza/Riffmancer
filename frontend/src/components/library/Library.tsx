@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { recordingsIn, SFX_PRESETS, snapshotMeta, type SampleItem, type SfxPreset } from '../../library/catalog'
 import { newId, type StudioProject } from '../../studio/project'
+import { listSavedSongs, openSavedSong, removeSavedSong, SAVED_SONGS_EVENT, type SavedSong } from '../../song/savedSongs'
+import { getGenre } from '../../beatmaker/genres'
+import { formatDuration } from '../../song/spec'
 import {
   addSample, deleteSample, deleteSnapshot, listSamples, listSnapshots, loadAudio, loadProject,
   saveProject, saveSnapshot, sendToStudio,
@@ -14,6 +17,12 @@ export function Library() {
   const [current, setCurrent] = useState<StudioProject>()
   const [snapshots, setSnapshots] = useState<StudioProject[]>([])
   const [samples, setSamples] = useState<SampleItem[]>([])
+  const [songs, setSongs] = useState<SavedSong[]>(() => listSavedSongs())
+  useEffect(() => {
+    const refreshSongs = () => setSongs(listSavedSongs())
+    window.addEventListener(SAVED_SONGS_EVENT, refreshSongs)
+    return () => window.removeEventListener(SAVED_SONGS_EVENT, refreshSongs)
+  }, [])
   const [notice, setNotice] = useState<string>()
   const [error, setError] = useState<string>()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -96,12 +105,35 @@ export function Library() {
       <header>
         <h1 className="text-3xl font-black">📚 Library</h1>
         <p className="mt-1 max-w-2xl text-sm text-foreground/60">
-          Projects, recordings, sound effects and your samples — all stored locally in this browser. Nothing uploads.
+          Songs from Create, projects, recordings, sound effects and your samples — all stored locally in this browser. Nothing uploads.
           Sound effects are synthesized on the spot, so there are no sample packs or license questions.
         </p>
       </header>
       {notice && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{notice}</div>}
       {error && <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200">{error}</div>}
+
+      <section aria-label="Songs" className="rounded-3xl border border-foreground/10 bg-surface p-5">
+        <h2 className="text-lg font-black">Songs</h2>
+        {songs.length === 0 ? (
+          <p className="mt-3 text-sm text-foreground/55">No saved songs yet. Make one in <a href="#/create" className="font-bold text-primary underline underline-offset-2">Create</a> and hit Save, or tell Fret "save the song".</p>
+        ) : (
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {songs.map((item) => (
+              <li key={item.id} className="rounded-2xl border border-foreground/10 p-4">
+                <p className="truncate font-black">{item.song.title}</p>
+                <p className="mt-1 text-xs text-foreground/50">{item.song.style ?? getGenre(item.song.genreId).name} · {item.song.bpm} BPM · {formatDuration(item.song)} · {new Date(item.savedAt).toLocaleDateString()}</p>
+                <div className="mt-3 flex gap-2">
+                  <a href="#/create" onClick={() => openSavedSong(item)} className="rounded-full border border-primary/50 px-3 py-1 text-xs font-bold text-primary hover:bg-primary hover:text-background">Open in Create</a>
+                  <button type="button" className="rounded-full px-3 py-1 text-xs font-bold text-foreground/45 hover:bg-red-500/15 hover:text-red-200"
+                    onClick={() => { removeSavedSong(item.id); say(`"${item.song.title}" removed from the Library.`) }}>
+                    Delete
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section aria-label="Projects" className="rounded-3xl border border-foreground/10 bg-surface p-5">
         <div className="flex flex-wrap items-center gap-3">
