@@ -19,6 +19,10 @@ export type MessageAction =
   | { kind: 'sheet'; label: string }
   /** Send this text to Fret, as if typed. */
   | { kind: 'ask'; label: string; text: string }
+  /** Use a recording from the record button for a job (purpose from components/audio/addAudioBus). */
+  | { kind: 'audio'; label: string; purpose: string }
+  /** Show every job for a recording (the Add audio dialog). */
+  | { kind: 'audioMore'; label: string }
 
 export interface FretMessage {
   id: number

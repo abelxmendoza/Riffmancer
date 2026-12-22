@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyThemeRequest } from '../../theme/store'
 import { ASK_FRET_EVENT, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
 import { chipsFor, normalize, respond, type Mood } from '../../assistant/engine'
-import { addBot, addUser, clearMessages, historyForLive, resolveMessage, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
+import { addBot, addUser, clearMessages, historyForLive, markDone, resolveMessage, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
 import { isLyricAsk } from '../../lyrics/fretLyrics'
 import { handleLyricChat, runLyricAction } from '../../lyrics/lyricChat'
 import { dispatchPlayer } from '../../player/bus'
@@ -17,7 +17,8 @@ import { getGenre } from '../../beatmaker/genres'
 import { NOTE_NAMES } from '../../beatmaker/theory'
 import { hrefFor, type Route } from '../../lib/route'
 import { RIFF_LAB } from '../../riff/riffBrain'
-import { openAddAudio } from '../audio/addAudioBus'
+import { deliverAudio, openAddAudio, type AudioPurpose } from '../audio/addAudioBus'
+import { recordingFor } from '../../assistant/recordings'
 import { MicButton } from './MicButton'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
@@ -107,6 +108,19 @@ export function routeElsewhere(text: string, route: Route): boolean {
     return true
   }
   return false
+}
+
+/** A button under one of Fret's replies: recordings go to their job, the rest are lyric buttons. */
+function runAction(id: number, action: MessageAction, ask: (text: string) => void) {
+  if (action.kind === 'audio' || action.kind === 'audioMore') {
+    const recording = recordingFor(id)
+    if (!recording) { markDone(id, 'That recording is gone after a reload. Tap ● and record it again.'); return }
+    if (action.kind === 'audioMore') { openAddAudio(undefined, recording); return }
+    markDone(id, action.label.replace(' (my guess)', ''))
+    deliverAudio({ purpose: action.purpose as AudioPurpose, ...recording })
+    return
+  }
+  runLyricAction(id, action, ask)
 }
 
 function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMessage[]; emptyHint: string; listRef: React.RefObject<HTMLDivElement | null>; onAction: (id: number, action: MessageAction) => void }) {
@@ -336,7 +350,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         </button>
       )}
       <button type="button" onClick={() => fileInput.current?.click()} disabled={working} aria-label="Attach files" title="Attach music, video or a lyric sheet (or paste a link)" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full text-lg text-foreground/60 transition hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">📎</button>
-      <MicButton disabled={working} />
+      <MicButton disabled={working} route={route} />
       <label className="sr-only" htmlFor={docked ? 'fret-docked-input' : 'fret-input'}>Message {ASSISTANT_NAME}</label>
       <textarea
         id={docked ? 'fret-docked-input' : 'fret-input'}
@@ -374,7 +388,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       {open && (
         <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="mb-3 flex max-h-[min(56dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
           {header}
-          <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runLyricAction(id, action, (text) => void sendRef.current(text))} />
+          <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runAction(id, action, (text) => void sendRef.current(text))} />
           {page?.children}
           {chips.length > 0 && chipRow}
         </section>

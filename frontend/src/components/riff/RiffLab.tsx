@@ -15,11 +15,11 @@ import { newSeed, seededRandom } from '../../song/random'
 import { FretChat } from '../assistant/FretChat'
 import { addBot, addUser } from '../../assistant/fretChat'
 import { registerAudioHandler } from '../audio/addAudioBus'
+import { startFretRecording } from '../../assistant/bus'
 import { PianoRoll } from './PianoRoll'
 import { EYEBROW, PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
 import type { RiffPreview } from '../../riff/riffPlayer'
 
-const MAX_RECORD = 60
 const SAVE_KEY = 'riffmancer:riff-lab'
 
 type Line = 'all' | 'top' | 'bottom'
@@ -75,7 +75,6 @@ export function RiffLab() {
   const [click, setClick] = useState(false)
   const [copied, setCopied] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
-  const recorder = useRef<{ media: MediaRecorder; stream: MediaStream; timer: number } | undefined>(undefined)
   const preview = useRef<RiffPreview | undefined>(undefined)
   const audio = useRef<HTMLAudioElement | null>(null)
 
@@ -85,8 +84,6 @@ export function RiffLab() {
 
   useEffect(() => () => {
     preview.current?.dispose()
-    const current = recorder.current
-    if (current) { window.clearInterval(current.timer); current.stream.getTracks().forEach((track) => track.stop()) }
   }, [])
 
   const say = useCallback((text: string, list?: string[]) => { addBot(text, list ? { list } : {}) }, [])
@@ -167,45 +164,8 @@ export function RiffLab() {
     }
   }, [fromRaw, say, source?.url, stop])
 
-  const stopRecording = useCallback(() => {
-    const current = recorder.current
-    if (!current) return
-    recorder.current = undefined
-    window.clearInterval(current.timer)
-    if (current.media.state !== 'inactive') current.media.stop()
-  }, [])
-
-  const startRecording = useCallback(async () => {
-    stop()
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setStage({ kind: 'error', message: "This browser can't record. Try Chrome, Edge, Firefox or Safari, or upload a file." })
-      return
-    }
-    try {
-      // Voice clean-up would smear the notes, so the browser's processing is off.
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
-      const media = new MediaRecorder(stream)
-      const chunks: Blob[] = []
-      let seconds = 0
-      const started = performance.now()
-      media.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data) }
-      media.onstop = () => {
-        stream.getTracks().forEach((track) => track.stop())
-        if ((performance.now() - started) / 1000 < 1.5) { setStage({ kind: 'error', message: 'That was too short. Play at least a couple of seconds.' }); return }
-        void transcribe(new Blob(chunks, { type: media.mimeType }), 'your recording')
-      }
-      const timer = window.setInterval(() => {
-        seconds += 1
-        setStage({ kind: 'recording', seconds })
-        if (seconds >= MAX_RECORD) stopRecording()
-      }, 1000)
-      recorder.current = { media, stream, timer }
-      media.start()
-      setStage({ kind: 'recording', seconds: 0 })
-    } catch {
-      setStage({ kind: 'error', message: 'Microphone access was blocked. Allow the mic for this site, or upload a file instead.' })
-    }
-  }, [stop, stopRecording, transcribe])
+  // Recording goes through Fret's red record button; on this page the take comes straight back here for tabs.
+  const startRecording = useCallback(() => { stop(); startFretRecording() }, [stop])
 
   const showVariations = useCallback((base: Riff) => {
     const list = variations(base, seededRandom(newSeed()), 4)
@@ -239,7 +199,7 @@ export function RiffLab() {
   const run = useCallback((command: RiffCommand) => {
     const current = riff
     switch (command.type) {
-      case 'record': void startRecording(); return
+      case 'record': startRecording(); return
       case 'upload': fileInput.current?.click(); return
       case 'play': if (current) void play(current, 'main'); return
       case 'stop': stop(); return
@@ -348,19 +308,9 @@ export function RiffLab() {
           </p>
           {stage.kind === 'error' && <p role="alert" className="alert-error mt-3">{stage.message}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {stage.kind === 'recording' ? (
-              <>
-                <span className="h-3 w-3 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
-                <span className="font-mono text-sm text-foreground/75">Recording… {stage.seconds}s</span>
-                <button type="button" onClick={stopRecording} className="btn-primary">■ Done</button>
-              </>
-            ) : (
-              <>
-                <button type="button" disabled={busy} onClick={() => void startRecording()} className="btn-primary">● Record</button>
-                <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="btn-outline">Upload audio</button>
-                <span className="text-xs text-foreground/50">Up to {MAX_RECORD} s. One instrument at a time works best.</span>
-              </>
-            )}
+            <button type="button" disabled={busy} onClick={startRecording} className="btn-primary">● Record</button>
+            <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className="btn-outline">Upload audio</button>
+            <span className="text-xs text-foreground/50">Record starts Fret's recorder below (tap ● again to stop). One instrument at a time works best.</span>
           </div>
           {stage.kind === 'working' && (
             <div className="mt-4" role="status">

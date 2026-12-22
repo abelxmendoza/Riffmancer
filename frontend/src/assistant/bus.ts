@@ -217,3 +217,10 @@ export function registerRiffPromptHandler(next: PromptHandler): () => void {
   }
   return () => { if (riffPromptHandler === next) riffPromptHandler = undefined }
 }
+
+export const START_RECORDING_EVENT = 'riffmancer:start-recording'
+
+/** Starts Fret's recorder (the red button in the chat bar), from a page's own Record button. */
+export function startFretRecording(purpose?: string) {
+  window.dispatchEvent(new CustomEvent<string | undefined>(START_RECORDING_EVENT, { detail: purpose }))
+}
