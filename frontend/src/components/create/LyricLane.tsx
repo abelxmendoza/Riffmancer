@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadDict, RHYME_TYPES, type Dict } from '../../lyrics/words'
 import { checkSectionLyrics, lyricLines, rhymeIdeas, type LineCheck } from '../../song/songLyrics'
 import { sectionName, type SongSpec } from '../../song/spec'
+import { LineDoctor } from './LineDoctor'
 
 /** Sections people usually sing in; the others are hidden unless they already have words. */
 const SUNG = new Set(['verse', 'chorus', 'bridge', 'build', 'breakdown', 'drop'])
@@ -110,6 +111,18 @@ export function LyricLane({ song, section, onSection, onChange, extra }: {
           {issues.slice(0, 2).map((issue) => <li key={issue}>{issue}</li>)}
         </ul>
       )}
+      <LineDoctor
+        line={line}
+        lyrics={text}
+        genreId={song.genreId}
+        bpm={song.bpm}
+        dict={dict}
+        onUse={(rewrite) => {
+          const all = text.split('\n')
+          all[caretLine] = rewrite
+          onChange(section, all.join('\n'))
+        }}
+      />
       {ideas.length > 0 && (
         <div className="mt-3 space-y-1.5" aria-label="Rhyme ideas">
           {ideas.map((group) => (

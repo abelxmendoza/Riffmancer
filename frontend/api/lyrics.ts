@@ -17,6 +17,11 @@ Rules:
 - Short, warm and direct, like a bandmate. No markdown tables. Use short lists when listing options.
 - If the lyrics deal with self-harm or suicide, respond with care, keep helping them express it, and gently mention that support is available if they're going through it themselves.`
 
+const DOCTOR = `Rewrite ONE lyric line three ways: darker (heavier, bleaker words), plainer (say it straight, cut filler and clichés), stranger (one odd, concrete image).
+Keep the same last word so the rhyme holds, and keep the syllable count within one of the original.
+Keep the writer's meaning and voice. Everything must be original; never quote existing songs.
+Reply with JSON only: {"darker":"...","plainer":"...","stranger":"..."}`
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
 
 export function GET() {
@@ -25,13 +30,16 @@ export function GET() {
 
 export async function POST(request: Request) {
   if (!process.env.ANTHROPIC_API_KEY) return json({ error: 'Live AI is not configured.' }, 503)
-  let body: { ask?: unknown; lyrics?: unknown; genre?: unknown; bpm?: unknown; feeling?: unknown }
+  let body: { ask?: unknown; lyrics?: unknown; genre?: unknown; bpm?: unknown; feeling?: unknown; mode?: unknown; line?: unknown }
   try {
     body = await request.json()
   } catch {
     return json({ error: 'Send JSON.' }, 400)
   }
-  const ask = typeof body.ask === 'string' ? body.ask.trim().slice(0, MAX_ASK) : ''
+  const doctor = body.mode === 'doctor'
+  const line = typeof body.line === 'string' ? body.line.trim().slice(0, 200) : ''
+  if (doctor && !line) return json({ error: 'Send a line.' }, 400)
+  const ask = doctor ? `${DOCTOR}\n\nThe line: ${line}` : typeof body.ask === 'string' ? body.ask.trim().slice(0, MAX_ASK) : ''
   if (!ask) return json({ error: 'Ask something.' }, 400)
   const lyrics = typeof body.lyrics === 'string' ? body.lyrics.slice(0, MAX_LYRICS) : ''
   const facts = [
