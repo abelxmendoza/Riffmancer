@@ -137,6 +137,43 @@ export function activatePending(session: Session): Session {
   return commitArrangement(session, session.pendingArrangement, session.seed, session.pendingKind === 'song')
 }
 
+/** Always stages a generated song variation as a preview without replacing the active arrangement. */
+export function previewSongVariation(session: Session): VariationUpdate {
+  return queueSongVariation(session, true)
+}
+
+/** Always stages a generated part variation as a preview without replacing the active arrangement. */
+export function previewPartVariation(session: Session, part: ArrangementPart): VariationUpdate {
+  return queuePartVariation(session, part, true)
+}
+
+/** Discards the staged variation preview, leaving the active arrangement untouched. */
+export function discardPending(session: Session): Session {
+  if (!session.pendingArrangement && !session.pendingKind) return session
+  return { ...session, pendingArrangement: undefined, pendingKind: undefined }
+}
+
+/** Commits a manual arrangement edit (reorder, bars, phrases, add/remove section) with undo history. */
+export function applyEditedArrangement(session: Session, next: Arrangement): Session {
+  return commitArrangement(session, next, session.seed, false)
+}
+
+/** Restores a specific snapshot from arrangement history by index, saving the current arrangement first. */
+export function restoreHistoryAt(session: Session, index: number): Session {
+  const target = session.history[index]
+  if (!target) return session
+  const nextHistory = session.history.filter((_, i) => i !== index)
+  return syncArrangement(
+    {
+      ...session,
+      history: [...nextHistory, session.arrangement].slice(-10),
+      pendingArrangement: undefined,
+      pendingKind: undefined,
+    },
+    target,
+  )
+}
+
 export function previousArrangement(session: Session): Session {
   const previous = session.history.at(-1)
   if (!previous) return session

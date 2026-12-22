@@ -1,4 +1,6 @@
-import type { GenreDefinition } from './genres'
+import { sectionAtBar } from './arrangement/editor'
+import type { Arrangement, SectionKind, SectionSpec } from './arrangement/types'
+import { variationLibraryFor, type GenreDefinition } from './genres'
 import { eventsForStep, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from './pattern'
 import type { ScaleName } from './theory'
 
@@ -12,7 +14,14 @@ export interface BandSong {
   progression: number[]
   root: number
   scale: ScaleName
-  parts: { drums: boolean; bass: boolean; chords: boolean }
+  parts: { drums: boolean; bass: boolean; riff?: boolean; chords: boolean }
+  /** Optional section-aware arrangement; active when `arrangementMode` is true. */
+  arrangement?: Arrangement
+  arrangementMode?: boolean
+  /** Lock playback to a single section index while editing or auditioning. */
+  loopSectionIndex?: number
+  /** Play an automatic fill on the final bar before a new section kind (default true in arrangement mode). */
+  autoTransitions?: boolean
 }
 
 export interface Tick {
@@ -21,11 +30,15 @@ export interface Tick {
   degree: number
   fill: boolean
   events: BandEvent[]
+  sectionIndex?: number
+  sectionKind?: SectionKind
+  barInSection?: number
+  sectionBars?: number
 }
 
 /**
  * Decides what the backing band plays on each 16th note: which drum grid, which chord,
- * fills, and the crash after a fill. Contains no audio code so it can be tested directly.
+ * section transitions, fills, and the crash after a fill. Pure TypeScript with no audio code.
  */
 export class Conductor {
   step = 0
@@ -36,6 +49,7 @@ export class Conductor {
   private inFill = false
   private crashNext = false
   private fillGridCache?: { genreId: string; grid: DrumGrid }
+  private phraseGridCache = new Map<string, DrumGrid>()
 
   constructor(private readonly song: () => BandSong) {}
 
@@ -66,32 +80,128 @@ export class Conductor {
     return this.fillGridCache.grid
   }
 
+  private sectionDrumGrid(genre: GenreDefinition, phraseId: string): DrumGrid | undefined {
+    const key = `${genre.id}:${phraseId}`
+    const cached = this.phraseGridCache.get(key)
+    if (cached) return cached
+    const library = variationLibraryFor(genre)
+    const found = library.drums.find((item) => item.id === phraseId)
+    if (!found) return undefined
+    const parsed = parseDrumPattern(found.pattern)
+    this.phraseGridCache.set(key, parsed)
+    return parsed
+  }
+
+  private resolveSection(song: BandSong): {
+    section: SectionSpec
+    sectionIndex: number
+    barInSection: number
+    sectionBars: number
+    isTransitionBar: boolean
+  } | undefined {
+    if (!song.arrangementMode || !song.arrangement?.sections.length) return undefined
+    const sections = song.arrangement.sections
+    if (
+      song.loopSectionIndex !== undefined
+      && song.loopSectionIndex >= 0
+      && song.loopSectionIndex < sections.length
+    ) {
+      const section = sections[song.loopSectionIndex]
+      const sectionBars = Math.max(1, section.bars)
+      return {
+        section,
+        sectionIndex: song.loopSectionIndex,
+        barInSection: this.bar % sectionBars,
+        sectionBars,
+        isTransitionBar: false,
+      }
+    }
+
+    const pos = sectionAtBar(song.arrangement, this.bar)
+    if (!pos) return undefined
+    const sectionBars = Math.max(1, pos.section.bars)
+    const nextSection = sections[(pos.sectionIndex + 1) % sections.length]
+    const isTransitionBar = sections.length > 1
+      && sectionBars >= 2
+      && pos.barInSection === sectionBars - 1
+      && nextSection.kind !== pos.section.kind
+    return {
+      section: pos.section,
+      sectionIndex: pos.sectionIndex,
+      barInSection: pos.barInSection,
+      sectionBars,
+      isTransitionBar,
+    }
+  }
+
   /** Produces the events for the current step, then advances one step. */
   tick(): Tick {
     const song = this.song()
+    const activeSection = this.resolveSection(song)
+
     if (this.step === 0) {
       if (this.inFill) this.crashNext = true
-      this.inFill = this.fillQueued
+      const autoFill = Boolean(activeSection?.isTransitionBar && song.autoTransitions !== false)
+      this.inFill = this.fillQueued || autoFill
       this.fillQueued = false
     }
+
     const degree = this.degreeForBar(this.bar)
-    const grid = this.inFill ? this.fillGrid(song.genre) : song.grids[song.variation]
+    let grid: DrumGrid
+    let bassPattern = song.genre.bass
+    let riffPattern: string | undefined
+    let chordsPattern = song.genre.chords
+    let parts = song.parts
+
+    if (activeSection) {
+      const library = variationLibraryFor(song.genre)
+      const sectionGrid = this.sectionDrumGrid(song.genre, activeSection.section.drums) ?? song.grids[song.variation]
+      grid = this.inFill ? this.fillGrid(song.genre) : sectionGrid
+      bassPattern = library.bass.find((item) => item.id === activeSection.section.bass)?.pattern ?? song.genre.bass
+      riffPattern = library.riffs.find((item) => item.id === activeSection.section.riff)?.pattern
+      chordsPattern = library.chords.find((item) => item.id === activeSection.section.chords)?.pattern ?? song.genre.chords
+      parts = {
+        ...song.parts,
+        riff: song.parts.riff ?? Boolean(riffPattern && !activeSection.section.breakdown),
+      }
+    } else {
+      grid = this.inFill ? this.fillGrid(song.genre) : song.grids[song.variation]
+    }
+
     const events = eventsForStep({
       step: this.step,
       grid,
-      bass: song.genre.bass,
-      chords: song.genre.chords,
+      bass: bassPattern,
+      riff: riffPattern,
+      chords: chordsPattern,
       voicing: song.genre.voicing,
       harmony: { root: song.root, scale: song.scale, degree },
-      parts: song.parts,
+      parts,
     })
+
     if (this.step === 0 && this.crashNext) {
       if (song.parts.drums && !events.some((event) => event.part === 'drums' && event.voice === 'crash')) {
         events.push({ part: 'drums', voice: 'crash', velocity: 1 })
       }
       this.crashNext = false
     }
-    const tick: Tick = { step: this.step, bar: this.bar, degree, fill: this.inFill, events }
+
+    const tick: Tick = {
+      step: this.step,
+      bar: this.bar,
+      degree,
+      fill: this.inFill,
+      events,
+      ...(activeSection
+        ? {
+          sectionIndex: activeSection.sectionIndex,
+          sectionKind: activeSection.section.kind,
+          barInSection: activeSection.barInSection,
+          sectionBars: activeSection.sectionBars,
+        }
+        : {}),
+    }
+
     this.step += 1
     if (this.step >= STEPS) {
       this.step = 0

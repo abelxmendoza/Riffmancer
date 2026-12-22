@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { dispatchBeat, dispatchWorkstation, getBeatStatus, OPEN_ASSISTANT_EVENT, OPEN_RECORDER_EVENT, subscribeBeatStatus, type BeatStatus } from '../../assistant/bus'
+import { dispatchBeat, dispatchWorkstation, getBeatStatus, OPEN_ASSISTANT_EVENT, OPEN_RECORDER_EVENT, openCreateSubview, subscribeBeatStatus, type BeatStatus } from '../../assistant/bus'
 import { chipsFor, respond, type FretSuggestion, type Mood } from '../../assistant/engine'
 import { askLive, probeLive, type LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME, GREETING } from '../../assistant/persona'
@@ -161,6 +161,7 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
     }
 
     if (reply.navigate && reply.navigate !== route) window.location.hash = hrefFor(reply.navigate)
+    if (reply.createSubview) openCreateSubview(reply.createSubview)
     let botText = reply.text
     let botSuggestions = reply.suggestions
     for (const action of reply.actions) {

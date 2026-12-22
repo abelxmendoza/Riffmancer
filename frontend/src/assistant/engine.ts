@@ -1,3 +1,4 @@
+import type { ArrangementPart } from '../beatmaker/arrangement/types'
 import type { SynthPart } from '../beatmaker/engine/types'
 import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/fretboard'
 import { GENRES, getGenre } from '../beatmaker/genres'
@@ -8,6 +9,7 @@ import { STEM_FOCUS_PRESETS } from '../practice/stemPresets'
 import type { StemFocusPresetId } from '../practice/types'
 import { findVocalFxPreset, type VocalFxRecipe } from '../practice/vocalFx'
 import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../practice/vocalGuide'
+import type { CreateSubview } from '../workstation/types'
 import type { BeatAction, BeatStatus, SynthTweak, WorkstationAction } from './bus'
 import { ASSISTANT_NAME } from './persona'
 
@@ -43,6 +45,8 @@ export interface Reply {
   suggestions?: FretSuggestion[]
   /** A page to open. */
   navigate?: Route
+  /** Optional Create workspace subview to activate alongside navigation. */
+  createSubview?: CreateSubview
   /** True when the built-in brain didn't understand; the live model may take over. */
   unknown: boolean
   mood: Mood
@@ -459,6 +463,91 @@ function matchPresetCommand(text: string, context: EngineContext): Reply | undef
   }
 }
 
+function matchArrangementCommand(text: string, context: EngineContext): Reply | undefined {
+  const nav = isBeatRoute(context.route) ? undefined : 'create' as const
+
+  if (/\b(apply|accept|keep|commit)\b.*\b(variation|arrangement|preview)\b/.test(text)) {
+    return {
+      text: 'Applied the previewed variation to your active arrangement (saved the previous version in Undo history).',
+      actions: [{ type: 'applyArrangement' }],
+      navigate: nav,
+      createSubview: 'arrangement',
+      unknown: false,
+      mood: 'ready',
+    }
+  }
+
+  if (/\b(discard|cancel|reject|drop)\b.*\b(variation|arrangement|preview)\b/.test(text)) {
+    return {
+      text: 'Discarded the variation preview — your active arrangement is unchanged.',
+      actions: [{ type: 'discardArrangement' }],
+      navigate: nav,
+      createSubview: 'arrangement',
+      unknown: false,
+      mood: 'ready',
+    }
+  }
+
+  if (/\b(undo|previous|revert)\b.*\b(arrangement|variation|song sections?)\b/.test(text)) {
+    return {
+      text: 'Restored the previous arrangement from Undo history.',
+      actions: [{ type: 'undoArrangement' }],
+      navigate: nav,
+      createSubview: 'arrangement',
+      unknown: false,
+      mood: 'ready',
+    }
+  }
+
+  if (
+    /\b(generate|new|next|try another|preview)\b.*\b(song variation|arrangement|song sections?)\b/.test(text)
+    || /\bnew song variation\b/.test(text)
+  ) {
+    return {
+      text: 'Staged a new section-aware song variation preview in Arrangement — audition it or click Apply variation when ready.',
+      actions: [{ type: 'previewArrangement', scope: 'song' }],
+      navigate: nav,
+      createSubview: 'arrangement',
+      unknown: false,
+      mood: 'ready',
+    }
+  }
+
+  const explicitPartArrangement = /\b(vary)\b.*\b(drums?|bass|riff|chords?)\b/.test(text)
+    || /\b(drums?|bass|riff|chords?)\s+(variation|arrangement)\b/.test(text)
+  if (explicitPartArrangement) {
+    const rawPart = (text.match(/\b(drums?|bass|riff|chords?)\b/)?.[1] ?? 'bass')
+    const scope: ArrangementPart = rawPart.startsWith('drum')
+      ? 'drums'
+      : rawPart.startsWith('chord')
+        ? 'chords'
+        : rawPart === 'riff'
+          ? 'riff'
+          : 'bass'
+    return {
+      text: `Staged a ${scope} variation preview in Arrangement — audition it before applying.`,
+      actions: [{ type: 'previewArrangement', scope }],
+      navigate: nav,
+      createSubview: 'arrangement',
+      unknown: false,
+      mood: 'ready',
+    }
+  }
+
+  if (/\b(go|take me|open|show|switch)\b.*\b(arrangement|song sections?)\b/.test(text)) {
+    return {
+      text: 'Opening the Arrangement editor.',
+      actions: [],
+      navigate: nav,
+      createSubview: 'arrangement',
+      unknown: false,
+      mood: 'ready',
+    }
+  }
+
+  return undefined
+}
+
 /**
  * Riffmancer's built-in brain. Understands requests offline and turns them into Beat Maker
  * and Practice/Mix actions, so the mascot works with no server and no AI key.
@@ -490,6 +579,10 @@ export function respond(input: string, context: EngineContext): Reply {
   if (isQuestion(text)) {
     for (const [pattern, answer] of ANSWERS) if (pattern.test(text)) return reply(answer)
   }
+
+  // Check section-aware arrangement commands (always preview before applying).
+  const arrangementReply = matchArrangementCommand(text, context)
+  if (arrangementReply) return arrangementReply
 
   // Navigation.
   if (/\b(go|take me|open|show|switch)\b.*\bstem ?lab\b/.test(text)) return reply('Opening the Stem Lab.', { navigate: 'stems' })

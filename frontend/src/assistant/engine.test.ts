@@ -215,4 +215,21 @@ describe('assistant brain', () => {
     expect(guitarTab.workstationActions?.[0]).toEqual({ type: 'transcribeChart', target: 'guitar' })
     expect(guitarTab.navigate).toBe('practice')
   })
+
+  it('drives section-aware arrangement previews, apply, discard, and undo offline', () => {
+    const songVar = respond('generate a new song variation', ctx)
+    expect(songVar.actions).toEqual([{ type: 'previewArrangement', scope: 'song' }])
+    expect(songVar.createSubview).toBe('arrangement')
+
+    const bassVar = respond('vary the bass', ctx)
+    expect(bassVar.actions).toEqual([{ type: 'previewArrangement', scope: 'bass' }])
+
+    const riffVar = respond('riff variation', { ...ctx, route: 'practice' })
+    expect(riffVar.actions).toEqual([{ type: 'previewArrangement', scope: 'riff' }])
+    expect(riffVar.navigate).toBe('create')
+
+    expect(respond('apply the variation', ctx).actions).toEqual([{ type: 'applyArrangement' }])
+    expect(respond('discard the preview', ctx).actions).toEqual([{ type: 'discardArrangement' }])
+    expect(respond('undo arrangement', ctx).actions).toEqual([{ type: 'undoArrangement' }])
+  })
 })

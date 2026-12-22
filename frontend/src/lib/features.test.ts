@@ -12,7 +12,7 @@ describe('feature flags', () => {
     expect(flags).toEqual(DEFAULT_FEATURES)
     expect(flags.workstationShell).toBe(true)
     expect(flags.micTuner).toBe(true)
-    expect(flags.sectionArrangements).toBe(false)
+    expect(flags.sectionArrangements).toBe(true)
     expect(flags.charts).toBe(true)
     expect(flags.multitrackEditor).toBe(false)
     expect(flags.externalTools).toBe(false)

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { OPEN_CREATE_SUBVIEW_EVENT } from '../../assistant/bus'
 import { hrefFor, workspaceForRoute, type Route } from '../../lib/route'
 import { getSeparation, listProjects, uploadProject } from '../../services/api'
 import { consumePendingProjectId, PROJECT_INGESTED_EVENT, SELECT_PROJECT_EVENT } from '../../takes/store'
@@ -113,11 +114,19 @@ export function WorkstationShell({ route }: { route: Route }) {
         return current
       })
     }
+    const onOpenCreateSubview = (event: Event) => {
+      const next = (event as CustomEvent<CreateSubview | undefined>).detail
+      if (next === 'band' || next === 'arrangement' || next === 'tracks') {
+        setPrefs((current) => ({ ...current, activeTab: 'create', createSubview: next }))
+      }
+    }
     window.addEventListener(PROJECT_INGESTED_EVENT, onIngested)
     window.addEventListener(SELECT_PROJECT_EVENT, onSelect)
+    window.addEventListener(OPEN_CREATE_SUBVIEW_EVENT, onOpenCreateSubview)
     return () => {
       window.removeEventListener(PROJECT_INGESTED_EVENT, onIngested)
       window.removeEventListener(SELECT_PROJECT_EVENT, onSelect)
+      window.removeEventListener(OPEN_CREATE_SUBVIEW_EVENT, onOpenCreateSubview)
     }
   }, [])
 

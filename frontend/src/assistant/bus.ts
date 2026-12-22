@@ -1,3 +1,4 @@
+import type { ArrangementPart } from '../beatmaker/arrangement/types'
 import type { SynthPart } from '../beatmaker/engine/types'
 import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/fretboard'
 import type { KeyboardMode } from '../beatmaker/input/keymap'
@@ -6,6 +7,7 @@ import type { StemFocusPresetId } from '../practice/types'
 import type { VocalFxRecipe } from '../practice/vocalFx'
 import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../practice/vocalGuide'
 import type { ChartTarget } from '../types'
+import type { CreateSubview } from '../workstation/types'
 
 /** Things the assistant can do to the Beat Maker. */
 export type BeatAction =
@@ -27,6 +29,10 @@ export type BeatAction =
   | { type: 'undoPreset'; part?: SynthPart }
   | { type: 'record'; on: boolean }
   | { type: 'ingestTake'; separate?: boolean }
+  | { type: 'previewArrangement'; scope: 'song' | ArrangementPart }
+  | { type: 'applyArrangement' }
+  | { type: 'discardArrangement' }
+  | { type: 'undoArrangement' }
 
 /** Things the assistant can do in Practice & Mix workspaces (vocals, stems, speed, pitch). */
 export type WorkstationAction =
@@ -118,4 +124,11 @@ export const OPEN_RECORDER_EVENT = 'riffmancer:open-recorder'
 
 export function openRecorder() {
   window.dispatchEvent(new Event(OPEN_RECORDER_EVENT))
+}
+
+/** Switches Create workspace to a specific subview (band, arrangement, tracks). */
+export const OPEN_CREATE_SUBVIEW_EVENT = 'riffmancer:open-create-subview'
+
+export function openCreateSubview(subview: CreateSubview) {
+  window.dispatchEvent(new CustomEvent<CreateSubview>(OPEN_CREATE_SUBVIEW_EVENT, { detail: subview }))
 }

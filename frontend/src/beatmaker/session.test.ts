@@ -2,13 +2,19 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { getGenre } from './genres'
 import {
   activatePending,
+  applyEditedArrangement,
+  discardPending,
   loadSession,
+  previewPartVariation,
+  previewSongVariation,
   previousArrangement,
   queuePartVariation,
   queueSongVariation,
+  restoreHistoryAt,
   saveSession,
   sessionForGenre,
 } from './session'
+import { addSection } from './arrangement/editor'
 
 const memoryStorage = () => {
   const data = new Map<string, string>()
@@ -128,5 +134,30 @@ describe('session', () => {
     const changed = queueSongVariation(sessionForGenre(getGenre('punk')), false).session
     expect(changed.history.length).toBe(1)
     expect(sessionForGenre(getGenre('metal'), changed).history).toEqual([])
+  })
+
+  it('always stages previews before replacing the active arrangement and supports discard & manual edit history', () => {
+    const genre = getGenre('post-punk')
+    const base = sessionForGenre(genre)
+    const preview = previewSongVariation(base)
+    expect(preview.error).toBeUndefined()
+    expect(preview.session.arrangement.id).toBe(base.arrangement.id)
+    expect(preview.session.pendingArrangement).toBeDefined()
+
+    const partPreview = previewPartVariation(preview.session, 'bass')
+    expect(partPreview.session.arrangement.id).toBe(base.arrangement.id)
+    expect(partPreview.session.pendingArrangement).toBeDefined()
+
+    const discarded = discardPending(partPreview.session)
+    expect(discarded.pendingArrangement).toBeUndefined()
+    expect(discarded.arrangement.id).toBe(base.arrangement.id)
+
+    const edited = applyEditedArrangement(base, addSection(genre, base.arrangement, 'bridge'))
+    expect(edited.arrangement.sections.length).toBe(base.arrangement.sections.length + 1)
+    expect(edited.history).toEqual([base.arrangement])
+
+    const restored = restoreHistoryAt(edited, 0)
+    expect(restored.arrangement.id).toBe(base.arrangement.id)
+    expect(restored.history).toEqual([edited.arrangement])
   })
 })

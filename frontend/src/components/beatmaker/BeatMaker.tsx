@@ -18,7 +18,17 @@ import { mapComputerKey, mapMidiNote, type KeyboardMode, type PlayAction } from 
 import { MidiInput, type MidiStatus } from '../../beatmaker/input/midi'
 import { ACCENT, chordNotesFor, cloneGrid, cycleVelocity, mutateGrid, NORMAL } from '../../beatmaker/pattern'
 import { cyclePreset, findPresetByName } from '../../beatmaker/presets/catalog'
-import { loadSession, saveSession, sessionForGenre, type Session } from '../../beatmaker/session'
+import {
+  activatePending,
+  discardPending,
+  loadSession,
+  previewPartVariation,
+  previewSongVariation,
+  previousArrangement,
+  saveSession,
+  sessionForGenre,
+  type Session,
+} from '../../beatmaker/session'
 import { chordLabel, NOTE_NAMES, noteName, SCALE_LABELS, SCALES, type ScaleName } from '../../beatmaker/theory'
 import { publishBeatStatus, registerBeatHandler, type BeatAction, type SynthTweak } from '../../assistant/bus'
 import { normalizeRecordedBlob } from '../../audio/wavEncoder'
@@ -519,6 +529,18 @@ export function BeatMaker({ progressiveDisclosure = false }: { progressiveDisclo
         if (latest) void ingestTake(latest.id, { separate: action.separate })
         break
       }
+      case 'previewArrangement':
+        setSession((cur) => (action.scope === 'song' ? previewSongVariation(cur).session : previewPartVariation(cur, action.scope).session))
+        break
+      case 'applyArrangement':
+        setSession((cur) => activatePending(cur))
+        break
+      case 'discardArrangement':
+        setSession((cur) => discardPending(cur))
+        break
+      case 'undoArrangement':
+        setSession((cur) => previousArrangement(cur))
+        break
     }
   }
   useEffect(() => registerBeatHandler((action) => actionRef.current(action)), [])

@@ -1,6 +1,7 @@
 import { isFeatureEnabled } from '../../lib/features'
 import type { CreateSubview } from '../../workstation/types'
 import { BeatMaker } from '../beatmaker/BeatMaker'
+import { ArrangementPanel } from './ArrangementPanel'
 import { StatusBadge } from './StatusBadge'
 
 interface CreateWorkspaceProps {
@@ -43,7 +44,11 @@ export function CreateWorkspace({ subview, onSubviewChange }: CreateWorkspacePro
 
       {subview === 'band' && <BeatMaker progressiveDisclosure />}
 
-      {subview === 'arrangement' && (
+      {subview === 'arrangement' && arrangementReady && (
+        <ArrangementPanel onBackToBand={() => onSubviewChange('band')} />
+      )}
+
+      {subview === 'arrangement' && !arrangementReady && (
         <section className="rounded-3xl border border-foreground/10 bg-surface p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
