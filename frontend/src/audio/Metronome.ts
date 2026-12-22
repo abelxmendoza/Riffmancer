@@ -11,6 +11,19 @@ export class PracticeMetronome {
   private beatsPerBar = 4
   private volume = 0.35
   private running = false
+  private readonly contextFactory?: () => AudioContext | null
+  private readonly setIntervalFn: (callback: () => void, delay: number) => number
+  private readonly clearIntervalFn: (id: number) => void
+
+  constructor(options: {
+    contextFactory?: () => AudioContext | null
+    setIntervalFn?: (callback: () => void, delay: number) => number
+    clearIntervalFn?: (id: number) => void
+  } = {}) {
+    this.contextFactory = options.contextFactory
+    this.setIntervalFn = options.setIntervalFn ?? ((callback, delay) => window.setInterval(callback, delay))
+    this.clearIntervalFn = options.clearIntervalFn ?? ((id) => window.clearInterval(id))
+  }
 
   get isRunning(): boolean {
     return this.running
@@ -25,6 +38,10 @@ export class PracticeMetronome {
   }
 
   private ensureContext(): AudioContext | null {
+    if (this.contextFactory) {
+      if (!this.context) this.context = this.contextFactory()
+      return this.context
+    }
     if (typeof window === 'undefined') return null
     if (!this.context) {
       const Ctor = window.AudioContext
@@ -70,13 +87,13 @@ export class PracticeMetronome {
       }
     }
     scheduleAhead()
-    this.timerId = window.setInterval(scheduleAhead, 40)
+    this.timerId = this.setIntervalFn(scheduleAhead, 40)
   }
 
   stop(): void {
     this.running = false
     if (this.timerId !== null) {
-      window.clearInterval(this.timerId)
+      this.clearIntervalFn(this.timerId)
       this.timerId = null
     }
   }

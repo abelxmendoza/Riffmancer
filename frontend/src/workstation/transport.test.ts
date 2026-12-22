@@ -2,6 +2,36 @@ import { describe, expect, it, vi } from 'vitest'
 import { ProjectTransport } from './transport'
 
 describe('ProjectTransport single-clock coordinator', () => {
+  it('waits for count-in and cancels pending playback on stop', async () => {
+    let finishCountIn!: () => void
+    const countIn = vi.fn(() => new Promise<void>((resolve) => { finishCountIn = resolve }))
+    const transport = new ProjectTransport({ countIn })
+    const project = { play: vi.fn(), stop: vi.fn() }
+    transport.registerSource('project', project)
+    transport.setActiveSource('project')
+    transport.setCountInBars(2)
+
+    const pending = transport.play('project')
+    expect(countIn).toHaveBeenCalledWith(2, 142)
+    expect(project.play).not.toHaveBeenCalled()
+    transport.stop()
+    finishCountIn()
+    await pending
+    expect(project.play).not.toHaveBeenCalled()
+  })
+
+  it('propagates seek, loop, and time/pitch to the active project adapter', () => {
+    const transport = new ProjectTransport()
+    const project = { play: vi.fn(), stop: vi.fn(), seek: vi.fn(), setLoop: vi.fn(), setTimePitch: vi.fn() }
+    transport.registerSource('project', project)
+    transport.seek(12)
+    transport.setLoop({ start: 4, end: 8 })
+    transport.setTimePitch(1.7, 9)
+    expect(project.seek).toHaveBeenCalledWith(12)
+    expect(project.setLoop).toHaveBeenCalledWith({ start: 4, end: 8 })
+    expect(project.setTimePitch).toHaveBeenCalledWith(1.5, 6)
+  })
+
   it('stops the competing source when another source starts playing', () => {
     const transport = new ProjectTransport()
     const band = { play: vi.fn(), stop: vi.fn() }

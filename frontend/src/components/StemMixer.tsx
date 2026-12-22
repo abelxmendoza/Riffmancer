@@ -77,6 +77,9 @@ export function StemMixer({
           projectTransport.notifySourceStopped('project')
         }
       },
+      seek: (seconds) => instance.seek(seconds),
+      setLoop: (loop) => instance.setLoopRange(loop),
+      setTimePitch: (rate, semitones) => instance.setTimePitch(rate, semitones),
     })
     const activePreset = detectStemPreset(controls)
 

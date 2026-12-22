@@ -89,6 +89,14 @@ export function WaveformPlayer({
     const unregister = projectTransport.registerSource('project', {
       play: () => { void instance.play() },
       stop: () => { instance.pause() },
+      seek: (seconds) => instance.setTime(seconds),
+      setLoop: (loop) => { loopRef.current = loop },
+      setTimePitch: (rate, semitones) => {
+        defaultTimePitchProcessor.applyToMediaElement(instance.getMediaElement(), {
+          playbackRate: rate,
+          pitchSemitones: semitones,
+        })
+      },
     })
     return () => {
       unregister()

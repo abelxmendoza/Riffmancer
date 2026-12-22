@@ -89,8 +89,9 @@ export function PracticeControlsBar({
         <div className="rounded-2xl border border-foreground/10 bg-background/60 p-3.5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-bold uppercase tracking-wider text-primary">Speed &amp; Pitch</p>
-            {state.pitchSemitones !== 0 && <StatusBadge status="experimental" detail="Pitch shift uses native Web Audio detune/rate" />}
+            {state.pitchSemitones !== 0 && <StatusBadge status="experimental" detail="Linked speed/pitch · experimental" />}
           </div>
+          <p className="mt-1 text-[10px] text-foreground/45"><span>Linked speed/pitch · experimental</span>. Pitch changes also affect effective playback speed.</p>
           <div className="mt-2 space-y-2">
             <div className="flex items-center gap-2">
               <label htmlFor="practice-speed" className="w-12 text-[11px] font-bold text-foreground/60">Speed</label>
