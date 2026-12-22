@@ -3,6 +3,7 @@ import { fingerRiff, getTuning, type Fingering, type Tuning } from '../riff/tab'
 import { STEPS_PER_BAR, type Riff, type RiffNote } from '../riff/notes'
 import { SongConductor } from '../song/player'
 import { sectionStarts, totalBars, type SongSpec } from '../song/spec'
+import { foldLeaps, hardSpots, type HardSpot } from './playable'
 
 /**
  * The bass part of a Create song as notes you can learn: every note from the top of the song,
@@ -75,6 +76,10 @@ export interface LearnPart {
   bars: number
   /** Notes moved an octave because this bass can't reach them. */
   moved: number
+  /** Notes moved an octave to keep the line near your hand (Easy and Medium). */
+  folded: number
+  /** Quick or wide hand shifts still in the line. */
+  hard: HardSpot[]
   /** The riff form, for the tab and piano roll. */
   riff: Riff
 }
@@ -96,15 +101,40 @@ export const noteLabel = (midi: number) => `${NOTE_NAMES[((midi % 12) + 12) % 12
 export function learnPart(song: SongSpec, difficulty: Difficulty, tuningId: string): LearnPart {
   const tuning = getTuning(tuningId)
   const bars = totalBars(song)
-  const notes = simplify(songBassNotes(song), difficulty)
+  const start = foldLeaps(simplify(songBassNotes(song), difficulty), tuning, difficulty)
+  let notes = start.notes
+  let folded = start.folded
+  const place = (list: RiffNote[]) => {
+    const tab = fingerRiff({ notes: list, bpm: song.bpm, root: song.root, scale: song.scale, bars }, tuning)
+    const positions = [...tab.positions].sort((a, b) => a.step - b.step)
+    return { tab, positions, hard: hardSpots(positions, difficulty) }
+  }
+  let placed = place(notes)
+  // Easy and Medium: a shift that's still too wide gets the note an octave over, if that helps.
+  for (let tries = 0; difficulty !== 'full' && placed.hard.length && tries < 24; tries += 1) {
+    const spot = placed.hard[0]
+    let best: { notes: RiffNote[]; placed: typeof placed } | undefined
+    for (const shift of [-12, 12]) {
+      const trial = notes.map((note) => (note.step === spot.step ? { ...note, midi: note.midi + shift } : note))
+      const moved = trial.find((note) => note.step === spot.step)
+      if (!moved || moved.midi < tuning.strings[0] || moved.midi > tuning.strings[tuning.strings.length - 1] + tuning.frets) continue
+      const result = place(trial)
+      if (result.hard.length < placed.hard.length && (!best || result.hard.length < best.placed.hard.length)) best = { notes: trial, placed: result }
+    }
+    if (!best) break
+    notes = best.notes
+    placed = best.placed
+    folded += 1
+  }
   const riff: Riff = { notes, bpm: song.bpm, root: song.root, scale: song.scale, bars }
-  const tab = fingerRiff(riff, tuning)
-  const positions = [...tab.positions].sort((a, b) => a.step - b.step)
+  const { tab, positions, hard } = placed
   const fingers = assignFingers(positions)
   return {
     tuning,
     bars,
     moved: tab.moved,
+    folded,
+    hard,
     riff: { ...riff, notes: positions.map((place) => ({ step: place.step, length: place.length, midi: place.midi, velocity: notes.find((note) => note.step === place.step)?.velocity ?? 0.8 })) },
     notes: positions.map((place, index) => ({ ...place, finger: fingers[index], name: noteLabel(place.midi) })),
   }

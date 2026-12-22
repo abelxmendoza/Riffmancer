@@ -1,3 +1,4 @@
+import type { BassRig } from './bassRig'
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
 import type { SongMix } from '../mix/plan'
 import { DRUM_VOICES, type DrumPatternText, type KitPatch, type SynthPatch } from '../beatmaker/genres'
@@ -132,6 +133,13 @@ export function riffProblems(riff: SongRiff): string[] {
   return problems
 }
 
+export interface SongStory {
+  speaker: string
+  listener: string
+  /** What has changed (or broken) by the last chorus. */
+  turn: string
+}
+
 export interface SongSpec {
   version: 1
   title: string
@@ -150,14 +158,22 @@ export interface SongSpec {
   levels: Record<MixPart, number>
   /** The self-fixing mix: EQ per part and master gain (see mix/plan.ts). */
   mix?: SongMix
+  /** Who is singing, to whom, and what changes by the end (the lyric story map). */
+  story?: SongStory
+  /** When the lyric sheet was finalized (ms since 1970). Final sheets are read-only until unlocked. */
+  lyricsFinal?: number
   /** The person's own riff from the Riff Lab, played in place of the lead or bass pattern. */
   riff?: SongRiff
+  /** Learn only, never saved: the bass line you're practising, from the top of the song, played in place of the bass. */
+  practiceBass?: { step: number; length: number; midi: number; velocity: number }[]
   /** Parts written as notes (the song kit), played instead of the section patterns for that part. */
   lines?: Partial<Record<LinePart, PartLine>>
   /** Set when the song was written as a song kit. */
   songKit?: SongKit
   /** The electric guitar's tuning and amp (song/guitar.ts). Chords on a guitar are voiced for the tuning. */
   guitar?: GuitarSetup
+  /** The bass and amp (song/bassRig.ts), when one was picked on the Instruments page or asked for. */
+  bassRig?: BassRig
   /** How an acoustic guitar plays its chords: strummed (default) or fingerpicked. */
   guitarPlay?: 'strum' | 'fingers'
   /** Seed for the next random choice, so "surprise me" is repeatable in tests. */

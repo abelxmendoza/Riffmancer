@@ -1,6 +1,7 @@
 import { CLICHES } from '../lyrics/analyze'
 import { checkLine } from '../lyrics/prosody'
 import { cleanWord, rhymesByType, rhymeType, syllables, type Dict, type RhymeType } from '../lyrics/words'
+import { isSpanishLine, spanishLineSyllables, spanishRhyme } from '../lyrics/spanish'
 import { sectionName, type SongSpec } from './spec'
 
 /**
@@ -36,8 +37,10 @@ export function checkSectionLyrics(song: SongSpec, index: number, dict?: Dict): 
   const letters = rhymeLetters(lines, dict)
   return lines.map((text, line) => {
     if (!text) return { text, syllables: 0, beats: 0, issues: [], fit: 'empty' }
-    const count = text.split(/\s+/).filter(Boolean).reduce((sum, word) => sum + syllables(word, dict), 0)
-    const stress = checkLine(text, { beatsAvailable: beats, dict })
+    const spanish = isSpanishLine(text)
+    // Spanish is counted by its own spelling rules, with sinalefa; the English stress check doesn't apply.
+    const count = spanish ? spanishLineSyllables(text) : text.split(/\s+/).filter(Boolean).reduce((sum, word) => sum + syllables(word, dict), 0)
+    const stress = spanish ? { issues: [] as string[] } : checkLine(text, { beatsAvailable: beats, dict })
     const issues = [...stress.issues]
     // About two syllables a beat is the most most singers can say clearly.
     if (count > beats * 2.5) issues.unshift(`${count} syllables in ${beats} beats is a lot to sing. Cut a few words or give this line more room.`)
@@ -52,11 +55,18 @@ export function checkSectionLyrics(song: SongSpec, index: number, dict?: Dict): 
 export function rhymeLetters(lines: string[], dict?: Dict): (string | undefined)[] {
   const groups: number[] = []
   const ends = lines.map(lastWord)
+  // Spanish end words keep their accents (corazón), for Spanish rhyme rules.
+  const spanishEnds = lines.map((line) => (isSpanishLine(line) ? line.split(/\s+/).filter(Boolean).at(-1) ?? '' : ''))
   const group: (number | undefined)[] = ends.map(() => undefined)
   ends.forEach((word, line) => {
     if (!word) return
     for (let earlier = 0; earlier < line; earlier++) {
-      const type = ends[earlier] && rhymeType(word, ends[earlier], dict)
+      if (!ends[earlier]) continue
+      if (spanishEnds[line] && spanishEnds[earlier]) {
+        if (spanishRhyme(spanishEnds[line], spanishEnds[earlier])) { group[line] = group[earlier]; return }
+        continue
+      }
+      const type = rhymeType(word, ends[earlier], dict)
       if (type && type !== 'consonance') { group[line] = group[earlier]; return }
     }
     group[line] = groups.length
@@ -75,7 +85,8 @@ export function rhymeLetters(lines: string[], dict?: Dict): (string | undefined)
 /** Rhymes for the end of the line being written, perfect first, a few of each kind. */
 export function rhymeIdeas(line: string, dict: Dict | undefined, perType = 6): { type: RhymeType; words: string[] }[] {
   const word = lastWord(line)
-  if (!word || !dict || word.length < 2) return []
+  // The rhyme dictionary is English; Spanish lines get their rhyme letters but no word list.
+  if (!word || !dict || word.length < 2 || isSpanishLine(line)) return []
   return rhymesByType(word, dict, perType).filter((group) => group.words.length).slice(0, 3)
 }
 
@@ -99,7 +110,10 @@ export function withSectionLyrics(song: SongSpec, index: number, text: string): 
  * name ("Verse 2" to "Verse 2"). Sections that kept their words, or have new ones, are left alone.
  */
 export function keepLyrics(before: SongSpec, after: SongSpec): SongSpec {
-  if (before === after || !hasLyrics(before)) return after
+  if (before === after) return after
+  if (before.story && !after.story) after = { ...after, story: before.story }
+  if (before.lyricsFinal && !after.lyricsFinal) after = { ...after, lyricsFinal: before.lyricsFinal }
+  if (!hasLyrics(before)) return after
   const byName = new Map(before.sections.map((section, index) => [sectionName(before, index), section.lyrics]))
   let changed = false
   const sections = after.sections.map((section, index) => {

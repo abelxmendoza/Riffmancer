@@ -1,19 +1,16 @@
 import { useState } from 'react'
-import type { MixPart, SynthPart } from '../../beatmaker/engine/types'
-import { getGenre, type DrumVoice, type SynthPatch } from '../../beatmaker/genres'
+import type { MixPart } from '../../beatmaker/engine/types'
+import { getGenre, type DrumVoice } from '../../beatmaker/genres'
 import { cycleVelocity, gridToPattern, parseDrumPattern } from '../../beatmaker/pattern'
 import { chordLabel, NOTE_NAMES, SCALE_LABELS, SCALES, type ScaleName } from '../../beatmaker/theory'
 import type { SongEdit } from '../../song/edit'
 import { sectionName, SONG_PARTS, type Energy, type SongSpec } from '../../song/spec'
 import { DrumGrid } from '../beatmaker/DrumGrid'
 import { Slider, Toggle } from '../beatmaker/Slider'
-import { SynthPanel } from '../beatmaker/SynthPanel'
-import { InstrumentPicker } from './InstrumentPicker'
-import { PlayAlong } from './PlayAlong'
 import { EvenSpread } from './EvenSpread'
-import { GuitarRig } from './GuitarRig'
+import { hrefFor } from '../../lib/route'
 
-export type HoodTab = 'part' | 'sounds' | 'mix' | 'play'
+export type HoodTab = 'part' | 'mix'
 type Tab = HoodTab
 
 interface UnderTheHoodProps {
@@ -38,7 +35,6 @@ const PART_LABELS = { drums: 'Drums', bass: 'Bass', chords: 'Chords', lead: 'Mel
 /** Every manual control, kept out of the way until someone wants it. */
 export function UnderTheHood({ song, section: index, playStep, onSection, onEdit, onSong, onAudition, startTab = 'part', onFixMix, mixing }: UnderTheHoodProps) {
   const [tab, setTab] = useState<Tab>(startTab)
-  const [synthPart, setSynthPart] = useState<SynthPart>('chords')
   const section = song.sections[index] ?? song.sections[0]
   const position = song.sections.indexOf(section) + 1
   const name = sectionName(song, position - 1)
@@ -53,7 +49,7 @@ export function UnderTheHood({ song, section: index, playStep, onSection, onEdit
   return (
     <section aria-label="Under the hood" className="rounded-3xl border border-secondary/30 bg-surface p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap gap-2" role="tablist">
-        {([['part', 'This part'], ['sounds', 'Sounds'], ['mix', 'Tempo, key & mix'], ['play', '🎹 Play along']] as [Tab, string][]).map(([value, label]) => (
+        {([['part', 'This part'], ['mix', 'Tempo, key & mix']] as [Tab, string][]).map(([value, label]) => (
           <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${tab === value ? 'bg-secondary text-background' : 'bg-foreground/5 text-foreground/60 hover:text-foreground'}`}>{label}</button>
         ))}
       </div>
@@ -93,15 +89,8 @@ export function UnderTheHood({ song, section: index, playStep, onSection, onEdit
         </div>
       )}
 
-      {tab === 'sounds' && (
-        <>
-        <InstrumentPicker song={song} onEdit={onEdit} />
-        <GuitarRig song={song} onEdit={onEdit} />
-        <SynthPanel part={synthPart} patches={song.sounds} onPart={setSynthPart} onChange={(part, patch: SynthPatch) => onSong({ ...song, sounds: { ...song.sounds, [part]: patch } }, `tweaked the ${part} sound`)} />
-        </>
-      )}
+      <a href={hrefFor('instruments')} className="ml-auto block w-fit text-xs font-bold text-secondary hover:underline">Sounds, amps and Play along are on Instruments →</a>
 
-      {tab === 'play' && <PlayAlong song={song} />}
 
       {tab === 'mix' && (
         <div className="grid gap-4 sm:grid-cols-2">

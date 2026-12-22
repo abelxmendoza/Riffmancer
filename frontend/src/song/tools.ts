@@ -7,6 +7,7 @@ import { instrumentNames, KIT_RANGES, PATCH_RANGES, SOUND_PARTS, soundWords } fr
 import { STYLES } from './styles'
 import { DRUM_SETS, INSTRUMENT_LIBRARY } from './instruments'
 import { AMPS, GUITAR_TUNINGS } from './guitar'
+import { BASS_AMPS, BASS_MODELS } from './bassRig'
 import { SECTION_KINDS, type SongSpec } from './spec'
 
 /**
@@ -127,6 +128,21 @@ export const SONG_TOOLS: ToolDefinition[] = [
     description: 'Make the chords an acoustic guitar that strums (down on the beat, up on the offbeat) or fingerpicks one string at a time. nylon: true for a classical/nylon guitar.',
     input_schema: { type: 'object', properties: { style: { type: 'string', enum: ['strum', 'fingers'] }, nylon: { type: 'boolean' } }, required: ['style'] },
   },
+  {
+    name: 'next_sound',
+    description: 'Put one instrument on a different sound and keep its notes ("different drums", "change the bass sound"). With description, that sound ("acoustic kit, roomy", "clean guitar, echoey"); without, the next one from the genre\'s palette. For drums it replaces the whole kit.',
+    input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead'] }, description: { type: 'string', maxLength: 120 } }, required: ['part'] },
+  },
+  {
+    name: 'drum_voice',
+    description: 'Change one drum and leave the rest of the kit: "deeper kick", "snare like a gunshot" (gunshot), "shorter hats", "808 kick" (source tr808), "live snare" (source acoustic). target: kick, snare, clap, rim, closedHat, openHat, hats, ride, crash, cymbals, tomHigh, tomLow, toms.',
+    input_schema: { type: 'object', properties: { target: { type: 'string' }, tweaks: { type: 'array', items: { type: 'string', enum: ['deeper', 'higher', 'longer', 'shorter', 'louder', 'quieter', 'softer', 'brighter', 'darker', 'punchier', 'gunshot', 'trashy'] } }, source: { type: 'string', enum: ['tr808', 'acoustic', 'synth'] } }, required: ['target'] },
+  },
+  {
+    name: 'bass_rig',
+    description: `Put the bass on a bass rig: a bass by how it's built, and/or an amp. Basses: ${BASS_MODELS.map((model) => `${model.id} (${model.recipe})`).join(' ')} Amps: ${BASS_AMPS.map((amp) => `${amp.id} (${amp.about})`).join(' ')} An "SVT" is tube; "Darkglass" is grind; "jazz bass" is j-style, not upright.`,
+    input_schema: { type: 'object', properties: { model: { type: 'string', enum: BASS_MODELS.map((model) => model.id) }, amp: { type: 'string', enum: BASS_AMPS.map((amp) => amp.id) } } },
+  },
   { name: 'set_level', description: 'Set an instrument\'s volume, 0–1.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead'] }, level: { type: 'number', minimum: 0, maximum: 1 } }, required: ['part', 'level'] } },
 ]
 
@@ -150,6 +166,7 @@ export function songForModel(song: SongSpec | undefined) {
     scale: song.scale,
     sounds: { bass: song.sounds.bass.name, chords: song.sounds.chords.name, lead: song.sounds.lead.name, drums: song.kit },
     guitar: song.guitar,
+    bassRig: song.bassRig,
     sections: song.sections.map((section, index) => ({
       position: index + 1,
       kind: section.kind,

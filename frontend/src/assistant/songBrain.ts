@@ -2,6 +2,9 @@ import { findMood, moodEdit, MOODS } from '../song/moods'
 import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
 import { parseEuclidAsk } from '../song/euclid'
 import { parseGuitarAsk } from '../song/guitar'
+import { parseBassRigAsk } from '../song/bassRig'
+import { soundReply } from './soundChat'
+import type { SoundPart } from '../song/sound'
 import { DRUM_LABELS, getGenre, GENRES, isMetalGenre, isRiffGenre, METAL_KINDS, ROCK_KINDS } from '../beatmaker/genres'
 import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
@@ -61,6 +64,8 @@ export interface SongReply {
   riffLab?: boolean
   /** Open Learn: the song's bass part on a fretboard, tab and piano roll. */
   learn?: boolean
+  /** One instrument's sound changed: offer the next few choices for it as buttons. */
+  soundOptions?: SoundPart
 }
 
 
@@ -210,7 +215,8 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   if (LIST_INSTRUMENTS.test(text)) {
     return reply(`Real recorded: ${LOCAL_NAMES}, plus every General MIDI instrument (banjo, harp, sitar, tuba…). Real drum kits: acoustic and TR-808. Synths: 808 and sub bass, reese, acid, pads, supersaw leads, bells. Say "make the lead a banjo" or "acoustic drums", or hit Next for a whole new band.`)
   }
-  if (/^(undo|go back|back|nah|revert|previous version|take that back)\b|\bundo (that|it)\b/.test(text)) return reply('Undone. Back to the version before.', { history: 'undo' })
+  // "go back to the bass from before" is one instrument's sound (soundReply below), not a whole undo.
+  if ((/^(undo|go back|back|nah|revert|previous version|take that back)\b|\bundo (that|it)\b/.test(text)) && !/^(go )?back to (the |my )?(old |previous |earlier )?(drums?|kit|bass|guitars?|chords?|keys|piano|lead|melody|synth)\b/.test(text)) return reply('Undone. Back to the version before.', { history: 'undo' })
   if (/^redo\b/.test(text)) return reply('Redone.', { history: 'redo' })
 
   if (/\b(suno|udio)\b/.test(text)) {
@@ -266,6 +272,13 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     if (/\b(preset|effects?|chain|sound|reverb|delay|echo|distort|dreamy|wide|bright|dark|deep|doubled|dry|telephone|megaphone|auto ?tune|what should|how should)\b/.test(text)) {
       return reply(`Made the vocal preset "${vocal.action.name}"${sound} and saved it under Your presets in the Studio.${missing} Say "record vocals over this" to take the song there and sing.`, { studio })
     }
+  }
+
+  // One instrument at a time: "different drums", "deeper kick", "save these drums", "go back to the bass from before".
+  const sound = soundReply(text, song)
+  if (sound) {
+    if (sound.listenFx) return reply(sound.text, { listen: { fx: true }, mood: 'thinking' })
+    return reply(sound.text, { edits: sound.edits, soundOptions: sound.options ? sound.part : undefined, play: sound.edits.length ? { type: 'play' } : undefined, mood: sound.edits.length ? 'rocking' : 'ready' })
   }
 
   // Real recorded drums from Freesound.
@@ -348,18 +361,22 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   // Electric guitar: "drop C", "7-string djent", "high gain amp on the guitar".
   const guitarAsk = restyled ? undefined : parseGuitarAsk(text)
   if (guitarAsk) edits.push({ type: 'guitar', ...guitarAsk })
+  // Bass rigs: "P bass through an SVT", "darkglass on the bass", "5-string".
+  const bassRigAsk = restyled ? undefined : parseBassRigAsk(text)
+  if (bassRigAsk) edits.push({ type: 'bass_rig', ...bassRigAsk })
   // Acoustic: "fingerpick it", "strum the chords", "make it acoustic", "nylon guitar, fingerstyle".
   const playAsk = restyled ? undefined : parseGuitarPlay(text)
   if (playAsk) edits.push({ type: 'guitar_play', ...playAsk })
   // "make the bass an 808", "fuzzier guitars", "roomy drums": describe the sound, Suno-style.
   const designs = restyled ? [] : soundRequests.filter((request) => {
     if ((guitarAsk || playAsk) && request.part === 'chords') return false
+    if (bassRigAsk && request.part === 'bass') return false
     if (request.instrument) return true
     if (!describesSound(soundText(text)) || target) return false
     return !((heavyWords || softWords) && request.part === 'drums')
   })
   for (const request of designs) edits.push({ type: 'design_sound', part: request.part, description: request.text })
-  const designed = designs.length > 0 || Boolean(guitarAsk)
+  const designed = designs.length > 0 || Boolean(guitarAsk) || Boolean(bassRigAsk)
 
   const tweak = designed ? undefined : findSynthTweak(text)
   // Energy words describe the song unless they were about an instrument's sound.

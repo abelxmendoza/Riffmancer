@@ -9,8 +9,8 @@ import { DRUM_LABELS, DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/ty
 export type SampleLicense = 'CC0' | 'CC BY' | 'CC BY-NC' | 'Other' | 'Yours'
 
 export interface SampleRef {
-  /** freesound: a Freesound preview; mine: a sound the player put in the sampler (kept in this browser). */
-  source: 'freesound' | 'mine'
+  /** freesound: a Freesound preview; mine: a sound the player put in the sampler (kept in this browser); kit: one hit from a bundled kit (public/drums). */
+  source: 'freesound' | 'mine' | 'kit'
   id: number
   name: string
   author: string
@@ -39,13 +39,14 @@ export function licenseOf(url: string): SampleLicense {
 export const commercialOk = (license: SampleLicense) => license === 'CC0' || license === 'CC BY' || license === 'Yours'
 
 export function creditLine(sample: SampleRef): string {
+  if (sample.source === 'kit') return `"${sample.name}" (bundled kit)`
   if (sample.source === 'mine') return `"${sample.name}" (your own sound)`
   return `"${sample.name}" by ${sample.author} (${sample.license}) ${sample.page}`
 }
 
 /** Credits for every sample in a song, for a release description. Empty when none need credit. */
 export function songCredits(samples: SongSamples | undefined): string[] {
-  return Object.values(samples ?? {}).filter((sample): sample is SampleRef => Boolean(sample) && sample!.source !== 'mine').map(creditLine)
+  return Object.values(samples ?? {}).filter((sample): sample is SampleRef => Boolean(sample) && sample!.source === 'freesound').map(creditLine)
 }
 
 /** Checks a sample that came from storage or the AI before it reaches the audio engine. */
@@ -55,6 +56,10 @@ export function validSample(value: unknown): SampleRef | undefined {
   if (s.source === 'mine') {
     if (typeof s.url !== 'string' || !/^mine:[a-z0-9-]{1,40}$/.test(s.url)) return undefined
     return { source: 'mine', id: typeof s.id === 'number' ? s.id : 0, name: typeof s.name === 'string' ? s.name.slice(0, 120) : 'Your sound', author: 'you', license: 'Yours', licenseUrl: '', page: '', url: s.url, duration: typeof s.duration === 'number' && Number.isFinite(s.duration) ? s.duration : 0 }
+  }
+  if (s.source === 'kit') {
+    if (typeof s.url !== 'string' || !/^\/drums\/(acoustic|tr808)\/[a-zA-Z]+\.mp3$/.test(s.url)) return undefined
+    return { source: 'kit', id: 0, name: typeof s.name === 'string' ? s.name.slice(0, 120) : 'Kit hit', author: 'Riffmancer kit', license: s.url.includes('/acoustic/') ? 'CC0' : 'Other', licenseUrl: '', page: '', url: s.url, duration: 0 }
   }
   if (s.source !== 'freesound' || typeof s.url !== 'string' || !s.url.startsWith(PREVIEW_HOST)) return undefined
   if (typeof s.id !== 'number' || typeof s.name !== 'string' || typeof s.author !== 'string') return undefined

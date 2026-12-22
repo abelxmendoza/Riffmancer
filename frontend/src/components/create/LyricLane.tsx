@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { loadDict, RHYME_TYPES, type Dict } from '../../lyrics/words'
-import { checkSectionLyrics, lyricLines, rhymeIdeas, type LineCheck } from '../../song/songLyrics'
+import { useEffect, useMemo, useState } from 'react'
+import { askFret } from '../../assistant/bus'
+import { hrefFor } from '../../lib/route'
+import { loadDict, type Dict } from '../../lyrics/words'
+import { isSpanishLine } from '../../lyrics/spanish'
+import { checkSectionLyrics, lyricLines, type LineCheck } from '../../song/songLyrics'
 import { sectionName, type SongSpec } from '../../song/spec'
+import { sectionJob } from '../../song/story'
 
 /** Sections people usually sing in; the others are hidden unless they already have words. */
 const SUNG = new Set(['verse', 'chorus', 'bridge', 'build', 'breakdown', 'drop'])
@@ -17,54 +21,26 @@ let dictPromise: Promise<Dict> | undefined
 const getDict = () => (dictPromise ??= loadDict())
 
 /**
- * Lyrics on the song: pick a section and write in it. Beside each line: syllables against the beats
- * the line gets, and a rhyme letter. Under it: rhymes for the line you're on, and what to fix.
+ * The song's lyrics on the song card, to read along: one section at a time, with how each line
+ * fits the beat. Writing happens in Fret's chat, and editing on the lyric sheet.
  */
-export function LyricLane({ song, section, onSection, onChange, extra }: {
+export function LyricLane({ song, section, onSection, extra }: {
   song: SongSpec
   section: number
   onSection: (index: number) => void
-  onChange: (index: number, text: string) => void
-  /** More tools for the line you're on (Hear it, Mumble to words). */
-  extra?: (context: { line: string; lineIndex: number; insert: (text: string) => void; dict?: Dict }) => React.ReactNode
+  /** Tools for this section (Hear it, Mumble it, Sing it back). */
+  extra?: (context: { dict?: Dict }) => React.ReactNode
 }) {
   const [dict, setDict] = useState<Dict>()
-  const [caretLine, setCaretLine] = useState(0)
-  const area = useRef<HTMLTextAreaElement>(null)
-  const gutter = useRef<HTMLDivElement>(null)
   useEffect(() => { void getDict().then(setDict).catch(() => undefined) }, [])
 
   const sung = song.sections.map((part, index) => ({ part, index })).filter(({ part }) => SUNG.has(part.kind) || part.lyrics?.trim())
   const current = song.sections[section]
-  const text = current?.lyrics ?? ''
   const checks = useMemo(() => checkSectionLyrics(song, section, dict), [song, section, dict])
-  const lines = lyricLines(text)
-  const line = lines[caretLine] ?? ''
-  // Rhymes for the line you're on, or the one before it when you've just started a new line.
-  const rhymeSource = line.trim() ? line : lines[caretLine - 1] ?? ''
-  const ideas = useMemo(() => rhymeIdeas(rhymeSource, dict), [rhymeSource, dict])
-  const issues = checks[caretLine]?.issues ?? []
   if (!current) return null
-
-  const trackCaret = () => {
-    const box = area.current
-    if (box) setCaretLine(box.value.slice(0, box.selectionStart).split('\n').length - 1)
-  }
-  const insert = (word: string) => {
-    const box = area.current
-    if (!box) return
-    const at = box.selectionStart
-    const before = text.slice(0, at)
-    const glue = before && !/\s$/.test(before) ? ' ' : ''
-    const next = `${before}${glue}${word}${text.slice(at)}`
-    onChange(section, next)
-    requestAnimationFrame(() => {
-      box.focus()
-      const caret = at + glue.length + word.length
-      box.setSelectionRange(caret, caret)
-    })
-  }
-  const sungLines = lines.filter(Boolean).length
+  const name = sectionName(song, section)
+  const lines = lyricLines(current.lyrics)
+  const empty = !lines.some(Boolean)
 
   return (
     <section aria-label="Lyrics" className="rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5" data-testid="lyric-lane">
@@ -76,53 +52,40 @@ export function LyricLane({ song, section, onSection, onChange, extra }: {
             {sectionName(song, index)}{part.lyrics?.trim() ? ' ✓' : ''}
           </button>
         ))}
+        <a href={hrefFor('lyrics')} className="ml-auto rounded-full border border-foreground/15 px-3 py-1 text-xs font-bold text-foreground/75 hover:border-primary hover:text-foreground">📄 Lyric sheet{song.lyricsFinal ? ' · Final' : ''}</a>
       </div>
-      <p className="mt-2 text-xs text-foreground/50">
-        {sectionName(song, section)} · {current.bars} bars{sungLines ? ` · ${sungLines} ${sungLines === 1 ? 'line' : 'lines'}, about ${checks.find((check) => check.beats)?.beats ?? 0} beats each` : ' · one sung line per line, usually 2 bars each'}
-      </p>
-      <div className="mt-3 flex gap-2 rounded-2xl border border-foreground/10 bg-background/60 focus-within:border-primary">
-        <textarea
-          ref={area}
-          value={text}
-          wrap="off"
-          rows={Math.max(4, lines.length + 1)}
-          aria-label={`Lyrics for ${sectionName(song, section)}`}
-          placeholder={'Write a line, press Enter for the next.\nThe numbers on the right show if it fits.'}
-          onChange={(event) => { onChange(section, event.target.value); trackCaret() }}
-          onKeyUp={(event) => { event.stopPropagation(); trackCaret() }}
-          onKeyDown={(event) => event.stopPropagation()}
-          onClick={trackCaret}
-          onScroll={(event) => { if (gutter.current) gutter.current.scrollTop = event.currentTarget.scrollTop }}
-          className="min-w-0 flex-1 resize-none overflow-x-auto bg-transparent px-3 py-2 font-mono text-sm leading-7 text-foreground placeholder:text-foreground/30 focus:outline-none"
-        />
-        <div ref={gutter} aria-hidden="true" className="w-24 shrink-0 overflow-hidden border-l border-foreground/10 py-2 pr-2 text-right font-mono text-[11px] leading-7">
-          {checks.map((check, index) => (
-            <div key={index} className="flex h-7 items-center justify-end gap-1.5">
-              {check.fit !== 'empty' && <span title={check.issues[0] ?? 'Fits'} className={`rounded px-1.5 leading-5 ${FIT_STYLE[check.fit]}`}>{check.syllables}/{check.beats}</span>}
-              <span className="w-3 font-black text-secondary">{check.rhyme ?? ''}</span>
-            </div>
-          ))}
+      {sectionJob(song, section) && <p className="mt-2 text-xs text-secondary" data-testid="section-job">🧭 {sectionJob(song, section)}</p>}
+      {empty ? (
+        <div className="mt-3 rounded-2xl border border-dashed border-foreground/15 p-4 text-sm text-foreground/60">
+          No words in {name} yet. Fret writes them with you in the chat.
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" onClick={() => askFret(`write the ${name.toLowerCase()}`)} className="rounded-full border border-secondary/50 px-3 py-1.5 text-xs font-bold text-secondary hover:bg-secondary hover:text-background">Ask Fret to write {name}</button>
+            {!song.story && <button type="button" onClick={() => askFret('map the story')} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:border-primary hover:text-foreground">Map the story first</button>}
+          </div>
         </div>
-      </div>
-      <p className="mt-1 text-[11px] text-foreground/40">Syllables / beats for each line (green fits, amber is a squeeze, red won't fit). Same letter = those lines rhyme.</p>
-      {issues.length > 0 && (
-        <ul className="mt-2 space-y-1 rounded-2xl border border-amber-400/25 bg-amber-400/5 px-3 py-2 text-xs leading-5 text-amber-100/90" aria-label="Line notes">
-          {issues.slice(0, 2).map((issue) => <li key={issue}>{issue}</li>)}
-        </ul>
+      ) : (
+        <>
+          <ol className="mt-3 space-y-0.5 rounded-2xl border border-foreground/10 bg-background/60 px-3 py-2" aria-label={`Lyrics for ${name}`}>
+            {lines.map((line, index) => {
+              const check = checks[index]
+              return (
+                <li key={index} className="flex min-h-7 items-center gap-2 font-mono text-sm leading-7 text-foreground">
+                  <span className="min-w-0 flex-1 truncate">{line || '\u00a0'}</span>
+                  {check && check.fit !== 'empty' && <span title={check.issues[0] ?? 'Fits'} className={`shrink-0 rounded px-1.5 text-[11px] leading-5 ${FIT_STYLE[check.fit]}`}>{check.syllables}/{check.beats}</span>}
+                  <span className="w-3 shrink-0 text-[11px] font-black text-secondary">{check?.rhyme ?? ''}</span>
+                </li>
+              )
+            })}
+          </ol>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <p className="mr-auto text-[11px] text-foreground/40">Syllables / beats (green fits, amber is a squeeze, red won't fit). Same letter = rhyme.</p>
+            <button type="button" onClick={() => askFret(`check my ${name.toLowerCase()}`)} className="rounded-full border border-foreground/15 px-3 py-1 text-xs font-bold text-foreground/70 hover:border-primary hover:text-foreground">Ask Fret to check it</button>
+            <button type="button" onClick={() => askFret('find my hook')} className="rounded-full border border-foreground/15 px-3 py-1 text-xs font-bold text-foreground/70 hover:border-primary hover:text-foreground">Find the hook</button>
+          </div>
+          {lines.some(isSpanishLine) && <p className="mt-0.5 text-[11px] text-foreground/40">Español: las sílabas se cuentan con sinalefa, y la misma letra marca rima consonante o asonante.</p>}
+        </>
       )}
-      {ideas.length > 0 && (
-        <div className="mt-3 space-y-1.5" aria-label="Rhyme ideas">
-          {ideas.map((group) => (
-            <div key={group.type} className="flex flex-wrap items-center gap-1.5">
-              <span title={RHYME_TYPES[group.type].feel} className="w-20 shrink-0 text-[10px] font-black uppercase tracking-wider text-foreground/45">{RHYME_TYPES[group.type].label}</span>
-              {group.words.map((word) => (
-                <button key={word} type="button" onClick={() => insert(word)} className="rounded-full border border-foreground/15 px-2.5 py-1 text-xs text-foreground/80 hover:border-primary hover:text-foreground">{word}</button>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-      {extra?.({ line, lineIndex: caretLine, insert, dict })}
+      {extra?.({ dict })}
     </section>
   )
 }

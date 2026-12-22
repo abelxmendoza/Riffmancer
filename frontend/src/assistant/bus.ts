@@ -60,6 +60,13 @@ export function openAssistant() {
   window.dispatchEvent(new Event(OPEN_ASSISTANT_EVENT))
 }
 
+export const ASK_FRET_EVENT = 'riffmancer:ask-fret'
+
+/** Sends a request to Fret's chat as if typed (the lyric sheet's "Ask Fret" buttons). */
+export function askFret(text: string) {
+  window.dispatchEvent(new CustomEvent<string>(ASK_FRET_EVENT, { detail: text }))
+}
+
 /** Things the assistant can do in the Studio (vocal recording workspace). */
 export type StudioAction =
   | { type: 'play' }
@@ -209,4 +216,11 @@ export function registerRiffPromptHandler(next: PromptHandler): () => void {
     next(text)
   }
   return () => { if (riffPromptHandler === next) riffPromptHandler = undefined }
+}
+
+export const START_RECORDING_EVENT = 'riffmancer:start-recording'
+
+/** Starts Fret's recorder (the red button in the chat bar), from a page's own Record button. */
+export function startFretRecording(purpose?: string) {
+  window.dispatchEvent(new CustomEvent<string | undefined>(START_RECORDING_EVENT, { detail: purpose }))
 }

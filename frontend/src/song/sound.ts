@@ -42,7 +42,7 @@ const INSTRUMENTS: Instrument[] = [
   { name: 'fretless bass', family: /bass guitar|fretless/i, part: 'bass', pattern: /\bfretless\b/, patch: { sample: 'fretless_bass', wave: 'sine', octave: -1, attack: 0.01, decay: 0.5, sustain: 0.6, release: 0.2, cutoff: 1400, filterEnv: 0.6, glide: 0.04, reverb: 0.1, volume: -7 } },
   { name: 'bass guitar', family: /bass guitar|pick bass/i, part: 'bass', pattern: /\bbass guitar\b|\belectric bass\b|\bfinger(ed|style)? bass\b|\breal bass\b|\blive bass\b/, patch: { sample: 'electric_bass_finger', wave: 'triangle', octave: -1, attack: 0.003, decay: 0.35, sustain: 0.5, release: 0.15, cutoff: 1800, filterEnv: 1.6, filterDecay: 0.12, drive: 0.25, reverb: 0.05, volume: -7 } },
   { name: 'synth bass', part: 'bass', pattern: /\bsynth ?bass\b|\bmoog bass\b|\banalog bass\b/, patch: { wave: 'sawtooth', octave: -1, cutoff: 900, resonance: 4, filterEnv: 2, filterDecay: 0.2, sustain: 0.6, glide: 0.03, reverb: 0.05, volume: -8 } },
-  { name: 'upright bass', part: 'bass', pattern: /\b(upright|double|acoustic|jazz) bass\b/, patch: { sample: 'acoustic_bass', wave: 'triangle', octave: -1, attack: 0.01, decay: 0.5, sustain: 0.2, release: 0.3, cutoff: 1100, filterEnv: 1, filterDecay: 0.1, reverb: 0.15, volume: -6 } },
+  { name: 'upright bass', part: 'bass', pattern: /\b(upright|double|acoustic) bass\b/, patch: { sample: 'acoustic_bass', wave: 'triangle', octave: -1, attack: 0.01, decay: 0.5, sustain: 0.2, release: 0.3, cutoff: 1100, filterEnv: 1, filterDecay: 0.1, reverb: 0.15, volume: -6 } },
 
   // Chords.
   { name: 'palm-muted guitar', family: /guitar/i, part: 'chords', pattern: /\bpalm[ -]?mut(ed|ing|e)\b|\bmuted guitars?\b/, patch: { sample: 'electric_guitar_muted', wave: 'square', attack: 0.002, decay: 0.15, sustain: 0.1, release: 0.08, cutoff: 2600, filterEnv: 1.5, filterDecay: 0.08, drive: 0.6, reverb: 0.1, volume: -11 } },
@@ -263,7 +263,7 @@ export const PATCH_RANGES: Partial<Record<keyof SynthPatch, [number, number]>> =
   drive: [0, 1], driveTone: [0, 1], driveMix: [0, 1], chorus: [0, 1], compress: [0, 1], delay: [0, 1], delayTone: [0, 1], reverb: [0, 1], glide: [0, 0.5], volume: [-30, 0],
 }
 
-export const KIT_RANGES: Record<Exclude<keyof KitPatch, 'set'>, [number, number]> = {
+export const KIT_RANGES: Record<Exclude<keyof KitPatch, 'set' | 'voices'>, [number, number]> = {
   kickPitch: [20, 80], kickDecay: [0.05, 2], kickPunch: [0, 1], snareTone: [0, 1], snareDecay: [0.03, 0.6],
   snareBrightness: [800, 12000], hatDecay: [0.01, 0.4], drive: [0, 1], room: [0, 1], volume: [-24, 0],
 }
@@ -295,8 +295,8 @@ export function applyKitSettings(kit: KitPatch, settings: Record<string, unknown
       else if (value === '' || value === null || value === 'synth' || value === false) delete next.set
       continue
     }
-    const range = KIT_RANGES[key as Exclude<keyof KitPatch, 'set'>]
-    if (range && typeof value === 'number' && Number.isFinite(value)) next[key as Exclude<keyof KitPatch, 'set'>] = clamp(value, range[0], range[1])
+    const range = KIT_RANGES[key as Exclude<keyof KitPatch, 'set' | 'voices'>]
+    if (range && typeof value === 'number' && Number.isFinite(value)) next[key as Exclude<keyof KitPatch, 'set' | 'voices'>] = clamp(value, range[0], range[1])
   }
   return next
 }

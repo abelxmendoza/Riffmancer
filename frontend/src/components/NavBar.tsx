@@ -31,7 +31,7 @@ export function NavBar({ route }: { route: Route }) {
           <span className="text-primary"><BrandMark className="h-10 w-10" /></span>
           <span>
             <span className="block font-display text-base font-black uppercase tracking-wider text-foreground">Riffmancer</span>
-            <span className="block text-[10px] font-bold uppercase tracking-[0.22em] text-foreground/35">Beats without the theory</span>
+            <span className="block text-[10px] font-bold uppercase tracking-[0.22em] text-foreground/35">Theory built in</span>
           </span>
         </a>
         <a href={hrefFor('status')} title="Riffmancer is still being built. See what's not done yet." aria-current={route === 'status' ? 'page' : undefined} onClick={() => setOpen(false)} className="mr-auto rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-amber-300 transition hover:bg-amber-400/20">
