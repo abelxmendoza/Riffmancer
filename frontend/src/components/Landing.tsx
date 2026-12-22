@@ -26,6 +26,16 @@ const FEATURES: { route: Route; icon: string; title: string; body: string; promp
   { route: 'library', icon: '🗄️', title: 'Your Library', body: 'Project snapshots, recordings, synthesized SFX presets and your own samples, kept on this device. Nothing uploads.' },
 ]
 
+/** What the lyric tools do, for the landing page's lyrics strip. */
+const LYRIC_POINTS: { title: string; body: string }[] = [
+  { title: 'Every syllable on the beat', body: 'Each line shows its syllables against the beats it has, and where the stress lands wrong.' },
+  { title: 'Rhymes that resolve, or hang', body: 'Perfect, family, add/drop, assonance and consonance, marked settled or open, with rhyme chips one tap away.' },
+  { title: 'Cliché alarm', body: 'Worn-out phrases get flagged so you reach for a fresher image.' },
+  { title: 'Hum the ghost of a melody', body: 'Mumble the tune and get the rhythm as da-DA patterns plus words that fit, or hear a guide melody for what you wrote.' },
+  { title: 'Bring your notebook', body: 'Attach a lyric sheet (TXT, DOCX or PDF) and it lands on the song. Hit Next or change genre and your words stay put.' },
+  { title: 'Sing it, ship it', body: 'A sing-along view with the next line queued and a delivery tip, then lyrics.txt in every DAW export.' },
+]
+
 /** Home: what Riffmancer is, three ways to start, and what else it does. */
 export function Landing() {
   return (
@@ -76,6 +86,20 @@ export function Landing() {
           <p id="demo-body" className="mt-3 text-sm leading-6 text-foreground/65">One sentence to Fret: "make me a dark driving post punk song with a big chorus". It writes the whole song and plays it, then swaps in a picked bass, a clean chorus guitar and a heavier sound, each one on request. 50 seconds, sound on.</p>
           <a href={hrefFor('create')} className="btn-primary mt-4 inline-block">Make your own →</a>
         </div>
+      </section>
+
+      <section aria-labelledby="lyrics-title" className="rounded-[2rem] border border-primary/20 bg-surface px-6 py-8 sm:px-10">
+        <h2 id="lyrics-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">Dig up the <span className="text-primary">words.</span></h2>
+        <p className="mt-2 max-w-2xl font-display text-lg font-black uppercase tracking-wide text-foreground/80">Bleed on the page. We'll count the syllables.</p>
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {LYRIC_POINTS.map((point) => (
+            <li key={point.title} className="rounded-2xl border border-foreground/10 bg-background/50 p-4">
+              <span className="block font-black text-foreground">{point.title}</span>
+              <span className="mt-1 block text-sm leading-6 text-foreground/60">{point.body}</span>
+            </li>
+          ))}
+        </ul>
+        <a href={hrefFor('create')} className="btn-primary mt-5 inline-block">Start writing →</a>
       </section>
 
       <section aria-labelledby="features-title">
