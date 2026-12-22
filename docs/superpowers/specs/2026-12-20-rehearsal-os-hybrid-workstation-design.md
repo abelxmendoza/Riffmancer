@@ -45,6 +45,17 @@ The design has failed if it creates another wall of production controls, makes p
 - Browser microphone and MIDI permissions are requested only at the moment the user invokes the corresponding feature.
 - External services open through explicit user actions and never receive project audio automatically.
 
+## Initial release topology
+
+The first release is a desktop-local web application:
+
+- Supported release targets are current Chrome and Edge on macOS, Windows, and Linux.
+- The React frontend connects only to the FastAPI service running on the same machine. The backend owns project files, model jobs, exports, and authoritative project metadata.
+- The local launcher and packaging may be improved later, but the initial architecture does not require an Electron/Tauri wrapper or a hosted Riffmancer account.
+- Safari and Firefox are best-effort where browser APIs permit them. Missing Web MIDI or media features must degrade visibly rather than fail silently.
+- Mobile layouts remain responsive for the browser-only Beat Maker and future remote-control work, but opening the desktop project library from a phone or tablet is not part of the initial release.
+- The backend binds to loopback by default. Exposing it to a LAN requires a separate security design and is not an implicit feature of mobile Performance mode.
+
 ## Approaches considered
 
 ### 1. Build every capability natively
@@ -160,6 +171,8 @@ project
 
 Small browser-only settings may live in IndexedDB, but project-critical metadata must be exportable and must not depend only on `localStorage`. All migrations are versioned and tested. Unknown future fields are preserved when practical.
 
+The backend manifest is authoritative when browser cache and filesystem state disagree. Every manifest has a monotonically increasing revision. Browser saves include the revision they read; a stale write is rejected and the UI offers reload or explicit reconciliation instead of silently overwriting newer state. IndexedDB is a cache for UI responsiveness and recoverable drafts, not an alternate project database. Existing manifests remain readable. A migration writes a backup and publishes the upgraded manifest atomically; it does not destructively rewrite source audio or derived assets.
+
 ## Processing architecture
 
 ### Separation
@@ -178,9 +191,34 @@ Use Basic Pitch as the first transcription provider, preferably on isolated bass
 
 Prototype SoundTouchJS AudioWorklets for independent speed and pitch control. Adoption requires an explicit LGPL distribution review and browser-quality testing. A replaceable processing boundary prevents the project format from depending on this library.
 
+The initial supported practice range is 0.5x–1.5x speed and ±6 semitones. Wider ranges may be exposed experimentally after quality testing. If SoundTouchJS is not approved, the first release may ship linked speed/pitch controls only after a permissively licensed or Riffmancer-owned implementation meets the same interface and acceptance tests.
+
 ### Audio graph
 
 One project transport owns clock, position, loop, tempo, and count-in state. Beat Maker, stems, tracks, charts, metronome, and recording subscribe to that transport. Views do not create competing clocks. Heavy analysis runs outside the audio rendering thread and outside request handlers.
+
+For supported desktop browsers, transport acceptance targets are:
+
+- stem/chart/metronome drift remains below 20 ms during a ten-minute playback test;
+- repeated loop boundaries land within 10 ms of the requested boundary after the first scheduled loop;
+- a calibrated microphone take aligns within 20 ms of its intended transport position;
+- play, seek, loop, tempo, and key changes never create NaN state, orphaned AudioNodes, or duplicated clocks;
+- speed/pitch processing is auditioned with bass, guitar, drums, vocals, and full mixes before being marked ready.
+
+These are product test targets, not claims about every device. When a machine cannot sustain them, the UI reports a performance warning and preserves the recording.
+
+## Recording and monitoring
+
+- The initial take workflow records one selected source at a time: dry microphone input or the Riffmancer band mix.
+- Microphone takes are recorded dry and aligned to the project transport so later effects or mixing do not destroy the original performance.
+- The musician hears project playback while recording a microphone take. Direct microphone monitoring is off by default to avoid feedback and doubled hardware monitoring.
+- A low-latency software-monitor option may be enabled explicitly on supported devices, with a visible latency/feedback warning.
+- A short calibration flow measures round-trip offset and stores it per input/output device pair when the browser exposes stable device identifiers.
+- Simultaneous isolated microphone and band-mix capture, punch-in recording, and destructive comping are deferred. The project model must not prevent adding them later.
+
+## Focused editor automation
+
+The first multitrack editor supports track-level gain and pan breakpoint envelopes. Users can add, move, and remove envelope points, and every edit participates in undo/history. Clip automation, effect-parameter automation, and recording knob movements in real time are deferred. The manifest names automation targets so later parameters can be added without changing the envelope shape contract.
 
 ## Open-source policy
 
@@ -190,6 +228,8 @@ One project transport owns clock, position, loop, tempo, and count-in state. Bea
 - Do not embed AGPL components such as Essentia.js into a closed distribution without an explicit product licensing decision.
 - Do not embed GPL/commercial components such as Rubber Band WASM or GPL ChordSheetJS without an explicit decision.
 - Preserve alphaTab attribution unless written permission says otherwise.
+
+Before adopting alphaTab or SoundTouchJS, record a written repository decision covering distribution obligations and attribution placement. Until that decision exists, planning treats alphaTab and SoundTouchJS as conditional. VexFlow remains the permissively licensed notation fallback; time/pitch shipping waits for an approved implementation rather than quietly importing an incompatible dependency.
 
 ## Privacy and external services
 
@@ -216,6 +256,31 @@ One project transport owns clock, position, loop, tempo, and count-in state. Bea
 - Audio permission denial leaves the tuner/recorder stopped and releases every acquired resource.
 - Browser refresh restores the active project, workspace, loop, and unsaved arrangement changes where safe.
 - External-tool links failing or requiring payment never block local Riffmancer work.
+
+## Export contracts
+
+“Continue in another DAW” creates ordinary files without requiring a Riffmancer plugin:
+
+- full mix and stems as 24-bit, 48 kHz WAV when the source pipeline can provide that quality;
+- all exported stems share the same zero point and duration so they line up when dropped into a DAW;
+- Standard MIDI File type 1 for tempo map and separate musical parts;
+- MusicXML for notation when a corrected chart exists;
+- a UTF-8 JSON manifest containing project title, sample rate, tempo map, key, section markers, track labels, source provenance, and relative file paths.
+
+The band rehearsal package is a ZIP with this stable top-level layout:
+
+```text
+<project>-rehearsal/
+  README.txt
+  manifest.json
+  mix/
+  stems/
+  midi/
+  charts/
+  takes/
+```
+
+`README.txt` explains contents in musician language. `manifest.json` is versioned. Optional folders are omitted when no corresponding asset exists. Export never re-encodes the immutable source in place.
 
 ## Delivery slices
 
