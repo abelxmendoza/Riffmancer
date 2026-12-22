@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { Dict } from '../../lyrics/words'
 import { sectionGuide } from '../../song/lyricGuide'
 import { findSyllables, mumbleToLines, wordsForPattern, type MumbleLine } from '../../song/mumble'
+import { singBack, type SingBack } from '../../song/singBack'
 import { lyricLines, sectionBeats } from '../../song/songLyrics'
 import { sectionName, type SongSpec } from '../../song/spec'
 
@@ -13,7 +14,7 @@ interface Player {
   playFrom: (section: number) => Promise<number>
 }
 
-type Mumble = { state: 'idle' } | { state: 'recording'; left: number } | { state: 'thinking' } | { state: 'done'; lines: MumbleLine[] } | { state: 'error'; message: string }
+type Mumble = { state: 'idle' } | { state: 'recording'; left: number; check: boolean } | { state: 'thinking' } | { state: 'done'; lines: MumbleLine[] } | { state: 'checked'; result: SingBack } | { state: 'error'; message: string }
 
 /**
  * Two ways to hear lyrics against the song: "Hear it" loops the section with a sung guide melody,
@@ -42,7 +43,7 @@ export function LyricTools({ song, section, player, dict, onChange, guiding, onG
     await player.playGuide(section, guide.notes, guide.beats)
   }
 
-  const record = async () => {
+  const record = async (check = false) => {
     if (mumble.state === 'recording') { cancel.current?.(); return }
     let stream: MediaStream
     try {
@@ -64,11 +65,11 @@ export function LyricTools({ song, section, player, dict, onChange, guiding, onG
     const playStart = await player.playFrom(section)
     const offset = (playStart - recordStart) / 1000
     const end = Date.now() + seconds * 1000 + 300
-    setMumble({ state: 'recording', left: Math.ceil(seconds) })
+    setMumble({ state: 'recording', left: Math.ceil(seconds), check })
     timer = window.setInterval(() => {
       const left = Math.ceil((end - Date.now()) / 1000)
       if (left <= 0) finish()
-      else setMumble({ state: 'recording', left })
+      else setMumble({ state: 'recording', left, check })
     }, 200)
     const blob = await done
     if (cancelled) { setMumble({ state: 'idle' }); return }
@@ -78,6 +79,11 @@ export function LyricTools({ song, section, player, dict, onChange, guiding, onG
       const buffer = await context.decodeAudioData(await blob.arrayBuffer())
       void context.close()
       const heard = findSyllables(buffer.getChannelData(0), buffer.sampleRate)
+      if (check) {
+        const guide = sectionGuide(song, section, dict)
+        setMumble({ state: 'checked', result: singBack({ notes: guide.notes, lineStarts: guide.lineStarts, heard, bpm: song.bpm, offset }) })
+        return
+      }
       const lineCount = written || Math.max(1, Math.round(song.sections[section].bars / 2))
       const result = mumbleToLines(heard, { bpm: song.bpm, beats, lines: lineCount, offset })
       if (!result.some((line) => line.stresses.length)) setMumble({ state: 'error', message: "I didn't hear any syllables. Sing \"da da DA\" a bit louder, close to the mic." })
@@ -100,15 +106,38 @@ export function LyricTools({ song, section, player, dict, onChange, guiding, onG
           className={`rounded-full border px-3 py-1.5 text-xs font-bold ${guiding ? 'border-secondary bg-secondary text-background' : 'border-primary/50 text-primary hover:bg-primary hover:text-background'} disabled:opacity-40`}>
           {guiding ? '■ Stop' : '▶ Hear it'}
         </button>
-        <button type="button" onClick={() => void record()} disabled={mumble.state === 'thinking'}
-          className={`rounded-full border px-3 py-1.5 text-xs font-bold ${mumble.state === 'recording' ? 'border-red-400 bg-red-500/20 text-red-200' : 'border-secondary/60 text-secondary hover:bg-secondary hover:text-background'} disabled:opacity-40`}>
-          {mumble.state === 'recording' ? `● Mumbling… ${mumble.left}s (stop)` : mumble.state === 'thinking' ? 'Listening back…' : '🎙️ Mumble it'}
+        <button type="button" onClick={() => void record()} disabled={mumble.state === 'thinking' || (mumble.state === 'recording' && mumble.check)}
+          className={`rounded-full border px-3 py-1.5 text-xs font-bold ${mumble.state === 'recording' && !mumble.check ? 'border-red-400 bg-red-500/20 text-red-200' : 'border-secondary/60 text-secondary hover:bg-secondary hover:text-background'} disabled:opacity-40`}>
+          {mumble.state === 'recording' && !mumble.check ? `● Mumbling… ${mumble.left}s (stop)` : mumble.state === 'thinking' ? 'Listening back…' : '🎙️ Mumble it'}
+        </button>
+        <button type="button" onClick={() => void record(true)} disabled={!written || mumble.state === 'thinking' || (mumble.state === 'recording' && !mumble.check)}
+          className={`rounded-full border px-3 py-1.5 text-xs font-bold ${mumble.state === 'recording' && mumble.check ? 'border-red-400 bg-red-500/20 text-red-200' : 'border-primary/50 text-primary hover:bg-primary hover:text-background'} disabled:opacity-40`}>
+          {mumble.state === 'recording' && mumble.check ? `● Singing… ${mumble.left}s (stop)` : '🎤 Sing it back'}
         </button>
         <span className="text-[11px] text-foreground/45">
-          {guiding ? `Looping ${sectionName(song, section)} with a guide melody: a note for every syllable.` : 'Hear it plays this part with a guide melody. Mumble it: sing "da da DA" over the part and get the rhythm back as lines.'}
+          {guiding ? `Looping ${sectionName(song, section)} with a guide melody: a note for every syllable.` : 'Hear it plays this part with a guide melody. Mumble it: sing "da da DA" and get the rhythm back as lines. Sing it back: sing your words and see which ones fell off the beat.'}
         </span>
       </div>
       {mumble.state === 'error' && <p role="alert" className="text-xs text-red-200">{mumble.message}</p>}
+      {mumble.state === 'checked' && (
+        <div className="rounded-2xl border border-primary/30 bg-primary/5 p-3 text-xs" aria-label="Sing it back result" data-testid="sing-back">
+          <p className="font-bold text-foreground/80">{mumble.result.summary} <span className="font-normal text-foreground/50">({Math.round(mumble.result.landed * 100)}% of words on the guide rhythm)</span></p>
+          <ul className="mt-2 space-y-1.5">
+            {mumble.result.lines.map((line) => (
+              <li key={line.line} className="flex flex-wrap gap-x-1.5 gap-y-1 font-mono">
+                {line.words.map((word, index) => (
+                  <span key={index} title={word.status === 'on' ? 'On the beat' : word.status === 'missing' ? 'Not heard' : `${word.status === 'early' ? 'Early' : 'Late'} by ${Math.abs(word.off ?? 0).toFixed(2)} beats`}
+                    className={`rounded px-1 ${word.status === 'on' ? 'text-primary' : word.status === 'missing' ? 'text-foreground/35 line-through' : 'bg-amber-400/15 text-amber-300'}`}>
+                    {word.status === 'early' ? '«' : ''}{word.word}{word.status === 'late' ? '»' : ''}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[11px] text-foreground/45">Green landed, «early, late», crossed out wasn't heard. It compares you with the guide rhythm from Hear it, so a deliberate behind-the-beat feel shows as late. Use headphones so the band doesn't count as singing.</p>
+          <button type="button" onClick={() => setMumble({ state: 'idle' })} className="mt-2 rounded-full border border-foreground/15 px-3 py-1.5 font-bold text-foreground/65">Close</button>
+        </div>
+      )}
       {mumble.state === 'done' && (
         <div className="rounded-2xl border border-secondary/30 bg-secondary/5 p-3 text-xs" aria-label="Mumble result">
           <p className="font-bold text-foreground/80">What you sang, line by line (DA = leaned on). Words with the same shape:</p>
