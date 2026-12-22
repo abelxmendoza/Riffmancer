@@ -88,6 +88,25 @@ def test_parse_duration_tag_reads_matroska_timestamps() -> None:
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")
+def test_upload_accepts_a_phone_video_of_a_gig(tmp_path: Path) -> None:
+    source_wav = tmp_path / "gig.wav"
+    target = tmp_path / "gig.mp4"
+    source_wav.write_bytes(wav_bytes(duration_seconds=0.5, sample_rate=44_100))
+    conversion = subprocess.run(
+        ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.5", "-i", str(source_wav), "-shortest", "-c:v", "libx264", "-c:a", "aac", str(target)],
+        capture_output=True,
+        check=False,
+    )
+    assert conversion.returncode == 0, conversion.stderr.decode(errors="ignore")
+    api = client(tmp_path / "store")
+    upload = api.post("/api/projects", files={"file": ("live-at-the-garage.mp4", target.read_bytes(), "video/mp4")})
+    assert upload.status_code == 201, upload.text
+    project = upload.json()
+    assert project["audio"]["duration_seconds"] > 0
+    assert project["audio"]["codec_name"] == "aac"
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")
 def test_upload_accepts_browser_recorded_webm_take(tmp_path: Path) -> None:
     source_wav = tmp_path / "take.wav"
     target_webm = tmp_path / "take.webm"

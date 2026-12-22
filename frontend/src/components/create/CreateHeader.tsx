@@ -1,0 +1,87 @@
+import { useEffect, useState } from 'react'
+import { getGenre } from '../../beatmaker/genres'
+import { NOTE_NAMES, SCALE_LABELS } from '../../beatmaker/theory'
+import type { SongSpec } from '../../song/spec'
+import { PlayButton } from '../ui/PlayButton'
+import { StyleChip } from './StyleChip'
+
+interface CreateHeaderProps {
+  song: SongSpec
+  playing: boolean
+  saved: boolean
+  onPlay: () => void
+  onNext: () => void
+  onRename: (title: string) => void
+  onSave: () => void
+  onStyle: (prompt: string) => void
+}
+
+export function keyLabel(song: SongSpec): string {
+  return `${NOTE_NAMES[song.root]} ${SCALE_LABELS[song.scale].split(' ')[0].toLowerCase()}`
+}
+
+/** Stays at the top while you scroll Create: the song's name, style, tempo and key, and Play, Next and Save. */
+export function CreateHeader({ song, playing, saved, onPlay, onNext, onRename, onSave, onStyle }: CreateHeaderProps) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(song.title)
+  useEffect(() => { if (!editing) setDraft(song.title) }, [song.title, editing])
+  const style = song.style ?? getGenre(song.genreId).name
+  const finish = (keep: boolean) => {
+    setEditing(false)
+    const title = draft.trim()
+    if (keep && title && title !== song.title) onRename(title)
+    else setDraft(song.title)
+  }
+  return (
+    <header aria-label="Song" className="sticky top-[calc(var(--nav-h,65px)+8px)] z-[55] -mx-1 rounded-3xl border border-foreground/10 bg-surface/95 px-3 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.35)] backdrop-blur sm:px-4">
+      <div className="flex items-center gap-3">
+        <PlayButton playing={playing} onClick={onPlay} label="Play the song" />
+        <div className="min-w-0 flex-1">
+          {editing ? (
+            <input
+              autoFocus
+              aria-label="Song name"
+              value={draft}
+              maxLength={60}
+              onChange={(event) => setDraft(event.target.value)}
+              onBlur={() => finish(true)}
+              onKeyDown={(event) => { if (event.key === 'Enter') finish(true); if (event.key === 'Escape') finish(false) }}
+              className="w-full rounded-lg border border-primary/60 bg-background px-2 py-0.5 font-display text-xl font-black text-foreground outline-none sm:text-2xl"
+            />
+          ) : (
+            <h1 className="min-w-0">
+              <button type="button" onClick={() => setEditing(true)} title="Rename the song" className="group flex max-w-full items-center gap-1.5 text-left">
+                <span className="truncate font-display text-xl font-black text-foreground sm:text-2xl">{song.title}</span>
+                <span aria-hidden="true" className="shrink-0 text-sm text-foreground/35 group-hover:text-primary">✎</span>
+              </button>
+            </h1>
+          )}
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-foreground/55">
+            <StyleChip current={style} genreId={song.genreId} onPick={onStyle} />
+            <span>{song.bpm} BPM</span>
+            <span aria-hidden="true">·</span>
+            <span>{keyLabel(song)}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onNext}
+          title={`Don't like it? Get a totally different ${style} song`}
+          className="flex shrink-0 flex-col items-center rounded-2xl border border-primary/50 px-2.5 py-1.5 text-primary hover:bg-primary hover:text-background"
+        >
+          <span className="text-base font-black leading-none" aria-hidden="true">⏭</span>
+          <span className="mt-0.5 text-[10px] font-black uppercase tracking-wider">Next</span>
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          title={saved ? 'This version is in your Library' : 'Save this song to your Library'}
+          className={`flex shrink-0 flex-col items-center rounded-2xl border px-2.5 py-1.5 ${saved ? 'border-foreground/15 text-foreground/55' : 'border-secondary/60 text-secondary hover:bg-secondary hover:text-background'}`}
+        >
+          <span className="text-base font-black leading-none" aria-hidden="true">{saved ? '✓' : '💾'}</span>
+          <span className="mt-0.5 text-[10px] font-black uppercase tracking-wider">{saved ? 'Saved' : 'Save'}</span>
+        </button>
+      </div>
+    </header>
+  )
+}

@@ -11,6 +11,7 @@ import { isLyricAsk } from '../../lyrics/fretLyrics'
 import { handleLyricChat, runLyricAction } from '../../lyrics/lyricChat'
 import { dispatchPlayer } from '../../player/bus'
 import { dispatchLive } from '../../live/bus'
+import { showLiveTab } from '../../live/tabs'
 import { dispatchWorkstation } from '../../workstation/bus'
 import { askLive, probeLive, type LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME, GREETING } from '../../assistant/persona'
@@ -73,6 +74,9 @@ export function startPilot(text: string): boolean {
   return true
 }
 
+/** Bring your own song to play along to, with your part taken out. */
+export const LIVE_UPLOAD = /\b(upload|import|bring|add|use|load)\b.*\b(song|recording|track|video|gig|mp3)\b.*\b(play along|play over|mute|my part|i('ll| can)? play|jam|live|without the)\b|\bmute the (guitar|bass|drums|vocals|singer)\b.*\b(my|a|any) (song|recording|track)\b/
+
 export function routeElsewhere(text: string, route: Route): boolean {
   const lower = text.toLowerCase()
   // "open the bass rigs", "show me the instruments", "guitar amps": the Instruments page, on that tab.
@@ -85,6 +89,13 @@ export function routeElsewhere(text: string, route: Route): boolean {
   if (route !== 'practice' && /\b(go|take me|open|show|switch)\b.*\bpractice( page)?\b/.test(lower)) {
     addBot('🎚️ Opening Practice: loop the hard part, slow it down, tune up and sing over a real song.')
     window.location.hash = hrefFor('practice')
+    return true
+  }
+  // "upload my live recording so I can play bass over it": Live → My setlist, which splits it.
+  if (!/^(how|what|why|does|is)\b|\?$/.test(lower.trim()) && LIVE_UPLOAD.test(lower)) {
+    showLiveTab('setlist')
+    addBot("🤘 Opening Live → My setlist. Pick what you play, upload the song (a live recording or a phone video works too), and I'll split it and mute your part. Splitting needs Riffmancer running on your computer.")
+    if (route !== 'live') window.location.hash = hrefFor('live')
     return true
   }
   // "play it live with the band", "rock band mode": Live with Fret's band.

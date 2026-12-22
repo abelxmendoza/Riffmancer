@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { hrefFor, type Route } from '../lib/route'
 import { groupOf, NAV_GROUPS, type NavGroup } from '../lib/navGroups'
 import { BrandMark } from './BrandMark'
@@ -24,8 +24,19 @@ export function NavBar({ route }: { route: Route }) {
       </a>
     )
   }
+  // Pages that stick their own bar under the nav (Create's song header) read its height from --nav-h.
+  const headerRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const header = headerRef.current
+    if (!header || typeof ResizeObserver === 'undefined') return
+    const update = () => document.documentElement.style.setProperty('--nav-h', `${header.offsetHeight}px`)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(header)
+    return () => observer.disconnect()
+  }, [])
   return (
-    <header className="sticky top-0 z-[60] border-b border-foreground/10 bg-background/85 backdrop-blur">
+    <header ref={headerRef} className="sticky top-0 z-[60] border-b border-foreground/10 bg-background/85 backdrop-blur">
       <nav aria-label="Main" className="mx-auto flex max-w-[1500px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <a href={hrefFor('home')} className="flex items-center gap-3" onClick={() => setOpen(false)}>
           <span className="text-primary"><BrandMark className="h-10 w-10" /></span>

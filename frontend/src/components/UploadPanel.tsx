@@ -7,7 +7,7 @@ interface UploadPanelProps {
   onFile: (file: File) => void
 }
 
-const accepted = '.wav,.mp3,.flac,.m4a,.aac,.ogg,.webm,audio/*'
+const accepted = '.wav,.mp3,.flac,.m4a,.aac,.ogg,.webm,.mp4,.mov,audio/*,video/mp4,video/quicktime'
 
 export function UploadPanel({ busy, progress, onFile }: UploadPanelProps) {
   const input = useRef<HTMLInputElement>(null)
