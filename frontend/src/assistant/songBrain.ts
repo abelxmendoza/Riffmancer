@@ -3,6 +3,8 @@ import { STATUS_REQUEST, statusSummary } from '../lib/buildStatus'
 import { parseEuclidAsk } from '../song/euclid'
 import { parseGuitarAsk } from '../song/guitar'
 import { parseBassRigAsk } from '../song/bassRig'
+import { soundReply } from './soundChat'
+import type { SoundPart } from '../song/sound'
 import { DRUM_LABELS, getGenre, GENRES, isMetalGenre, isRiffGenre, METAL_KINDS, ROCK_KINDS } from '../beatmaker/genres'
 import { kitReply, type SamplerTarget } from './kitBrain'
 import { parseRemoveSamples, parseSampleRequest, sampleLabel } from '../song/samples'
@@ -62,6 +64,8 @@ export interface SongReply {
   riffLab?: boolean
   /** Open Learn: the song's bass part on a fretboard, tab and piano roll. */
   learn?: boolean
+  /** One instrument's sound changed: offer the next few choices for it as buttons. */
+  soundOptions?: SoundPart
 }
 
 
@@ -211,7 +215,8 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   if (LIST_INSTRUMENTS.test(text)) {
     return reply(`Real recorded: ${LOCAL_NAMES}, plus every General MIDI instrument (banjo, harp, sitar, tuba…). Real drum kits: acoustic and TR-808. Synths: 808 and sub bass, reese, acid, pads, supersaw leads, bells. Say "make the lead a banjo" or "acoustic drums", or hit Next for a whole new band.`)
   }
-  if (/^(undo|go back|back|nah|revert|previous version|take that back)\b|\bundo (that|it)\b/.test(text)) return reply('Undone. Back to the version before.', { history: 'undo' })
+  // "go back to the bass from before" is one instrument's sound (soundReply below), not a whole undo.
+  if ((/^(undo|go back|back|nah|revert|previous version|take that back)\b|\bundo (that|it)\b/.test(text)) && !/^(go )?back to (the |my )?(old |previous |earlier )?(drums?|kit|bass|guitars?|chords?|keys|piano|lead|melody|synth)\b/.test(text)) return reply('Undone. Back to the version before.', { history: 'undo' })
   if (/^redo\b/.test(text)) return reply('Redone.', { history: 'redo' })
 
   if (/\b(suno|udio)\b/.test(text)) {
@@ -267,6 +272,13 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     if (/\b(preset|effects?|chain|sound|reverb|delay|echo|distort|dreamy|wide|bright|dark|deep|doubled|dry|telephone|megaphone|auto ?tune|what should|how should)\b/.test(text)) {
       return reply(`Made the vocal preset "${vocal.action.name}"${sound} and saved it under Your presets in the Studio.${missing} Say "record vocals over this" to take the song there and sing.`, { studio })
     }
+  }
+
+  // One instrument at a time: "different drums", "deeper kick", "save these drums", "go back to the bass from before".
+  const sound = soundReply(text, song)
+  if (sound) {
+    if (sound.listenFx) return reply(sound.text, { listen: { fx: true }, mood: 'thinking' })
+    return reply(sound.text, { edits: sound.edits, soundOptions: sound.options ? sound.part : undefined, play: sound.edits.length ? { type: 'play' } : undefined, mood: sound.edits.length ? 'rocking' : 'ready' })
   }
 
   // Real recorded drums from Freesound.

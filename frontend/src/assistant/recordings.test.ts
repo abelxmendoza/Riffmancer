@@ -13,7 +13,7 @@ describe('guessing what a recording is', () => {
   it('reads full songs, a hum, riffs and a beat', () => {
     expect(guessRecording(heavySong, 'create').purposes[0]).toBe('like')
     expect(guessRecording(popSong, 'create').purposes[0]).toBe('like')
-    expect(guessRecording(hum, 'create').what).toBe('a voice or a hum')
+    expect(guessRecording(hum, 'create').what).toBe('a voice, a hum or a beatbox')
     expect(guessRecording(lowRiff, 'create').purposes[0]).toBe('tabs')
     expect(guessRecording(bass, 'create').what).toBe('a bass line or a low riff')
     expect(guessRecording(beat, 'create').what).toBe('a riff or a beat')

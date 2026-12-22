@@ -20,9 +20,9 @@ const PLAYING_PAGES: Route[] = ['riff', 'instruments', 'learn']
 export function guessRecording(features: Pick<SongFeatures, 'busyness' | 'lowEnd' | 'brightness' | 'seconds'> | undefined, route: Route): RecordingGuess {
   if (PLAYING_PAGES.includes(route)) return { what: 'you playing', purposes: ['tabs', 'sound', 'like'] }
   if (!features) return { what: 'something', purposes: ['tabs', 'like', 'sound', 'vocal'] }
-  if (features.seconds < 4) return { what: 'a short sound', purposes: ['sound', 'tabs', 'like'] }
+  if (features.seconds < 4) return { what: 'a short sound', purposes: ['sound', 'beatbox', 'tabs'] }
   // Little low end: a voice or a hum (often with gaps between phrases).
-  if (features.lowEnd < 0.1) return { what: 'a voice or a hum', purposes: ['tabs', 'vocal', 'sound', 'like'] }
+  if (features.lowEnd < 0.1) return { what: 'a voice, a hum or a beatbox', purposes: ['tabs', 'beatbox', 'vocal', 'sound'] }
   // Nearly all bass and dark: a bass line or a low riff.
   if (features.lowEnd >= 0.7 && features.brightness < 200) return { what: 'a bass line or a low riff', purposes: ['tabs', 'like', 'sound', 'fx'] }
   // A full mix has kick and bass, bright cymbals and vocals on top, and lots of hits.

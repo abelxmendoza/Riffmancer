@@ -4,7 +4,7 @@ import { addBot } from '../../assistant/fretChat'
  * One way in for audio: the Add audio dialog takes an upload or a recording, asks what to do with
  * it, and hands it to the page that does that job (opening the page if needed).
  */
-export type AudioPurpose = 'like' | 'fx' | 'sound' | 'tabs' | 'vocal' | 'stems' | 'karaoke' | 'backing' | 'listen'
+export type AudioPurpose = 'like' | 'fx' | 'sound' | 'beatbox' | 'tabs' | 'vocal' | 'stems' | 'karaoke' | 'backing' | 'listen'
 
 export interface AudioHandOff {
   purpose: AudioPurpose
@@ -15,12 +15,13 @@ export interface AudioHandOff {
   fileName?: string
 }
 
-export const PURPOSE_ROUTE: Record<AudioPurpose, string> = { like: '#/create', fx: '#/create', sound: '#/create', tabs: '#/riff', vocal: '#/studio', stems: '#/player', karaoke: '#/studio', backing: '#/studio', listen: '#/player' }
+export const PURPOSE_ROUTE: Record<AudioPurpose, string> = { like: '#/create', fx: '#/create', sound: '#/create', beatbox: '#/create', tabs: '#/riff', vocal: '#/studio', stems: '#/player', karaoke: '#/studio', backing: '#/studio', listen: '#/player' }
 
 export const AUDIO_PURPOSES: { id: AudioPurpose; title: string; text: string; reply: (label: string) => string }[] = [
   { id: 'like', title: '🎧 Make a song like it', text: "I'll hear its tempo, key and sound and write a brand-new song in that spirit.", reply: (label) => `🎧 Got ${label}. Writing a new song in that spirit on Create.` },
-  { id: 'fx', title: '🎛️ Copy the instrument sound', text: 'Estimate the distortion, chorus, echo and room on its guitars, bass and drums, and put them on your song.', reply: (label) => `🎛️ Got ${label}. Listening to its instrument effects on Create.` },
+  { id: 'fx', title: '🎛️ Make my band sound like this', text: 'Copy the drum tone (kick, snare, room), the closest bass rig and the guitar effects onto your song. Your notes stay.', reply: (label) => `🎛️ Got ${label}. Listening to its instrument effects on Create.` },
   { id: 'sound', title: '🥁 Use it as a sound (sampler)', text: 'A drum hit goes on the drum it sounds like, a loop gets sliced into a kit, a note becomes an instrument.', reply: (label) => `🥁 Got ${label}. Putting it in the sampler on Create.` },
+  { id: 'beatbox', title: '👄 Beatbox into drums', text: 'Your mouth sounds become the kit and your rhythm becomes the drum beat.', reply: (label) => `👄 Got ${label}. Turning your beatbox into drums on Create.` },
   { id: 'tabs', title: '🎸 Notes and tabs', text: 'Turn playing or humming into notes and tabs you can clean up, improve and build on.', reply: (label) => `🎸 Got ${label}. Working out the notes and tabs in the Riff Lab.` },
   { id: 'backing', title: '🎚️ Record over it', text: 'Put it in the Studio as the backing track, as it is, and record your vocals on top.', reply: (label) => `🎚️ Got ${label}. It's the backing track in the Studio now.` },
   { id: 'karaoke', title: '🎙️ Sing over it (karaoke)', text: 'Mute the vocals, show your lyrics karaoke-style, and record yourself over it in the Studio.', reply: (label) => `🎙️ Got ${label}. Muting its vocals in the Studio so you can sing over it.` },

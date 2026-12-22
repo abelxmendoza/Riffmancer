@@ -4,7 +4,7 @@ import { dispatchJam } from '../../jam/bus'
 import { jamReplyText, parseJamAsk } from '../../jam/words'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyThemeRequest } from '../../theme/store'
-import { ASK_FRET_EVENT, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
+import { ASK_FRET_EVENT, startFretRecording, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
 import { chipsFor, normalize, respond, type Mood } from '../../assistant/engine'
 import { addBot, addUser, clearMessages, historyForLive, markDone, resolveMessage, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
 import { isLyricAsk } from '../../lyrics/fretLyrics'
@@ -20,6 +20,7 @@ import { hrefFor, type Route } from '../../lib/route'
 import { RIFF_LAB } from '../../riff/riffBrain'
 import { deliverAudio, openAddAudio, type AudioPurpose } from '../audio/addAudioBus'
 import { recordingFor } from '../../assistant/recordings'
+import { handleSoundChat } from '../../assistant/soundChatRun'
 import { MicButton } from './MicButton'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
@@ -280,6 +281,14 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       setBusy(true)
       try { if (await handleLyricChat(text)) return } finally { setBusy(false) }
     }
+    // Beatbox: start Fret's recorder for it; the take becomes the kit and the beat.
+    if (/\bbeat ?box(ing)?\b/i.test(text) && !/^(how|what|why|can|does)\b|\?$/i.test(text.trim())) {
+      addBot('👄 Recording. Beatbox a bar or two close to the mic ("b" kick, "k" snare, "ts" hats), then tap stop.')
+      startFretRecording('beatbox')
+      return
+    }
+    // One instrument's sound ("different drums", "deeper kick"): Create's brain does this itself.
+    if (route !== 'create' && handleSoundChat(text)) return
     if (routeElsewhere(text, route)) return
     if (ADD_AUDIO.test(text.toLowerCase()) && !page) { addBot('🎧 Drop in or record the audio, then tell me what to do with it.'); openAddAudio(); return }
     if (page) { await page.handle(text); return }

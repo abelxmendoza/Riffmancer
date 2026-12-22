@@ -90,6 +90,18 @@ export interface KitPatch {
   volume: number
   /** A bundled recorded kit (song/instruments.ts DRUM_SETS) for the voices it has. */
   set?: string
+  /** One drum at a time ("deeper kick", "shorter hats"): works on recorded hits and synth drums. */
+  voices?: Partial<Record<DrumVoice, VoiceShape>>
+}
+
+/** How one drum is shaped on top of the kit. */
+export interface VoiceShape {
+  /** Semitones, -12 to 12. */
+  tune?: number
+  /** Length multiplier, 0.3 to 3. */
+  length?: number
+  /** dB, -15 to 9. */
+  level?: number
 }
 
 export interface GenreDefinition {

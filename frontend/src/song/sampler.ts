@@ -26,10 +26,10 @@ function frameEnergies(signal: Float32Array): number[] {
  * Hits in a recording: places where the level jumps well above the frame before it, at least
  * 80 ms apart. Each hit runs until the next one, or until it fades to near silence.
  */
-export function findHits(signal: Float32Array, sampleRate: number, maxSeconds = 2): Hit[] {
+export function findHits(signal: Float32Array, sampleRate: number, maxSeconds = 2, floorShare = 0.08): Hit[] {
   const energies = frameEnergies(signal)
   const peak = Math.max(1e-9, ...energies)
-  const floor = peak * 0.08
+  const floor = peak * floorShare
   const gap = Math.ceil((0.08 * sampleRate) / FRAME)
   const starts: number[] = []
   for (let i = 0; i < energies.length; i++) {
@@ -155,4 +155,68 @@ export function planSampler(signal: Float32Array, sampleRate: number, wants?: Dr
     if (!chosen.has(voice)) chosen.set(voice, hit)
   }
   return { kind: 'kit', hits: [...chosen].map(([voice, hit]) => ({ voice, hit })) }
+}
+
+/** Beatbox sounds read as drums: a low "b" is a kick, a hissy "ts" a hat, the rest ("k", "pf") a snare. */
+function beatboxVoice(hit: Float32Array, sampleRate: number): 'kick' | 'snare' | 'closedHat' | 'openHat' {
+  const voice = guessVoice(hit, sampleRate)
+  if (voice === 'kick' || voice === 'tomLow') return 'kick'
+  // A mouth "ts" has almost no low end and some hiss; a "k" or "pf" snare has body.
+  const { low, high, seconds } = texture(hit, sampleRate)
+  if (low < 0.06 && high > 0.08) return seconds > 0.2 ? 'openHat' : 'closedHat'
+  return 'snare'
+}
+
+export interface BeatboxBeat {
+  /** Tempo the hits fit best, BPM. */
+  bpm: number
+  /** One bar of 16 steps per drum ("x..." lines), folded from every bar played. */
+  pattern: Partial<Record<DrumVoice, string>>
+  /** How many bars were heard. */
+  bars: number
+  /** One hit per drum for the kit. */
+  kit: { voice: DrumVoice; hit: Hit }[]
+}
+
+/**
+ * A beatboxed groove: every hit classified as kick, snare or hat, a tempo that puts the hits on a
+ * 16th-note grid (the first hit is the downbeat), and the bars folded into one 16-step pattern
+ * (a step plays when it was hit in at least half the bars). `bpm` fixes the tempo instead.
+ */
+export function beatboxToDrums(signal: Float32Array, sampleRate: number, bpm?: number): BeatboxBeat | undefined {
+  // Beatboxed hats are much quieter than the kick, so listen lower than the sampler does.
+  const hits = findHits(signal, sampleRate, 0.4, 0.03)
+  if (hits.length < 3) return undefined
+  const voices = hits.map((hit) => beatboxVoice(cutHit(signal, sampleRate, hit), sampleRate))
+  const times = hits.map((hit) => (hit.start - hits[0].start) / sampleRate)
+  // The tempo where hits sit closest to 16ths, nudged toward common tempos (a lazy fit loves slow ones).
+  const fit = (tempo: number) => {
+    const step = 60 / tempo / 4
+    let error = 0
+    for (const time of times) { const off = time / step - Math.round(time / step); error += off * off }
+    return error / times.length + Math.abs(tempo - 110) / 4000
+  }
+  let best = bpm ?? 0
+  if (!bpm) {
+    let bestError = Infinity
+    for (let tempo = 70; tempo <= 180; tempo += 0.5) { const error = fit(tempo); if (error < bestError) { bestError = error; best = tempo } }
+  }
+  const step = 60 / best / 4
+  const steps = times.map((time) => Math.round(time / step))
+  const bars = Math.max(1, Math.ceil((steps[steps.length - 1] + 1) / 16))
+  const votes = new Map<string, number>()
+  steps.forEach((at, index) => {
+    const key = `${voices[index]}:${at % 16}`
+    votes.set(key, (votes.get(key) ?? 0) + 1)
+  })
+  const need = Math.max(1, Math.floor(bars / 2))
+  const pattern: Partial<Record<DrumVoice, string>> = {}
+  for (const voice of ['kick', 'snare', 'closedHat', 'openHat'] as const) {
+    const line = Array.from({ length: 16 }, (_, at) => ((votes.get(`${voice}:${at}`) ?? 0) >= need ? (at % 4 === 0 ? 'X' : 'x') : '.')).join('')
+    if (line.includes('x') || line.includes('X')) pattern[voice] = line
+  }
+  if (!Object.keys(pattern).length) return undefined
+  const kit = new Map<DrumVoice, Hit>()
+  hits.forEach((hit, index) => { if (!kit.has(voices[index])) kit.set(voices[index], hit) })
+  return { bpm: Math.round(best), pattern, bars, kit: [...kit].map(([voice, hit]) => ({ voice, hit })) }
 }

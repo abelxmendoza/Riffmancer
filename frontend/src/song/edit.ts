@@ -1,5 +1,5 @@
 import { keepLyrics } from './songLyrics'
-import type { SynthPatch } from '../beatmaker/genres'
+import type { KitPatch, SynthPatch } from '../beatmaker/genres'
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
 import { allPatches, DRUM_LABELS, DRUM_VOICES, getGenre, GENRES, type DrumPatternText, type DrumVoice } from '../beatmaker/genres'
 import { NOTE_NAMES, SCALE_LABELS, SCALES, type ScaleName } from '../beatmaker/theory'
@@ -18,8 +18,10 @@ import type { KitDials } from './spec'
 import { PALETTE_TRIM, pickRoot, pickSounds, pickTempo, varyStructure } from './palettes'
 import { withRealGuitars } from './metalRiffs'
 import { getStyle, type Style } from './styles'
-import { validSample, type SampleRef } from './samples'
+import { validSample, type SampleRef, type SongSamples } from './samples'
 import { euclidLine, isDrumVoice, NAMED_RHYTHMS } from './euclid'
+import { drumSetUrl } from './instruments'
+import { drumTargetName, isDrumTarget, shapeDrum, soundChoices, TWEAK_SAID, voicesOf, withSound, PART_WORDS, type DrumTweak } from './soundSwap'
 import { bassRigPatch, defaultBassRigFor, getBassAmp, getBassModel, isBassAmpId, isBassModelId } from './bassRig'
 import { defaultAmpFor, getAmp, getGuitarTuning, guitarPatch, isAmpId, isGuitarTuning } from './guitar'
 import {
@@ -79,6 +81,12 @@ export type SongEdit =
   | { type: 'set_instrument'; part: SoundPart; instrument: string }
   /** Puts the chords on an electric guitar with a tuning and an amp (either can be left as is). */
   | { type: 'guitar'; tuning?: string; amp?: string }
+  /** One instrument on a different sound, its notes untouched: a described sound, or the next one from the genre's palette. */
+  | { type: 'next_sound'; part: SoundPart; description?: string }
+  /** One part back on a sound it had before or a saved one (the whole sound, as stored). */
+  | { type: 'restore_sound'; part: SoundPart; patch?: SynthPatch; kit?: KitPatch; samples?: SongSamples; label?: string }
+  /** Shapes one drum: tweaks (deeper, shorter, gunshot…) and/or a recorded hit from a bundled kit, or the synth. */
+  | { type: 'drum_voice'; target: string; tweaks?: string[]; source?: 'tr808' | 'acoustic' | 'synth' }
   /** Puts the bass on a rig (song/bassRig.ts): a bass model and an amp, either left as is. */
   | { type: 'bass_rig'; model?: string; amp?: string }
   /** How the acoustic guitar plays: strummed chords, or fingerpicked one string at a time. Puts the chords on an acoustic guitar if they aren't. */
@@ -493,6 +501,50 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const sounds = changedAmp ? { ...song.sounds, chords: guitarPatch(song.sounds.chords, amp) } : song.sounds
       const said = [edit.tuning !== undefined || !song.guitar ? `tuned the guitar to ${tuning.name.replace(/^Guitar, /, '')}` : '', changedAmp ? `put it through the ${amp.name.toLowerCase()} amp` : ''].filter(Boolean)
       return { song: { ...song, sounds, guitar: { tuning: tuning.id, amp: amp.id } }, summary: said.join(' and ') || 'kept the guitar as it is' }
+    }
+    case 'next_sound': {
+      if (!SOUND_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}" (try ${SOUND_PARTS.join(', ')})`)
+      const description = typeof edit.description === 'string' && edit.description.trim() ? edit.description.slice(0, 120) : soundChoices(song, edit.part, 1)[0]
+      if (!description) fail(`I'm out of other ${PART_WORDS[edit.part]} sounds for this genre. Describe one, like "roomy live drums"`)
+      const swapped = withSound(song, edit.part, description)
+      if (!swapped) fail(`I don't know how to make the ${PART_WORDS[edit.part]} sound "${description}" yet`)
+      return { song: swapped!.song, summary: `put the ${PART_WORDS[edit.part]} on ${article(swapped!.label)} ${swapped!.label} sound, same notes` }
+    }
+    case 'restore_sound': {
+      if (!SOUND_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}"`)
+      const label = String(edit.label ?? 'that sound').slice(0, 60)
+      if (edit.part === 'drums') {
+        if (!edit.kit || typeof edit.kit !== 'object') fail('that saved kit is missing its settings')
+        const kit: KitPatch = { ...applyKitSettings(song.kit, edit.kit as unknown as Record<string, unknown>), voices: (edit.kit as KitPatch).voices }
+        if (!(edit.kit as KitPatch).set) delete kit.set
+        const samples: SongSamples = {}
+        for (const [voice, sample] of Object.entries(edit.samples ?? {})) { const valid = validSample(sample); if (valid && DRUM_VOICES.includes(voice as DrumVoice)) samples[voice as DrumVoice] = valid }
+        return { song: { ...song, kit, samples: Object.keys(samples).length ? samples : undefined }, summary: `put the drums back on ${label}` }
+      }
+      if (!edit.patch || typeof edit.patch !== 'object' || typeof edit.patch.name !== 'string') fail('that saved sound is missing its settings')
+      const next: SongSpec = { ...song, sounds: { ...song.sounds, [edit.part]: { ...song.sounds[edit.part], ...edit.patch } } }
+      if (edit.part === 'bass') delete next.bassRig
+      return { song: next, summary: `put the ${PART_WORDS[edit.part]} back on ${label} (${edit.patch.name})` }
+    }
+    case 'drum_voice': {
+      if (!isDrumTarget(edit.target)) fail(`unknown drum "${edit.target}"`)
+      const target = edit.target as Parameters<typeof voicesOf>[0]
+      const tweaks = (Array.isArray(edit.tweaks) ? edit.tweaks : []).filter((tweak): tweak is DrumTweak => typeof tweak === 'string' && tweak in TWEAK_SAID)
+      if (!tweaks.length && !edit.source) fail('say how the drum should change, like deeper, shorter or brighter')
+      let kit = song.kit
+      let samples = { ...song.samples }
+      const voices = voicesOf(target)
+      if (edit.source) {
+        if (!['tr808', 'acoustic', 'synth'].includes(edit.source)) fail(`unknown kit "${edit.source}"`)
+        for (const voice of voices) {
+          if (edit.source === 'synth') delete samples[voice]
+          else samples[voice] = { source: 'kit', id: 0, name: `${edit.source === 'tr808' ? '808' : 'Live'} ${voice}`, author: 'Riffmancer kit', license: edit.source === 'acoustic' ? 'CC0' : 'Other', licenseUrl: '', page: '', url: drumSetUrl(edit.source, voice), duration: 0 }
+        }
+      }
+      for (const tweak of tweaks) for (const voice of voices) kit = shapeDrum(kit, voice, tweak)
+      const name = drumTargetName(target)
+      const said = [edit.source === 'synth' ? `put the synth ${name} back` : edit.source ? `put ${edit.source === 'tr808' ? 'an 808' : 'a live'} ${name} in` : '', tweaks.length ? `made the ${name} ${tweaks.map((tweak) => TWEAK_SAID[tweak]).join(' and ')}` : ''].filter(Boolean).join(' and ')
+      return { song: { ...song, kit, samples: Object.keys(samples).length ? samples : undefined }, summary: `${said}, the rest of the kit as it was` }
     }
     case 'bass_rig': {
       if (edit.model !== undefined && !isBassModelId(edit.model)) fail(`unknown bass "${edit.model}"`)

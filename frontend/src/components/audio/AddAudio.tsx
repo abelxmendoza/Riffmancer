@@ -15,6 +15,7 @@ const PROMPT: Record<AudioPurpose, string> = {
   like: 'Upload a song you love, or play it near your mic (the radio, your phone, a speaker).',
   fx: 'Upload a song whose guitar, bass or drum sound you like, or play it near your mic.',
   sound: 'Record or upload a short sound: a drum hit, a loop to slice, or one note of an instrument (a bass note, a guitar pluck, your voice).',
+  beatbox: 'Beatbox a bar or two close to the mic: "b" for kick, "k" or "pf" for snare, "ts" for hats.',
   tabs: 'Upload a recording, or play your riff into the mic: guitar, bass, keys, humming, anything.',
   vocal: 'Upload a song whose vocal sound you like, or play it near your mic.',
   stems: 'Upload a finished song to split into vocals, drums, bass and the rest.',

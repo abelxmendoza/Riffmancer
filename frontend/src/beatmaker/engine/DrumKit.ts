@@ -116,56 +116,61 @@ export class DrumKit {
     return this.samples.has(voice)
   }
 
-  private playSample(voice: DrumVoice, buffer: Tone.ToneAudioBuffer, time: number, velocity: number) {
+  private playSample(voice: DrumVoice, buffer: Tone.ToneAudioBuffer, time: number, velocity: number, rate = 1, length = 1) {
     // Hats choke each other like on a real kit.
     if (voice === 'closedHat') this.openHat.triggerRelease(time)
     // Built in this kit's own context: while a song renders offline the global context is the
     // offline one, and the live kit must not make nodes there.
     const context = this.sampleGain.context
-    const source = new Tone.ToneBufferSource({ context, url: buffer, fadeOut: 0.01 })
+    const source = new Tone.ToneBufferSource({ context, url: buffer, fadeOut: length < 1 ? 0.03 : 0.01, playbackRate: rate })
     const gain = new Tone.Gain({ context, gain: velocity * velocity }).connect(this.sampleGain)
     source.connect(gain)
     source.onended = () => { source.dispose(); gain.dispose() }
-    source.start(time, 0, Math.min(buffer.duration, voice === 'crash' || voice === 'ride' ? 4 : 2))
+    const cap = voice === 'crash' || voice === 'ride' ? 4 : 2
+    source.start(time, 0, Math.min(buffer.duration / rate, cap * Math.max(1, length), (buffer.duration / rate) * Math.min(1, length)))
   }
 
   hit(voice: DrumVoice, time: number, velocity: number) {
     const t = this.at(voice, time)
-    const v = Math.max(0.05, Math.min(1, velocity))
+    // One drum shaped on its own ("deeper kick", "shorter hats"): tuning, length and level.
+    const shape = this.kitPatch?.voices?.[voice]
+    const rate = 2 ** ((shape?.tune ?? 0) / 12)
+    const length = shape?.length ?? 1
+    const v = Math.max(0.05, Math.min(1, velocity)) * Tone.dbToGain(shape?.level ?? 0)
     const sample = this.samples.get(voice) ?? this.setSamples.get(voice)
-    if (sample) { this.playSample(voice, sample, t, v); return }
+    if (sample) { this.playSample(voice, sample, t, v, rate, length); return }
     switch (voice) {
       case 'kick':
         this.kick.triggerAttackRelease(this.kitPatch?.kickPitch ?? 32, 0.3, t, v)
         break
       case 'snare':
-        this.snareBody.triggerAttackRelease(185, 0.1, t, v)
+        this.snareBody.triggerAttackRelease(185 * rate, 0.1, t, v)
         this.snareNoise.triggerAttackRelease(0.2, t, v)
         break
       case 'clap':
         this.clap.triggerAttackRelease(0.15, t, v)
         break
       case 'rim':
-        this.rim.triggerAttackRelease(820, 0.03, t, v)
+        this.rim.triggerAttackRelease(820 * rate, 0.03 * length, t, v)
         break
       case 'closedHat':
         this.openHat.triggerRelease(t)
         this.closedHat.triggerAttackRelease(250, 0.05, t, v)
         break
       case 'openHat':
-        this.openHat.triggerAttackRelease(250, 0.4, t, v)
+        this.openHat.triggerAttackRelease(250, 0.4 * length, t, v)
         break
       case 'ride':
-        this.ride.triggerAttackRelease(320, 0.8, t, v)
+        this.ride.triggerAttackRelease(320 * rate, 0.8 * length, t, v)
         break
       case 'crash':
-        this.crash.triggerAttackRelease(300, 1.5, t, v)
+        this.crash.triggerAttackRelease(300 * rate, 1.5 * length, t, v)
         break
       case 'tomHigh':
-        this.tomHigh.triggerAttackRelease(190, 0.3, t, v)
+        this.tomHigh.triggerAttackRelease(190 * rate, 0.3 * length, t, v)
         break
       case 'tomLow':
-        this.tomLow.triggerAttackRelease(105, 0.4, t, v)
+        this.tomLow.triggerAttackRelease(105 * rate, 0.4 * length, t, v)
         break
     }
   }

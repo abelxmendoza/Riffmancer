@@ -263,7 +263,7 @@ export const PATCH_RANGES: Partial<Record<keyof SynthPatch, [number, number]>> =
   drive: [0, 1], driveTone: [0, 1], driveMix: [0, 1], chorus: [0, 1], compress: [0, 1], delay: [0, 1], delayTone: [0, 1], reverb: [0, 1], glide: [0, 0.5], volume: [-30, 0],
 }
 
-export const KIT_RANGES: Record<Exclude<keyof KitPatch, 'set'>, [number, number]> = {
+export const KIT_RANGES: Record<Exclude<keyof KitPatch, 'set' | 'voices'>, [number, number]> = {
   kickPitch: [20, 80], kickDecay: [0.05, 2], kickPunch: [0, 1], snareTone: [0, 1], snareDecay: [0.03, 0.6],
   snareBrightness: [800, 12000], hatDecay: [0.01, 0.4], drive: [0, 1], room: [0, 1], volume: [-24, 0],
 }
@@ -295,8 +295,8 @@ export function applyKitSettings(kit: KitPatch, settings: Record<string, unknown
       else if (value === '' || value === null || value === 'synth' || value === false) delete next.set
       continue
     }
-    const range = KIT_RANGES[key as Exclude<keyof KitPatch, 'set'>]
-    if (range && typeof value === 'number' && Number.isFinite(value)) next[key as Exclude<keyof KitPatch, 'set'>] = clamp(value, range[0], range[1])
+    const range = KIT_RANGES[key as Exclude<keyof KitPatch, 'set' | 'voices'>]
+    if (range && typeof value === 'number' && Number.isFinite(value)) next[key as Exclude<keyof KitPatch, 'set' | 'voices'>] = clamp(value, range[0], range[1])
   }
   return next
 }

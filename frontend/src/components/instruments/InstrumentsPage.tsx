@@ -16,6 +16,7 @@ import { useSongPlayer } from '../create/useSongPlayer'
 import { EYEBROW, PAGE_TITLE, PlayButton } from '../ui/PlayButton'
 import { Workstation } from '../workstation/Workstation'
 import { BassRigPanel } from './BassRigPanel'
+import { SoundTools } from './SoundTools'
 import { INSTRUMENT_TABS, OPEN_INSTRUMENT_EVENT, saveInstrumentTab, savedInstrumentTab, type InstrumentTab } from './instrumentTab'
 
 const CARD = 'rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5'
@@ -119,6 +120,7 @@ export function InstrumentsPage() {
         <>
           <Block title="Sound">
             <GuitarRig song={song} onEdit={onEdit} />
+            <div className="mt-3"><SoundTools song={song} part="chords" onEdit={onEdit} /></div>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" className={LINK} onClick={() => askFret('fingerpick the guitar')}>Fingerpick it (acoustic)</button>
               <button type="button" className={LINK} onClick={() => askFret('strum the guitar')}>Strum it (acoustic)</button>
@@ -141,6 +143,7 @@ export function InstrumentsPage() {
         <>
           <Block title="Bass rig">
             <BassRigPanel song={song} onEdit={onEdit} />
+            <div className="mt-3"><SoundTools song={song} part="bass" onEdit={onEdit} /></div>
           </Block>
           <Block title="Play">
             <PlayAlong song={song} fixedPart="bass" />
@@ -167,10 +170,11 @@ export function InstrumentsPage() {
                 )
               })}
             </div>
+            <div className="mt-3"><SoundTools song={song} part="drums" onEdit={onEdit} /></div>
           </Block>
           <Block title="Use it">
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={LINK} onClick={() => askFret('new drums')}>New drums</button>
+              <button type="button" className={LINK} onClick={() => askFret('new drums')}>New beat</button>
               <button type="button" className={LINK} onClick={() => askFret('roomy live drums')}>Roomy live drums</button>
               <button type="button" className={LINK} onClick={() => startFretRecording('like')}>● Record a beat you like</button>
               <a className={LINK} href={hrefFor('create')}>Edit the drum grid (Create, under the hood)</a>
@@ -185,6 +189,7 @@ export function InstrumentsPage() {
             <InstrumentPicker song={song} onEdit={onEdit} />
           </Block>
           <Block title="Synth sounds">
+            <div className="mb-3"><SoundTools key={synthPart} song={song} part={synthPart} onEdit={onEdit} /></div>
             <SynthPanel part={synthPart} patches={song.sounds} onPart={setSynthPart} onChange={(part, patch: SynthPatch) => setSong({ ...song, sounds: { ...song.sounds, [part]: patch } }, `tweaked the ${part} sound`)} />
           </Block>
           <Block title="Play">
