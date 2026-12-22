@@ -13,6 +13,7 @@ import { getSeparation, listProjects } from '../../services/api'
 import type { Project, StemName } from '../../types'
 import { PauseIcon, PlayIcon } from '../Icons'
 import { InputPanel } from './InputPanel'
+import { LiveBand } from './LiveBand'
 
 const STEM_LABELS: Record<StemName, string> = { vocals: 'Vocals', drums: 'Drums', bass: 'Bass', other: 'Other' }
 
@@ -26,7 +27,7 @@ interface LibrarySong {
  * muted, count-in before each song, section loop for drilling, big type he can
  * read across the room. Space plays, arrows change song, L toggles the loop.
  */
-export function LiveMode() {
+function SetlistLive() {
   const [setlist, setSetlist] = useState<Setlist>(() => loadSetlist())
   const [library, setLibrary] = useState<LibrarySong[]>([])
   const [libraryError, setLibraryError] = useState<string>()
@@ -411,6 +412,28 @@ export function LiveMode() {
           </>
         )}
       </main>
+    </div>
+  )
+}
+
+type LiveTab = 'band' | 'setlist'
+const TAB_KEY = 'riffmancer.live.tab'
+
+/**
+ * Live: play with Fret's band (your song from Create, on the website) or run a setlist of your
+ * own split songs (needs the local server).
+ */
+export function LiveMode() {
+  const [tab, setTab] = useState<LiveTab>(() => { try { return window.localStorage.getItem(TAB_KEY) === 'setlist' ? 'setlist' : 'band' } catch { return 'band' } })
+  const pick = (next: LiveTab) => { setTab(next); try { window.localStorage.setItem(TAB_KEY, next) } catch { /* private mode */ } }
+  const tabClass = (on: boolean) => `rounded-full px-4 py-2 text-sm font-black transition ${on ? 'bg-primary text-background' : 'text-foreground/65 hover:text-foreground'}`
+  return (
+    <div className="space-y-6">
+      <div role="tablist" aria-label="Live" className="inline-flex gap-1 rounded-full border border-foreground/10 bg-surface p-1">
+        <button type="button" role="tab" aria-selected={tab === 'band'} onClick={() => pick('band')} className={tabClass(tab === 'band')}>Fret's band</button>
+        <button type="button" role="tab" aria-selected={tab === 'setlist'} onClick={() => pick('setlist')} className={tabClass(tab === 'setlist')}>My setlist</button>
+      </div>
+      {tab === 'band' ? <LiveBand /> : <SetlistLive />}
     </div>
   )
 }

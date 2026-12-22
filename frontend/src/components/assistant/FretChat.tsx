@@ -87,6 +87,14 @@ export function routeElsewhere(text: string, route: Route): boolean {
     window.location.hash = hrefFor('practice')
     return true
   }
+  // "play it live with the band", "rock band mode": Live with Fret's band.
+  if (route !== 'live' && !/^(how|what|why|does|is)\b|\?$/.test(lower.trim()) && /\b(live band|rock ?band|play (it |this |my song )?live|band mode)\b/.test(lower)) {
+    const sing = /\b(sing|vocals?|karaoke)\b/.test(lower)
+    if (sing) dispatchLive({ type: 'vocals', on: true })
+    addBot(sing ? "🤘 Opening Live with my band and the vocal viewer. Pick what you play and I'll count you in." : "🤘 Opening Live with my band. Pick what you play and I'll count you in.")
+    window.location.hash = hrefFor('live')
+    return true
+  }
   const studioAsk = MUTE_VOCALS.test(lower) ? 'muteVocals' : PICK_PRESETS.test(lower) && !NAMED_PRESET.test(lower) ? 'pickPresets' : undefined
   if (studioAsk) {
     dispatchStudio({ type: studioAsk })

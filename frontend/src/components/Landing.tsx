@@ -27,7 +27,7 @@ const FEATURES: { route: Route; icon: string; title: string; body: string; promp
   { route: 'riff', icon: '🎛️', title: 'Riff Lab and Jam with Fret', body: 'Record a riff and get notes, tabs, a cleaner take and what comes next. Or just play: Fret listens, finds your tempo and key, and a band comes in on your next downbeat.' },
   { route: 'practice', icon: '🔂', title: 'Practice room', body: 'Loop any part, slow it without changing pitch, shift the key, solo or mute stems, tuner and metronome, lyrics pulled from the vocals, and a vocal pitch guide. Needs the local Riffmancer server.' },
   { route: 'create', icon: '🎹', title: 'MIDI keyboard, no wrong notes', body: "Plug in any USB or Bluetooth MIDI keyboard (or use computer keys). Scale lock snaps every note into the song's key, and the drums and bass follow your chords." },
-  { route: 'live', icon: '🤘', title: 'Live mode', body: 'Run a setlist of your songs on stage, with a count-in before each one.' },
+  { route: 'live', icon: '🤘', title: 'Live with the band', body: 'Your song plays as a band while you play your part, with a count-in, a 3D band and a scrolling vocal viewer that scores your singing. Or run a setlist of your own songs.' },
   // Record
   { route: 'studio', icon: '⏺️', title: 'One record button, on every page', body: "Fret's red record button takes anything: a riff, a hum, a vocal, the radio. Fret guesses what it is and offers the next step." },
   { route: 'studio', icon: '🎤', title: 'A studio for your vocals', body: 'Multitrack recording with genre vocal presets, pitch correction from subtle to hard, comping, trims, fades, volume automation, karaoke with a singing guide and a Master tab.' },

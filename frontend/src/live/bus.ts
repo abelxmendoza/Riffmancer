@@ -11,6 +11,8 @@ export type LiveAction =
   | { type: 'click'; on?: boolean }
   | { type: 'muteStem'; stem: StemName; muted: boolean }
   | { type: 'countIn'; beats: number }
+  /** Show or hide the vocal viewer (you sing). */
+  | { type: 'vocals'; on?: boolean }
 
 export interface LiveStatus {
   ready: boolean
