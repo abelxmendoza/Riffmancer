@@ -207,5 +207,12 @@ describe('assistant brain', () => {
       register: 'baritone',
       vowel: 'mmm',
     })
+
+    const bassTab = respond('transcribe the bass line', { ...ctx, route: 'practice' })
+    expect(bassTab.workstationActions?.[0]).toEqual({ type: 'transcribeChart', target: 'bass' })
+
+    const guitarTab = respond('make a guitar tab', { ...ctx, route: 'create' })
+    expect(guitarTab.workstationActions?.[0]).toEqual({ type: 'transcribeChart', target: 'guitar' })
+    expect(guitarTab.navigate).toBe('practice')
   })
 })

@@ -118,12 +118,12 @@ export function ToolsWorkspace({
           <div className="rounded-2xl border border-foreground/10 bg-background/50 p-4">
             <p className="text-sm font-black text-foreground">Note transcription</p>
             <div className="mt-2"><StatusBadge status="optional-not-installed" /></div>
-            <p className="mt-2 text-xs text-foreground/55">Optional local transcription for editable bass &amp; guitar charts (Slice 3).</p>
+            <p className="mt-2 text-xs text-foreground/55">Local spectral bass/guitar tab &amp; MIDI export active in Practice; install optional Basic Pitch (`pip install -e &apos;.[transcription]&apos;`) for neural tracking.</p>
           </div>
           <div className="rounded-2xl border border-foreground/10 bg-background/50 p-4">
             <p className="text-sm font-black text-foreground">Time &amp; pitch stretch</p>
             <div className="mt-2"><StatusBadge status="experimental" /></div>
-            <p className="mt-2 text-xs text-foreground/55">Independent speed &amp; pitch controls arrive in Slice 2 after quality &amp; license review.</p>
+            <p className="mt-2 text-xs text-foreground/55">Local playback speed and semitone transpose active in Practice (Web Audio engine).</p>
           </div>
         </div>
       </section>

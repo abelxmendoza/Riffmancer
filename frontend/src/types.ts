@@ -131,3 +131,31 @@ export interface ProjectLyrics {
   edited: boolean
   lines: LyricLine[]
 }
+
+export type ChartTarget = 'bass' | 'guitar'
+export type ChartSourceAudio = 'bass_stem' | 'other_stem' | 'original_mix'
+
+export interface TranscribedNote {
+  id: string
+  start_seconds: number
+  end_seconds: number
+  pitch_midi: number
+  confidence: number
+  edited: boolean
+  string_index: number | null
+  fret: number | null
+}
+
+export interface ProjectChart {
+  schema_version: 1
+  project_id: string
+  target: ChartTarget
+  tuning_id: string
+  transcribed_at: string
+  source_audio: ChartSourceAudio
+  provider: string
+  model_version: string
+  basic_pitch_available: boolean
+  edited: boolean
+  notes: TranscribedNote[]
+}

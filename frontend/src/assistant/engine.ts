@@ -249,6 +249,17 @@ function matchVocalOrPracticeCommand(text: string, context: EngineContext): Repl
     said.push('triggered synchronized vocal overdub recording against the active track')
   }
 
+  // Bass & guitar chart transcription / interactive tab
+  if (
+    /\b(transcribe|tab out)\b.*\b(bass|guitar)\b/.test(text)
+    || /\b(bass|guitar)\s+(tab|tablature|chart|transcription)\b/.test(text)
+    || /\b(make|generate|create|build)\b.*\b(tab|tablature|chart)\b.*\b(bass|guitar)\b/.test(text)
+  ) {
+    const chartTarget = /\bguitar\b/.test(text) ? 'guitar' : 'bass'
+    workstationActions.push({ type: 'transcribeChart', target: chartTarget })
+    said.push(`started local ${chartTarget} transcription into editable tablature`)
+  }
+
   // Sound out a local melodic vocal guide phrase
   if (
     /\b(sound out|hum|sing)\b.*\b(vocal|melody|chorus|verse|hook|idea|part|line)\b/.test(text)

@@ -16,14 +16,14 @@ import {
 } from '../../practice/store'
 import type { LoopRegion, PracticeProjectState, StemFocusPresetId } from '../../practice/types'
 import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../../practice/vocalGuide'
-import type { Project } from '../../types'
+import type { ChartTarget, Project } from '../../types'
 import { InstrumentTuner, type TunerMode, type VocalSongKey } from '../beatmaker/InstrumentTuner'
 import { ProjectLibrary } from '../ProjectLibrary'
 import { SeparationWorkspace } from '../SeparationWorkspace'
 import { UploadPanel } from '../UploadPanel'
+import { ChartPanel } from './ChartPanel'
 import { PracticeControlsBar } from './PracticeControlsBar'
 import { SongMapPanel } from './SongMapPanel'
-import { StatusBadge } from './StatusBadge'
 import { TakeComparisonPanel } from './TakeComparisonPanel'
 import { VocalGuidePanel } from './VocalGuidePanel'
 import { VocalPrompterPanel } from './VocalPrompterPanel'
@@ -70,6 +70,7 @@ export function PracticeWorkspace({
     register?: VocalGuideRegister
     vowel?: VocalGuideVowel
   }>({ seq: 0 })
+  const [chartTranscribeTrigger, setChartTranscribeTrigger] = useState<{ seq: number; target?: ChartTarget }>({ seq: 0 })
   const [practice, setPractice] = useState<PracticeProjectState>(() =>
     selected ? loadPracticeState(selected.id, selected.audio.duration_seconds) : defaultPracticeState('none'),
   )
@@ -142,6 +143,12 @@ export function PracticeWorkspace({
           style: action.style,
           register: action.register,
           vowel: action.vowel,
+        }))
+        break
+      case 'transcribeChart':
+        setChartTranscribeTrigger((prev) => ({
+          seq: prev.seq + 1,
+          target: action.target,
         }))
         break
     }
@@ -268,6 +275,18 @@ export function PracticeWorkspace({
           </section>
         )}
 
+        {/* Synchronized Interactive Charts & Tablature (Slice 3) */}
+        {chartsEnabled && (
+          <ChartPanel
+            project={selected}
+            currentTime={currentTime}
+            bpm={practice.metronomeBpm}
+            transcribeTrigger={chartTranscribeTrigger}
+            onSeek={seekTo}
+            onLoopSelection={selectLoop}
+          />
+        )}
+
         {/* Melodic Guide Voice (local browser formant synth) */}
         <VocalGuidePanel
           root={detectedKey?.root ?? getBeatStatus().root}
@@ -319,16 +338,6 @@ export function PracticeWorkspace({
               genreId={getBeatStatus().genreId}
               onSeekProject={seekTo}
             />
-
-            <section className="rounded-2xl border border-foreground/10 bg-surface p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-foreground">Charts &amp; Tab</h3>
-                <StatusBadge status={chartsEnabled ? 'experimental' : 'optional-not-installed'} />
-              </div>
-              <p className="mt-2 text-xs leading-5 text-foreground/55">
-                Synchronized note transcription, fretboard mapping, MIDI export, and editable bass/guitar tablature arrive in Slice 3 (Basic Pitch optional component).
-              </p>
-            </section>
           </div>
         </div>
       </main>

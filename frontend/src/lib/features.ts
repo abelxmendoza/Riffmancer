@@ -20,7 +20,7 @@ export const DEFAULT_FEATURES: Readonly<FeatureFlags> = Object.freeze({
   workstationShell: true,
   micTuner: true,
   sectionArrangements: false,
-  charts: false,
+  charts: true,
   multitrackEditor: false,
   externalTools: false,
   fretboard: true,

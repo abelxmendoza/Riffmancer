@@ -5,6 +5,7 @@ import type { ScaleName } from '../beatmaker/theory'
 import type { StemFocusPresetId } from '../practice/types'
 import type { VocalFxRecipe } from '../practice/vocalFx'
 import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../practice/vocalGuide'
+import type { ChartTarget } from '../types'
 
 /** Things the assistant can do to the Beat Maker. */
 export type BeatAction =
@@ -38,6 +39,7 @@ export type WorkstationAction =
   | { type: 'analyzeVocalTake' }
   | { type: 'applyVocalFx'; recipe: VocalFxRecipe; takeId?: string }
   | { type: 'soundOutVocal'; style?: VocalGuideStyle; register?: VocalGuideRegister; vowel?: VocalGuideVowel }
+  | { type: 'transcribeChart'; target?: ChartTarget }
 
 export type SynthTweak = 'darker' | 'brighter' | 'heavier' | 'cleaner' | 'spacier' | 'drier' | 'wider'
 
