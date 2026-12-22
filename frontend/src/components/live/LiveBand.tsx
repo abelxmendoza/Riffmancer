@@ -8,6 +8,7 @@ import { sectionName, sectionStarts, STEPS_PER_BAR, type SongSpec } from '../../
 import { useSongPlayer } from '../create/useSongPlayer'
 import { EYEBROW, PlayButton } from '../ui/PlayButton'
 import { InputPanel } from './InputPanel'
+import { showLiveTab } from '../../live/tabs'
 import { VocalHighway } from './VocalHighway'
 
 const BandStagePanel = lazy(() => import('../stage/BandStage').then((module) => ({ default: module.BandStagePanel })))
@@ -215,6 +216,7 @@ export function LiveBand() {
           <h2 className="text-sm font-black uppercase tracking-wider text-foreground">Ask Fret</h2>
           <p className="mt-2">"Count me in", "loop this part", "I'll play guitar", "I'll sing", "stop".</p>
           <p className="mt-2">Want a different song? <a href={hrefFor('create')} className="font-bold text-primary underline underline-offset-4">Make one on Create</a> and it shows up here.</p>
+          <p className="mt-2">Got your own song or a live recording? Upload it in <button type="button" onClick={() => showLiveTab('setlist')} className="font-bold text-primary underline underline-offset-4">My setlist</button> and mute the part you play.</p>
         </section>
       </aside>
     </div>

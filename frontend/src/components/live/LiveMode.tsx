@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { STEM_NAMES } from '../../audio/SharedStemTransport'
 import { formatTime } from '../../lib/format'
 import { hrefFor } from '../../lib/route'
@@ -14,6 +14,9 @@ import type { Project, StemName } from '../../types'
 import { PauseIcon, PlayIcon } from '../Icons'
 import { InputPanel } from './InputPanel'
 import { LiveBand } from './LiveBand'
+import { LIVE_TAB_EVENT, TAB_KEY, type LiveTab } from '../../live/tabs'
+import { BringYourSong, ImportProgress, LIVE_IMPORT_API, loadImportParts } from './BringYourSong'
+import { entryFor, splitAndWait, type ImportStage } from '../../live/importSong'
 
 const STEM_LABELS: Record<StemName, string> = { vocals: 'Vocals', drums: 'Drums', bass: 'Bass', other: 'Other' }
 
@@ -48,6 +51,8 @@ function SetlistLive() {
 
   useEffect(() => { saveSetlist(setlist) }, [setlist])
 
+  const [libraryTick, setLibraryTick] = useState(0)
+  const [splitting, setSplitting] = useState<{ id: string; stage?: ImportStage }>()
   useEffect(() => {
     let cancelled = false
     listProjects()
@@ -60,13 +65,29 @@ function SetlistLive() {
             return { project, stemsReady: false }
           }
         }))
-        if (!cancelled) setLibrary(songs)
+        if (!cancelled) { setLibrary(songs); setLibraryError(undefined) }
       })
       .catch((reason: unknown) => {
         if (!cancelled) setLibraryError(reason instanceof Error ? reason.message : 'Could not reach the local Riffmancer service.')
       })
     return () => { cancelled = true }
-  }, [])
+  }, [libraryTick])
+
+  /** Splits a library song that isn't split yet, then adds it with the parts you play muted. */
+  const splitSong = async (project: Project) => {
+    if (splitting) return
+    setSplitting({ id: project.id })
+    try {
+      const done = await splitAndWait(project.id, LIVE_IMPORT_API, (stage) => setSplitting({ id: project.id, stage }))
+      if (done) {
+        setSetlist((list) => addEntry(list, entryFor(project, loadImportParts())))
+        setSplitting(undefined)
+      }
+    } catch (reason) {
+      setSplitting({ id: project.id, stage: { step: 'error', message: reason instanceof Error ? reason.message : 'Splitting failed.' } })
+    }
+    setLibraryTick((tick) => tick + 1)
+  }
 
   const engine = useCallback((): LiveEngine => {
     if (!engineRef.current) {
@@ -207,9 +228,10 @@ function SetlistLive() {
   return (
     <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
       <aside className="space-y-6">
+        <BringYourSong serverOk={!libraryError} onAdded={(added) => setSetlist((list) => addEntry(list, added))} onImported={() => setLibraryTick((tick) => tick + 1)} />
         <section className="rounded-3xl border border-foreground/10 bg-surface p-5">
           <h2 className="text-sm font-black uppercase tracking-wider text-foreground">Setlist</h2>
-          {setlist.entries.length === 0 && <p className="mt-3 text-sm leading-6 text-foreground/50">No songs yet. Add separated songs from your Stem Lab library below.</p>}
+          {setlist.entries.length === 0 && <p className="mt-3 text-sm leading-6 text-foreground/50">No songs yet. Upload one above, or add a split song from your library below.</p>}
           <ol className="mt-3 space-y-2">
             {setlist.entries.map((item, index) => (
               <li key={item.id} className={`rounded-2xl border px-4 py-3 ${index === setlist.current ? 'border-primary/60 bg-primary/10' : 'border-foreground/10 bg-background'}`}>
@@ -228,30 +250,41 @@ function SetlistLive() {
         </section>
 
         <section className="rounded-3xl border border-foreground/10 bg-surface p-5">
-          <h2 className="text-sm font-black uppercase tracking-wider text-foreground">Stem Lab library</h2>
+          <h2 className="text-sm font-black uppercase tracking-wider text-foreground">Your song library</h2>
           {libraryError && (
             <div className="mt-3 space-y-2 text-sm leading-6 text-foreground/65">
               <p>Setlists play songs that were split into parts on your own computer, so this needs Riffmancer running there (the local server).</p>
               <p>On the website you can still <a href={hrefFor('learn')} className="font-bold text-primary underline underline-offset-4">play along to Fret's songs in Learn</a> or <a href={hrefFor('riff')} className="font-bold text-primary underline underline-offset-4">jam with Fret</a>.</p>
             </div>
           )}
-          {!libraryError && library.length === 0 && <p className="mt-3 text-sm leading-6 text-foreground/50">No imported songs yet. Import one in Stem Lab, separate it, then add it here.</p>}
+          {!libraryError && library.length === 0 && <p className="mt-3 text-sm leading-6 text-foreground/50">No songs yet. Upload one above.</p>}
           <ul className="mt-3 space-y-2">
             {library.map(({ project, stemsReady }) => (
-              <li key={project.id} className="flex items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-background px-4 py-3">
+              <Fragment key={project.id}><li className="flex items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-background px-4 py-3">
                 <span className="min-w-0">
                   <span className="block truncate font-bold text-foreground">{project.title}</span>
                   <span className="text-xs text-foreground/50">{stemsReady ? 'Stems ready' : 'Not separated yet'}</span>
                 </span>
-                <button
-                  type="button"
-                  disabled={!stemsReady}
-                  onClick={() => setSetlist((list) => addEntry(list, makeEntry(project.id, project.title)))}
-                  className="shrink-0 rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Add
-                </button>
+                {stemsReady ? (
+                  <button
+                    type="button"
+                    onClick={() => setSetlist((list) => addEntry(list, entryFor(project, loadImportParts())))}
+                    className="shrink-0 rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background transition hover:bg-secondary"
+                  >
+                    Add
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={Boolean(splitting)}
+                    onClick={() => void splitSong(project)}
+                    className="shrink-0 rounded-full border border-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-primary transition hover:bg-primary hover:text-background disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {splitting?.id === project.id && !(splitting.stage?.step === 'error') ? 'Splitting…' : 'Split + add'}
+                  </button>
+                )}
               </li>
+              {splitting?.id === project.id && splitting.stage && <li className="px-1"><ImportProgress stage={splitting.stage} /></li>}</Fragment>
             ))}
           </ul>
         </section>
@@ -389,7 +422,7 @@ function SetlistLive() {
                     Click track
                   </label>
                 </div>
-                <p className="mt-3 text-xs leading-5 text-foreground/45">Tempo and key are yours to set — Riffmancer does not detect them from stems yet, so it never pretends to.</p>
+                <p className="mt-3 text-xs leading-5 text-foreground/45">For songs you upload here, Riffmancer guesses the tempo and key. Guesses can be off (half or double speed is common), so fix them if the count-in feels wrong.</p>
               </div>
 
               <div className="rounded-3xl border border-foreground/10 bg-surface p-6">
@@ -416,8 +449,7 @@ function SetlistLive() {
   )
 }
 
-type LiveTab = 'band' | 'setlist'
-const TAB_KEY = 'riffmancer.live.tab'
+
 
 /**
  * Live: play with Fret's band (your song from Create, on the website) or run a setlist of your
@@ -426,6 +458,12 @@ const TAB_KEY = 'riffmancer.live.tab'
 export function LiveMode() {
   const [tab, setTab] = useState<LiveTab>(() => { try { return window.localStorage.getItem(TAB_KEY) === 'setlist' ? 'setlist' : 'band' } catch { return 'band' } })
   const pick = (next: LiveTab) => { setTab(next); try { window.localStorage.setItem(TAB_KEY, next) } catch { /* private mode */ } }
+  // Fret can switch tabs ("upload my song so I can play along" opens My setlist).
+  useEffect(() => {
+    const onTab = (event: Event) => { const next = (event as CustomEvent<LiveTab>).detail; if (next === 'band' || next === 'setlist') setTab(next) }
+    window.addEventListener(LIVE_TAB_EVENT, onTab)
+    return () => window.removeEventListener(LIVE_TAB_EVENT, onTab)
+  }, [])
   const tabClass = (on: boolean) => `rounded-full px-4 py-2 text-sm font-black transition ${on ? 'bg-primary text-background' : 'text-foreground/65 hover:text-foreground'}`
   return (
     <div className="space-y-6">

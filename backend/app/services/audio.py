@@ -13,7 +13,8 @@ class AudioValidationError(ValueError):
     pass
 
 
-SUPPORTED_EXTENSIONS = {".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".webm"}
+# Video files (a phone recording of a gig) are fine: only their audio track is used.
+SUPPORTED_EXTENSIONS = {".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".webm", ".mp4", ".mov"}
 _DURATION_TAG_RE = re.compile(r"^(?P<h>\d+):(?P<m>\d{2}):(?P<s>\d{2}(?:\.\d+)?)$")
 
 
