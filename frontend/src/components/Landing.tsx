@@ -10,20 +10,32 @@ const STARTS: { route: Route; icon: string; title: string; body: string }[] = [
   { route: 'studio', icon: '🎤', title: 'Record vocals', body: 'Sing over your instrumental with vocal presets for your genre, then export the mix.' },
 ]
 
-/** What else it can do, each with where it lives (and an optional ask for Fret). */
+/** Everything it does, grouped the way the nav is (Make, Play, Record, Listen), each with where it lives (and an optional ask for Fret). */
 const FEATURES: { route: Route; icon: string; title: string; body: string; prompt?: string }[] = [
-  { route: 'create', icon: '🤖', title: 'Make your own music with our AI', body: "You don't need Suno. Fret, Riffmancer's own producer AI, generates whole songs in 20+ genres — including 10 kinds of metal — that you perform, edit and own. Local-first, no uploads, no account." },
-  { route: 'create', icon: '🎧', title: 'Make one like a song you love', body: 'Upload or record a song. Fret hears its tempo, key and sound and writes a brand-new one in that spirit.' },
-  { route: 'create', icon: '📦', title: 'Song kit to BandLab', body: 'A bass hook, drum patterns, a guitar answer and a 32-bar form. One click zips the MIDI and stems for BandLab.', prompt: 'Make a song kit' },
-  { route: 'create', icon: '💿', title: 'Works with every DAW', body: 'DAW export pack: mix WAV, stems that line up at bar 1, MIDI and an import README for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic, Cubase, Studio One, Bitwig, Cakewalk and BandLab.' },
-  { route: 'create', icon: '🎹', title: 'MIDI keyboard, no wrong notes', body: 'Play along in Create: plug in any USB or Bluetooth MIDI keyboard (or use computer keys). Scale lock snaps every note into the song\'s key, and the drums and bass follow your chords.' },
-  { route: 'create', icon: '🥁', title: 'Any sound becomes an instrument', body: 'Record a clap, a loop or one note and play it as your drums, bass or lead.' },
-  { route: 'create', icon: '🎚️', title: 'Copy a sound you love', body: 'Fret estimates a song\'s distortion, chorus, echo and room, and its vocal effects for your own voice.' },
-  { route: 'create', icon: '✍️', title: 'Lyrics that land on the beat', body: 'Write on the song card: syllables against beats, a stress check for every line, rhymes from perfect to slant, a guide melody, mumble-to-words, and themes from any artist, album or song.' },
-  { route: 'studio', icon: '🎤', title: 'Karaoke with a singing guide', body: 'Your lyrics follow the beat, with suggested notes, held words and effects for every line.' },
-  { route: 'player', icon: '🔪', title: 'Split songs into stems', body: 'Vocals, drums, bass and the rest, with the local Riffmancer server running. Optional extra for songs from elsewhere (Suno, Udio, anywhere) — only import songs you have the rights to use.' },
-  { route: 'player', icon: '🌀', title: 'Play it back with visuals', body: 'A music player with MilkDrop and genre-colored visualizers.' },
-  { route: 'library', icon: '🗄️', title: 'Your Library', body: 'Project snapshots, recordings, synthesized SFX presets and your own samples, kept on this device. Nothing uploads.' },
+  // Make
+  { route: 'create', icon: '🤖', title: 'Make your own music with our AI', body: "You don't need Suno. Fret, Riffmancer's own producer AI, writes whole songs in 20+ genres (10 kinds of metal, post-punk, darkwave, drum and bass, reggaeton and more) that you perform, edit and own. Local-first, no account." },
+  { route: 'create', icon: '💬', title: 'Change anything by asking', body: 'Hit Next for a new take in the same genre, or say "darker chorus", "faster", "tresillo kick", "fix my mix". Mood buttons, Pick one A/B versions and undo for every change.' },
+  { route: 'create', icon: '🎧', title: 'Make one like a song you love', body: 'Upload or record a song. Fret hears its tempo, key and sound and writes a brand-new one in that spirit. Nothing gets copied.' },
+  { route: 'instruments', icon: '🎸', title: 'Every instrument, its own page', body: 'Guitar with 14 tunings and 9 amps, bass rigs by build (8 basses, 5 amps), a drum machine that works on its own, synths, and the Keys workstation.' },
+  { route: 'instruments', icon: '🥁', title: 'Talk to one instrument', body: '"Different drums", "deeper kick", "808 kick, live snare", "go back to the old bass". The notes stay, only the sound changes, and the sounds you like get saved.', prompt: 'give me different drums' },
+  { route: 'instruments', icon: '👄', title: 'Beatbox a beat', body: 'Beatbox into the mic and get a drum pattern and a kit made from your own mouth. Or record any sound and use it as a drum voice.' },
+  { route: 'create', icon: '🎚️', title: 'Copy a sound you love', body: "Fret estimates a song's distortion, chorus, echo and room per instrument, and its vocal effects as a preset for your own voice." },
+  { route: 'create', icon: '🔁', title: 'Rhythm with math in it', body: '"Even spread" places hits as evenly as possible (Euclidean rhythms), the same trick behind tresillo, clave and a lot of drum and bass.' },
+  { route: 'lyrics', icon: '✍️', title: 'Write the words with Fret', body: 'Ask in chat for a verse, a hook or a story. Fret checks syllables and stress against the beat, finds rhymes from perfect to slant, rewrites weak lines, and handles Spanish. Save to the lyric sheet, then finalize and download it for Word.' },
+  // Play
+  { route: 'learn', icon: '🎓', title: 'Learn to play it', body: "The song's bass line on a fretboard with finger numbers, tab and a piano roll. Slow it down, loop a section, pick Easy or Medium, and play with the band minus bass." },
+  { route: 'riff', icon: '🎛️', title: 'Riff Lab and Jam with Fret', body: 'Record a riff and get notes, tabs, a cleaner take and what comes next. Or just play: Fret listens, finds your tempo and key, and a band comes in on your next downbeat.' },
+  { route: 'practice', icon: '🔂', title: 'Practice room', body: 'Loop any part, slow it without changing pitch, shift the key, solo or mute stems, tuner and metronome, lyrics pulled from the vocals, and a vocal pitch guide. Needs the local Riffmancer server.' },
+  { route: 'create', icon: '🎹', title: 'MIDI keyboard, no wrong notes', body: "Plug in any USB or Bluetooth MIDI keyboard (or use computer keys). Scale lock snaps every note into the song's key, and the drums and bass follow your chords." },
+  { route: 'live', icon: '🤘', title: 'Live mode', body: 'Run a setlist of your songs on stage, with a count-in before each one.' },
+  // Record
+  { route: 'studio', icon: '⏺️', title: 'One record button, on every page', body: "Fret's red record button takes anything: a riff, a hum, a vocal, the radio. Fret guesses what it is and offers the next step." },
+  { route: 'studio', icon: '🎤', title: 'A studio for your vocals', body: 'Multitrack recording with genre vocal presets, pitch correction from subtle to hard, comping, trims, fades, volume automation, karaoke with a singing guide and a Master tab.' },
+  { route: 'create', icon: '💿', title: 'Works with every DAW', body: 'Export the mix WAV, stems that line up at bar 1, MIDI and lyrics for Ableton, FL Studio, Logic, Reaper, GarageBand and more, or zip a song kit straight to BandLab.', prompt: 'Make a song kit' },
+  // Listen
+  { route: 'player', icon: '🔪', title: 'Split songs into stems', body: 'Vocals, drums, bass and the rest, with the local Riffmancer server running. Only import songs you have the rights to use.' },
+  { route: 'player', icon: '🌀', title: 'Play it back with visuals', body: 'A music player with MilkDrop, and genre-colored visualizers. On Create, a 3D band plays your song.' },
+  { route: 'library', icon: '🗄️', title: 'Your Library', body: 'Projects, recordings, saved sounds, SFX presets and your own samples, kept on this device. Nothing uploads.' },
 ]
 
 /** What the lyric tools do, for the landing page's lyrics strip. */
@@ -77,15 +89,13 @@ export function Landing() {
         </div>
       </section>
 
-      <section aria-labelledby="demo-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
-        <video controls playsInline preload="none" poster="/demo/riffmancer-demo-poster.jpg" width={1280} height={800} className="w-full rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
-          <source src="/demo/riffmancer-demo.mp4" type="video/mp4" />
-        </video>
+      <section aria-labelledby="meet-fret" className="grid items-center gap-6 rounded-[2rem] border border-foreground/10 bg-surface px-6 py-8 sm:px-10 md:grid-cols-[minmax(0,1fr)_220px]">
         <div>
-          <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground">Watch a song get made</h2>
-          <p id="demo-body" className="mt-3 text-sm leading-6 text-foreground/65">One sentence to Fret: "make me a dark driving post punk song with a big chorus". It writes the whole song and plays it, then swaps in a picked bass, a clean chorus guitar and a heavier sound, each one on request. 50 seconds, sound on.</p>
-          <a href={hrefFor('create')} className="btn-primary mt-4 inline-block">Make your own →</a>
+          <h2 id="meet-fret" className="font-display text-2xl font-black uppercase text-foreground">Fret does the knob-turning</h2>
+          <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Fret is on every page and remembers your conversation. Say "make a dark post punk song", "tab my riff in drop D", "check my stresses", "lyric inspiration from Joy Division" or "send it to BandLab". Fret can even take the wheel and drive the app while you watch. Got audio? Hit <strong className="text-foreground">+ Add audio</strong> and Fret asks what to do with it.</p>
+          <button type="button" onClick={openAssistant} className="btn-outline mt-4">Ask Fret</button>
         </div>
+        <FretBot pose="full" mood="rocking" size={200} title="Fret, Riffmancer's skull-bot roadie, headbanging and throwing the horns" className="mx-auto drop-shadow-[0_24px_40px_rgba(0,0,0,0.55)]" />
       </section>
 
       <section aria-labelledby="lyrics-title" className="rounded-[2rem] border border-primary/20 bg-surface px-6 py-8 sm:px-10">
@@ -102,8 +112,19 @@ export function Landing() {
         <a href={hrefFor('create')} className="btn-primary mt-5 inline-block">Start writing →</a>
       </section>
 
+      <section aria-labelledby="demo-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+        <video controls playsInline preload="none" poster="/demo/riffmancer-demo-poster.jpg" width={1280} height={800} className="w-full rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
+          <source src="/demo/riffmancer-demo.mp4" type="video/mp4" />
+        </video>
+        <div>
+          <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground">Watch a song get made</h2>
+          <p id="demo-body" className="mt-3 text-sm leading-6 text-foreground/65">One sentence to Fret: "make me a dark driving post punk song with a big chorus". It writes the whole song and plays it, then swaps in a picked bass, a clean chorus guitar and a heavier sound, each one on request. 50 seconds, sound on.</p>
+          <a href={hrefFor('create')} className="btn-primary mt-4 inline-block">Make your own →</a>
+        </div>
+      </section>
+
       <section aria-labelledby="features-title">
-        <h2 id="features-title" className={SECTION_LABEL}>What else it does</h2>
+        <h2 id="features-title" className={SECTION_LABEL}>Everything it does</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {FEATURES.map((feature) => (
             <a key={feature.title} href={hrefFor(feature.route)} onClick={feature.prompt ? () => dispatchSongPrompt(feature.prompt!) : undefined} className="rounded-3xl border border-foreground/10 bg-surface p-4 transition hover:border-primary hover:bg-primary/5">
@@ -133,15 +154,6 @@ export function Landing() {
         <a href={hrefFor('create')} className="mt-6 inline-block rounded-full bg-primary px-6 py-3 text-sm font-black uppercase tracking-wider text-background hover:bg-secondary">Make a song</a>
         <p className="mt-6 text-sm text-foreground/60">Got an instrumental? <a className="font-bold text-primary underline" href={hrefFor('studio')}>Record your vocals over it in the Studio</a>, with genre vocal presets and WAV export.</p>
         <p className="mt-6 text-xs text-foreground/45">No song yet? Fret can generate one for you in Create — you don't need Suno. Got a finished song from elsewhere — Suno, Udio, anywhere? <a className="font-bold text-secondary underline" href={hrefFor('player')}>Split it into stems in the Player</a>, rehearse it in Live Mode, then export it to any DAW. Only import songs you have the rights to use.</p>
-      </section>
-
-      <section aria-labelledby="meet-fret" className="grid items-center gap-6 rounded-[2rem] border border-foreground/10 bg-surface px-6 py-8 sm:px-10 md:grid-cols-[minmax(0,1fr)_220px]">
-        <div>
-          <h2 id="meet-fret" className="font-display text-2xl font-black uppercase text-foreground">Fret does the knob-turning</h2>
-          <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Fret is on every page and remembers your conversation. Say "make a dark post punk song", "tab my riff in drop D", "check my stresses", "lyric inspiration from Joy Division" or "send it to BandLab". Fret can even take the wheel and drive the app while you watch. Got audio? Hit <strong className="text-foreground">+ Add audio</strong> and Fret asks what to do with it.</p>
-          <button type="button" onClick={openAssistant} className="btn-outline mt-4">Ask Fret</button>
-        </div>
-        <FretBot pose="full" mood="rocking" size={200} title="Fret, Riffmancer's skull-bot roadie, headbanging and throwing the horns" className="mx-auto drop-shadow-[0_24px_40px_rgba(0,0,0,0.55)]" />
       </section>
 
       <footer className="flex flex-col items-center gap-3 border-t border-foreground/10 pt-8 text-center text-xs text-foreground/40">
