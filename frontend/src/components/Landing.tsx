@@ -37,16 +37,16 @@ export function Landing() {
             <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl">
               Raise riffs<br />from the <span className="text-primary">dead.</span>
             </h1>
-            <p className="mt-5 font-display text-lg font-black uppercase tracking-wide text-foreground/80 sm:text-xl">Theory optional. Taste required.</p>
-            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">The music workstation that meets you where you are. Ask Fret, Riffmancer's own AI, for a whole song in plain words, or take the wheel and write every note yourself. Either way the song is yours to play, edit and take to any DAW. Local-first, in your browser, no uploads.</p>
+            <p className="mt-5 font-display text-lg font-black uppercase tracking-wide text-foreground/80 sm:text-xl">It knows the theory. You bring the taste.</p>
+            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">A music workstation with the theory built in: keys and modes, chord voicings for your tuning, bass lines that follow the chords, riffs, rhythms and lyrics that land on the beat. Ask Fret, Riffmancer's own AI, for a whole song in plain words, or take the wheel and write every note yourself. Either way the song is yours to play, edit and take to any DAW. Local-first, in your browser, no uploads.</p>
             <dl className="mt-5 grid max-w-xl gap-3 sm:grid-cols-2" data-testid="two-ways-in">
               <div className="rounded-2xl border border-primary/25 bg-background/50 p-4">
                 <dt className="font-display text-sm font-black uppercase tracking-wide text-primary">Just ask</dt>
-                <dd className="mt-1 text-sm leading-6 text-foreground/65">"Dark post punk, big chorus." Hum a riff, mumble a melody, pick a mood. No scales, no jargon.</dd>
+                <dd className="mt-1 text-sm leading-6 text-foreground/65">"Dark post punk, big chorus." Hum a riff, mumble a melody, pick a mood. Riffmancer handles the scales.</dd>
               </div>
               <div className="rounded-2xl border border-primary/25 bg-background/50 p-4">
                 <dt className="font-display text-sm font-black uppercase tracking-wide text-primary">Go deep</dt>
-                <dd className="mt-1 text-sm leading-6 text-foreground/65">Set key, mode and tempo, write riffs in tab, edit the MIDI, pick tunings and amps, play it on your keyboard or bass.</dd>
+                <dd className="mt-1 text-sm leading-6 text-foreground/65">Set key, mode and tempo, see the chords, write riffs in tab, edit the MIDI, pick tunings and amps.</dd>
               </div>
             </dl>
           </div>

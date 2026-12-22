@@ -1,6 +1,6 @@
 # Riffmancer
 
-**Theory optional. Taste required.** Ask for a song in plain words, or go deep on every note.
+**It knows the theory. You bring the taste.** Ask for a song in plain words, or go deep on every note.
 
 > **🚧 Still being built.** Riffmancer is an early work in progress. Read
 > [What's not done yet](#whats-not-done-yet) before relying on it. The same
