@@ -37,8 +37,18 @@ export function Landing() {
             <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl">
               Raise riffs<br />from the <span className="text-primary">dead.</span>
             </h1>
-            <p className="mt-5 font-display text-lg font-black uppercase tracking-wide text-foreground/80 sm:text-xl">Make heavy beats. Skip the theory.</p>
-            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">The music workstation for people who have taste but not theory. Make songs, riffs, lyrics and vocals by just asking — Fret, Riffmancer's own AI, generates whole songs you perform, edit and own, so you don't need Suno. Rehearse with your band in Live mode, then take it to any DAW. Local-first, in your browser, no uploads.</p>
+            <p className="mt-5 font-display text-lg font-black uppercase tracking-wide text-foreground/80 sm:text-xl">Theory optional. Taste required.</p>
+            <p className="mt-4 max-w-xl text-base leading-7 text-foreground/65">The music workstation that meets you where you are. Ask Fret, Riffmancer's own AI, for a whole song in plain words, or take the wheel and write every note yourself. Either way the song is yours to play, edit and take to any DAW. Local-first, in your browser, no uploads.</p>
+            <dl className="mt-5 grid max-w-xl gap-3 sm:grid-cols-2" data-testid="two-ways-in">
+              <div className="rounded-2xl border border-primary/25 bg-background/50 p-4">
+                <dt className="font-display text-sm font-black uppercase tracking-wide text-primary">Just ask</dt>
+                <dd className="mt-1 text-sm leading-6 text-foreground/65">"Dark post punk, big chorus." Hum a riff, mumble a melody, pick a mood. No scales, no jargon.</dd>
+              </div>
+              <div className="rounded-2xl border border-primary/25 bg-background/50 p-4">
+                <dt className="font-display text-sm font-black uppercase tracking-wide text-primary">Go deep</dt>
+                <dd className="mt-1 text-sm leading-6 text-foreground/65">Set key, mode and tempo, write riffs in tab, edit the MIDI, pick tunings and amps, play it on your keyboard or bass.</dd>
+              </div>
+            </dl>
           </div>
           <img src="/riffmancer-emblem.webp" width={480} height={480} alt="Riffmancer skull emblem made of musical notation" className="emblem order-first mx-auto w-full max-w-[480px] rounded-3xl lg:order-none shadow-[0_0_80px_color-mix(in_oklab,var(--color-primary)_18%,transparent)]" />
         </div>
