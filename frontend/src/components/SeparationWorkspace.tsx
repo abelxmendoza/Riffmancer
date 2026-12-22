@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { StemLoopRange } from '../audio/SharedStemTransport'
+import type { StemFocusPresetId } from '../practice/types'
 import { getSeparation, startSeparation } from '../services/api'
 import type { Project, SeparationJob } from '../types'
 import { MixerIcon } from './Icons'
@@ -12,6 +13,7 @@ interface SeparationWorkspaceProps {
   playbackRate?: number
   pitchSemitones?: number
   seekRequest?: { time: number; seq: number }
+  stemPresetRequest?: { presetId: StemFocusPresetId; seq: number }
   onTimeChange?: (seconds: number) => void
 }
 
@@ -21,6 +23,7 @@ export function SeparationWorkspace({
   playbackRate = 1,
   pitchSemitones = 0,
   seekRequest,
+  stemPresetRequest,
   onTimeChange,
 }: SeparationWorkspaceProps) {
   const [job, setJob] = useState<SeparationJob | null>(null)
@@ -54,6 +57,12 @@ export function SeparationWorkspace({
     }, 800)
     return () => window.clearInterval(timer)
   }, [job?.status, project.id])
+
+  useEffect(() => {
+    if (stemPresetRequest && job?.status === 'completed') {
+      setMode('stems')
+    }
+  }, [stemPresetRequest?.seq, job?.status])
 
   const start = async () => {
     setStarting(true)
@@ -110,6 +119,7 @@ export function SeparationWorkspace({
           playbackRate={playbackRate}
           pitchSemitones={pitchSemitones}
           seekRequest={seekRequest}
+          stemPresetRequest={stemPresetRequest}
           onTimeChange={onTimeChange}
         />
       ) : (

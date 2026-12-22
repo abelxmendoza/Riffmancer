@@ -15,6 +15,7 @@ interface SongMapPanelProps {
   onAddMarker: (timeSeconds: number, label?: string) => void
   onRemoveMarker: (id: string) => void
   onSyncBpm: (bpm: number) => void
+  onKeyDetected?: (root: string, mode: 'major' | 'minor') => void
 }
 
 export function SongMapPanel({
@@ -26,6 +27,7 @@ export function SongMapPanel({
   onAddMarker,
   onRemoveMarker,
   onSyncBpm,
+  onKeyDetected,
 }: SongMapPanelProps) {
   const [analysis, setAnalysis] = useState<ProjectAnalysis | null>(null)
   const [loading, setLoading] = useState(false)
@@ -38,7 +40,13 @@ export function SongMapPanel({
     setLoading(true)
     setError(undefined)
     getAnalysis(project.id)
-      .then((result) => { if (!cancelled) setAnalysis(result) })
+      .then((result) => {
+        if (cancelled) return
+        setAnalysis(result)
+        if (result?.harmony.status === 'completed' && result.harmony.root && result.harmony.mode) {
+          onKeyDetected?.(result.harmony.root, result.harmony.mode)
+        }
+      })
       .catch(() => { if (!cancelled) setAnalysis(null) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
@@ -52,6 +60,9 @@ export function SongMapPanel({
       setAnalysis(result)
       if (result.tempo.status === 'completed' && result.tempo.bpm) {
         onSyncBpm(result.tempo.bpm)
+      }
+      if (result.harmony.status === 'completed' && result.harmony.root && result.harmony.mode) {
+        onKeyDetected?.(result.harmony.root, result.harmony.mode)
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Local analysis failed.')

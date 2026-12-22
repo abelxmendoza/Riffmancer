@@ -100,3 +100,34 @@ export interface ProjectAnalysis {
   harmony: KeyChordResult
   sections: SectionResult
 }
+
+export type LyricsSourceAudio = 'vocals_stem' | 'original_mix'
+
+export interface LyricWord {
+  start_seconds: number
+  end_seconds: number
+  word: string
+  confidence: number
+}
+
+export interface LyricLine {
+  id: string
+  start_seconds: number
+  end_seconds: number
+  text: string
+  confidence: number
+  edited: boolean
+  words: LyricWord[]
+}
+
+export interface ProjectLyrics {
+  schema_version: 1
+  project_id: string
+  extracted_at: string
+  source_audio: LyricsSourceAudio
+  provider: string
+  model: string
+  language: string | null
+  edited: boolean
+  lines: LyricLine[]
+}

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { dispatchBeat, getBeatStatus, OPEN_ASSISTANT_EVENT, OPEN_RECORDER_EVENT, subscribeBeatStatus, type BeatStatus } from '../../assistant/bus'
-import { chipsFor, respond, type Mood } from '../../assistant/engine'
+import { dispatchBeat, dispatchWorkstation, getBeatStatus, OPEN_ASSISTANT_EVENT, OPEN_RECORDER_EVENT, subscribeBeatStatus, type BeatStatus } from '../../assistant/bus'
+import { chipsFor, respond, type FretSuggestion, type Mood } from '../../assistant/engine'
 import { askLive, probeLive, type LiveState } from '../../assistant/live'
 import { ASSISTANT_NAME, GREETING } from '../../assistant/persona'
 import { getGenre } from '../../beatmaker/genres'
+import { presetCatalog } from '../../beatmaker/presets/catalog'
 import { NOTE_NAMES } from '../../beatmaker/theory'
 import { isFeatureEnabled } from '../../lib/features'
 import { hrefFor, type Route } from '../../lib/route'
@@ -18,6 +19,7 @@ interface ChatMessage {
   text: string
   live?: boolean
   pending?: boolean
+  suggestions?: FretSuggestion[]
 }
 
 const STORAGE_KEY = 'riffmancer.assistant.messages'
@@ -82,10 +84,21 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
     if (next) setOpen(false)
   }, [])
 
+  const [appliedKey, setAppliedKey] = useState<string | null>(null)
+  const sendRef = useRef<(raw: string) => Promise<void>>(async () => undefined)
+
   useEffect(() => subscribeBeatStatus(setBeat), [])
   useEffect(() => subscribeTakes(() => setTakeCount(getTakes().length)), [])
   useEffect(() => {
-    const onOpen = () => { setChatOpen(true); requestAnimationFrame(() => inputRef.current?.focus()) }
+    const onOpen = (event: Event) => {
+      const prompt = (event as CustomEvent<string | undefined>).detail
+      setChatOpen(true)
+      if (typeof prompt === 'string' && prompt.trim()) {
+        void sendRef.current(prompt)
+      } else {
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }
+    }
     const onOpenRecorder = () => {
       if (collapsible) setRecorderDockOpen(true)
       else handleTakesOpen(true)
@@ -127,7 +140,14 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
       try {
         const history = [...messages, userMessage].filter((message) => !message.pending).map((message) => ({ role: message.from === 'user' ? 'user' as const : 'assistant' as const, text: message.text }))
         const genre = getGenre(status.genreId)
-        const answer = await askLive(history, { page: route, genre: genre.name, bpm: status.bpm, key: `${NOTE_NAMES[status.root]} ${status.scale}`, playing: status.playing })
+        const answer = await askLive(history, {
+          page: route,
+          genre: genre.name,
+          bpm: status.bpm,
+          key: `${NOTE_NAMES[status.root]} ${status.scale}`,
+          playing: status.playing,
+          availablePresets: presetCatalog().map((p) => p.name).slice(0, 24),
+        })
         setMessages((current) => current.map((message) => (message.id === pendingId ? { id: pendingId, from: 'bot', text: answer, live: true } : message)))
         setFlash({ mood: 'ready', until: Date.now() + 2400 })
       } catch {
@@ -153,9 +173,23 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
         dispatchBeat(action)
       }
     }
-    setMessages((current) => [...current, { id: nextId.current++, from: 'bot', text: botText }])
+    for (const action of reply.workstationActions ?? []) {
+      dispatchWorkstation(action)
+    }
+    setMessages((current) => [...current, { id: nextId.current++, from: 'bot', text: botText, suggestions: reply.suggestions }])
     setFlash({ mood: reply.mood, until: Date.now() + (reply.mood === 'confused' ? 3000 : 2400) })
   }, [busy, live, messages, route, setChatOpen])
+  sendRef.current = send
+
+  const applySuggestion = (suggestion: FretSuggestion) => {
+    if (suggestion.kind === 'preset') {
+      dispatchBeat({ type: 'preset', part: suggestion.part, patchName: suggestion.patchName })
+      setAppliedKey(`${suggestion.part}:${suggestion.patchName}`)
+    } else {
+      dispatchWorkstation({ type: 'stemPreset', presetId: suggestion.presetId })
+      setAppliedKey(`stem:${suggestion.presetId}`)
+    }
+  }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     event.stopPropagation()
@@ -198,9 +232,70 @@ export function ChatBar({ route, collapsible = false }: { route: Route; collapsi
         ) : (
           <div key={message.id} className="flex gap-3">
             <FretBot mood={message.pending ? 'thinking' : 'idle'} size={28} still />
-            <div className={`max-w-[85%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 ${message.pending ? 'text-foreground/45' : 'text-foreground/85'}`}>
+            <div className={`max-w-[88%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 ${message.pending ? 'text-foreground/45' : 'text-foreground/85'}`}>
               {message.live && <span className="mb-1 inline-block rounded-full border border-sky-400/40 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-sky-200">Cloud-assisted</span>}
               <p className="whitespace-pre-wrap">{message.text}</p>
+              {message.suggestions && message.suggestions.length > 0 && (
+                <div className="mt-2.5 space-y-1.5" aria-label="Preset suggestions">
+                  {message.suggestions.map((suggestion, idx) => {
+                    if (suggestion.kind === 'preset') {
+                      const key = `${suggestion.part}:${suggestion.patchName}`
+                      const isApplied = appliedKey === key
+                      return (
+                        <div key={`${key}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-foreground/15 bg-surface px-2.5 py-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-black text-foreground">{suggestion.patchName}</span>
+                              <span className="rounded-full bg-primary/15 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-primary">{suggestion.part}</span>
+                            </div>
+                            <p className="truncate text-[11px] text-foreground/55">{suggestion.summary}</p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => applySuggestion(suggestion)}
+                              className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+                                isApplied
+                                  ? 'bg-secondary text-background'
+                                  : 'bg-primary text-background hover:bg-secondary'
+                              }`}
+                            >
+                              {isApplied ? 'Applied ✓' : 'Apply'}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Undo ${suggestion.part} preset`}
+                              onClick={() => { dispatchBeat({ type: 'undoPreset', part: suggestion.part }); setAppliedKey(null) }}
+                              className="rounded-full border border-foreground/15 px-2 py-1 text-[10px] font-bold text-foreground/60 hover:text-foreground"
+                            >
+                              Undo
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    }
+                    const key = `stem:${suggestion.presetId}`
+                    const isApplied = appliedKey === key
+                    return (
+                      <div key={`${key}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl border border-foreground/15 bg-surface px-2.5 py-2">
+                        <div className="min-w-0 flex-1">
+                          <span className="text-xs font-black text-foreground">{suggestion.label}</span>
+                          <p className="truncate text-[11px] text-foreground/55">{suggestion.description}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => applySuggestion(suggestion)}
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+                            isApplied ? 'bg-secondary text-background' : 'bg-primary text-background hover:bg-secondary'
+                          }`}
+                        >
+                          {isApplied ? 'Applied ✓' : 'Apply'}
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           </div>
         ))}

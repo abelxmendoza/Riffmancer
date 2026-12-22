@@ -1,5 +1,8 @@
-import { allPatches, type SynthPatch, type SynthWave } from '../../beatmaker/genres'
+import { useMemo, useState } from 'react'
+import { openAssistant } from '../../assistant/bus'
 import type { SynthPart } from '../../beatmaker/engine/types'
+import type { SynthPatch, SynthWave } from '../../beatmaker/genres'
+import { cyclePreset, filterPresets, findPresetByName, type PresetFilterTag } from '../../beatmaker/presets/catalog'
 import { Slider } from './Slider'
 
 const WAVES: { value: SynthWave; label: string }[] = [
@@ -14,47 +17,146 @@ const WAVES: { value: SynthWave; label: string }[] = [
 
 const PART_LABELS: Record<SynthPart, string> = { lead: 'Synth (your melody)', chords: 'Chords', bass: 'Bass' }
 
+const FILTER_TABS: ReadonlyArray<{ id: PresetFilterTag; label: string }> = [
+  { id: 'part', label: 'For this part' },
+  { id: 'all', label: 'All' },
+  { id: 'dark', label: 'Dark' },
+  { id: 'bright', label: 'Bright' },
+  { id: 'heavy', label: 'Heavy' },
+  { id: 'spacious', label: 'Spacious' },
+  { id: 'clean', label: 'Clean' },
+]
+
 interface SynthPanelProps {
   part: SynthPart
   patches: Record<SynthPart, SynthPatch>
   onPart: (part: SynthPart) => void
   onChange: (part: SynthPart, patch: SynthPatch) => void
+  onUndo?: (part: SynthPart) => void
+  canUndo?: boolean
 }
 
 const seconds = (value: number) => (value < 1 ? `${Math.round(value * 1000)} ms` : `${value.toFixed(1)} s`)
 const percent = (value: number) => `${Math.round(value * 100)}%`
 
-export function SynthPanel({ part, patches, onPart, onChange }: SynthPanelProps) {
+export function SynthPanel({ part, patches, onPart, onChange, onUndo, canUndo = false }: SynthPanelProps) {
+  const [filter, setFilter] = useState<PresetFilterTag>('part')
+  const [search, setSearch] = useState('')
   const current = patches[part]
-  const presets = allPatches()
+  const filtered = useMemo(() => filterPresets(part, filter, search), [part, filter, search])
+  const currentDescriptor = findPresetByName(current.name.replace(/ \(edited\)$/, ''))
   const set = (changes: Partial<SynthPatch>) => onChange(part, { ...current, ...changes })
   // Cutoff uses a logarithmic slider so the musical range gets most of the travel.
   const cutoffPosition = Math.log2(current.cutoff / 80) / Math.log2(16000 / 80)
+
   return (
     <div>
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Sound to edit">
-        {(Object.keys(PART_LABELS) as SynthPart[]).map((key) => (
-          <button key={key} type="button" role="tab" aria-selected={key === part} onClick={() => onPart(key)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${key === part ? 'bg-primary text-background' : 'bg-foreground/5 text-foreground/60 hover:text-foreground'}`}>
-            {PART_LABELS[key]}
-          </button>
-        ))}
-      </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">
-          Preset
-          <select
-            className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground"
-            value={presets.some((preset) => preset.name === current.name) ? current.name : ''}
-            onChange={(event) => {
-              const preset = presets.find((candidate) => candidate.name === event.target.value)
-              if (preset) onChange(part, preset)
-            }}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Sound to edit">
+          {(Object.keys(PART_LABELS) as SynthPart[]).map((key) => (
+            <button key={key} type="button" role="tab" aria-selected={key === part} onClick={() => onPart(key)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${key === part ? 'bg-primary text-background' : 'bg-foreground/5 text-foreground/60 hover:text-foreground'}`}>
+              {PART_LABELS[key]}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {canUndo && onUndo && (
+            <button
+              type="button"
+              onClick={() => onUndo(part)}
+              className="rounded-full border border-foreground/15 px-3 py-1 text-[11px] font-bold text-foreground/70 hover:border-primary hover:text-primary"
+            >
+              Undo preset
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => openAssistant(`Recommend a ${part} preset`)}
+            className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-[11px] font-bold text-primary transition hover:bg-primary hover:text-background"
           >
-            {!presets.some((preset) => preset.name === current.name) && <option value="">{current.name}</option>}
-            {presets.map((preset) => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
-          </select>
-        </label>
-        <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">
+            Ask Fret for a sound
+          </button>
+        </div>
+      </div>
+
+      {/* Filterable smart preset bar */}
+      <div className="mt-4 rounded-2xl border border-foreground/10 bg-background/50 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Filter presets by vibe">
+            {FILTER_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={filter === tab.id}
+                onClick={() => setFilter(tab.id)}
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
+                  filter === tab.id
+                    ? 'bg-primary text-background'
+                    : 'border border-foreground/10 text-foreground/60 hover:text-foreground'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Previous preset"
+              onClick={() => onChange(part, cyclePreset(current.name, part, -1).patch)}
+              className="grid h-7 w-7 place-items-center rounded-full border border-foreground/15 text-xs font-bold text-foreground/75 hover:border-primary hover:text-primary"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              aria-label="Next preset"
+              onClick={() => onChange(part, cyclePreset(current.name, part, 1).patch)}
+              className="grid h-7 w-7 place-items-center rounded-full border border-foreground/15 text-xs font-bold text-foreground/75 hover:border-primary hover:text-primary"
+            >
+              ›
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+          <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">
+            Preset ({filtered.length})
+            <select
+              aria-label="Preset"
+              className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground"
+              value={filtered.some((preset) => preset.name === current.name) ? current.name : ''}
+              onChange={(event) => {
+                const preset = filtered.find((candidate) => candidate.name === event.target.value)
+                if (preset) onChange(part, preset.patch)
+              }}
+            >
+              {!filtered.some((preset) => preset.name === current.name) && <option value="">{current.name}</option>}
+              {filtered.map((preset) => <option key={preset.name} value={preset.name}>{preset.name} — {preset.summary}</option>)}
+            </select>
+          </label>
+          <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">
+            Filter by vibe or name
+            <input
+              type="search"
+              aria-label="Search presets"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="e.g. dark, chorus, reese, warm…"
+              className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground placeholder:text-foreground/35"
+            />
+          </label>
+        </div>
+
+        {currentDescriptor && (
+          <p className="mt-2 text-[11px] text-foreground/50">
+            Active sound: <strong className="text-foreground/80">{current.name}</strong> · {currentDescriptor.summary}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4">
+        <label className="block max-w-xs text-[11px] font-bold uppercase tracking-wider text-foreground/55">
           Waveform
           <select className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground" value={current.wave} onChange={(event) => set({ wave: event.target.value as SynthWave, name: `${current.name.replace(/ \(edited\)$/, '')} (edited)` })}>
             {WAVES.map((wave) => <option key={wave.value} value={wave.value}>{wave.label}</option>)}

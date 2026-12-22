@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (!messages) return json({ error: 'The last message must come from the player.' }, 400)
 
   const context = body.context && typeof body.context === 'object'
-    ? `Current Beat Maker state (for reference only): ${JSON.stringify(body.context).slice(0, 400)}`
+    ? `Current Riffmancer state (for reference only — only recommend real preset names listed in availablePresets): ${JSON.stringify(body.context).slice(0, 900)}`
     : ''
 
   const client = new Anthropic()

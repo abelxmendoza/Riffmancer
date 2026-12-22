@@ -136,4 +136,49 @@ describe('assistant brain', () => {
     // Still mutes bass when asked to drop the bass.
     expect(respond('drop the bass', ctx).actions).toEqual([{ type: 'part', part: 'bass', on: false }])
   })
+
+  it('picks presets by exact name, vibe, cycling, and undo offline with interactive suggestions', () => {
+    const exact = respond('load Acid squelch', ctx)
+    expect(exact.actions).toEqual([{ type: 'preset', part: 'lead', patchName: 'Acid squelch' }])
+    expect(exact.suggestions?.length).toBeGreaterThanOrEqual(1)
+
+    const vibe = respond('recommend a dreamy chords preset', ctx)
+    expect(vibe.unknown).toBe(false)
+    expect(vibe.suggestions?.length).toBeGreaterThanOrEqual(1)
+    expect(vibe.suggestions?.[0]).toMatchObject({ kind: 'preset', part: 'chords' })
+
+    const next = respond('next bass preset', ctx)
+    expect(next.actions).toEqual([{ type: 'cyclePreset', part: 'bass', direction: 1 }])
+
+    const undo = respond('undo preset', ctx)
+    expect(undo.actions).toEqual([{ type: 'undoPreset', part: undefined }])
+
+    const targeted = respond('make the bass heavier', ctx)
+    expect(targeted.actions).toEqual([{ type: 'synth', part: 'bass', tweak: 'heavier' }])
+  })
+
+  it('drives vocal rehearsal, stem presets, pitch transpose, lyrics, and overdubbing via workstation actions', () => {
+    const karaoke = respond('karaoke mode', { ...ctx, route: 'practice' })
+    expect(karaoke.workstationActions).toEqual([{ type: 'stemPreset', presetId: 'mute-vocals' }])
+    expect(karaoke.suggestions?.length).toBeGreaterThanOrEqual(1)
+
+    const setup = respond('vocal rehearsal setup', { ...ctx, route: 'create' })
+    expect(setup.navigate).toBe('practice')
+    expect(setup.workstationActions).toEqual([
+      { type: 'stemPreset', presetId: 'vocals-down' },
+      { type: 'openVocalTuner' },
+    ])
+
+    const pitch = respond('drop 2 semitones for my voice', { ...ctx, route: 'practice' })
+    expect(pitch.workstationActions).toEqual([{ type: 'pitchShift', delta: -2 }])
+
+    const slow = respond('slow the song to 80%', { ...ctx, route: 'practice' })
+    expect(slow.workstationActions).toEqual([{ type: 'speed', rate: 0.8 }])
+
+    const lyrics = respond('extract lyrics', { ...ctx, route: 'practice' })
+    expect(lyrics.workstationActions).toEqual([{ type: 'extractLyrics' }])
+
+    const overdub = respond('record a vocal overdub', { ...ctx, route: 'practice' })
+    expect(overdub.workstationActions).toEqual([{ type: 'startVocalOverdub' }])
+  })
 })

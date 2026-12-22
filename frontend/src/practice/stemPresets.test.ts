@@ -22,5 +22,15 @@ describe('stem focus presets', () => {
     expect(resolveStemGain('vocals', vocalsDown)).toBeCloseTo(0.35)
     expect(resolveStemGain('other', vocalsDown)).toBe(1)
     expect(detectStemPreset(vocalsDown)).toBe('vocals-down')
+
+    const soloVocals = controlsForStemPreset('solo-vocals')
+    expect(resolveStemGain('vocals', soloVocals)).toBe(1)
+    expect(resolveStemGain('drums', soloVocals)).toBe(0)
+    expect(detectStemPreset(soloVocals)).toBe('solo-vocals')
+
+    const vocalBoost = controlsForStemPreset('vocal-boost')
+    expect(resolveStemGain('vocals', vocalBoost)).toBe(1)
+    expect(resolveStemGain('drums', vocalBoost)).toBeCloseTo(0.7)
+    expect(detectStemPreset(vocalBoost)).toBe('vocal-boost')
   })
 })

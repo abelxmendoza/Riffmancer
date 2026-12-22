@@ -1,3 +1,4 @@
+import type { VocalTonePreset } from '../audio/VocalChain'
 import { getGenre } from '../beatmaker/genres'
 import { hrefFor } from '../lib/route'
 import { getSeparation, startSeparation, uploadProject } from '../services/api'
@@ -27,6 +28,10 @@ export interface RecordedTake {
   source: TakeSource
   genreId?: string
   bpm?: number
+  projectId?: string
+  startOffsetSeconds?: number
+  latencyOffsetMs?: number
+  vocalTone?: VocalTonePreset
   ingest: IngestState
 }
 
@@ -39,6 +44,10 @@ export interface AddTakeInput {
   genreId?: string
   bpm?: number
   name?: string
+  projectId?: string
+  startOffsetSeconds?: number
+  latencyOffsetMs?: number
+  vocalTone?: VocalTonePreset
 }
 
 export const PROJECT_INGESTED_EVENT = 'riffmancer:project-ingested'
@@ -143,6 +152,10 @@ export function addTake(input: AddTakeInput): RecordedTake {
     source: input.source,
     genreId: input.genreId,
     bpm: input.bpm,
+    projectId: input.projectId,
+    startOffsetSeconds: input.startOffsetSeconds,
+    latencyOffsetMs: input.latencyOffsetMs ?? 0,
+    vocalTone: input.vocalTone ?? (input.source === 'mic' ? 'clean' : 'raw'),
     ingest: { status: 'local' },
   }
 
@@ -154,6 +167,19 @@ export function addTake(input: AddTakeInput): RecordedTake {
   }
 
   return take
+}
+
+export function updateTakeSettings(
+  id: string,
+  settings: { latencyOffsetMs?: number; vocalTone?: VocalTonePreset },
+): void {
+  updateTake(id, (take) => ({
+    ...take,
+    ...(settings.latencyOffsetMs !== undefined
+      ? { latencyOffsetMs: Math.max(-200, Math.min(200, Math.round(settings.latencyOffsetMs))) }
+      : {}),
+    ...(settings.vocalTone !== undefined ? { vocalTone: settings.vocalTone } : {}),
+  }))
 }
 
 export function renameTake(id: string, nextName: string): void {

@@ -28,4 +28,6 @@ export type StemFocusPresetId =
   | 'mute-drums'
   | 'mute-other'
   | 'solo-bass'
+  | 'solo-vocals'
   | 'vocals-down'
+  | 'vocal-boost'

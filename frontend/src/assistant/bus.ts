@@ -1,6 +1,8 @@
+import type { SynthPart } from '../beatmaker/engine/types'
 import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/fretboard'
 import type { KeyboardMode } from '../beatmaker/input/keymap'
 import type { ScaleName } from '../beatmaker/theory'
+import type { StemFocusPresetId } from '../practice/types'
 
 /** Things the assistant can do to the Beat Maker. */
 export type BeatAction =
@@ -16,9 +18,21 @@ export type BeatAction =
   | { type: 'part'; part: 'drums' | 'bass' | 'chords'; on: boolean }
   | { type: 'keyboardMode'; mode: KeyboardMode }
   | { type: 'instrument'; view?: InstrumentView; tuning?: TuningId; playMode?: FretboardPlayMode }
-  | { type: 'synth'; tweak: SynthTweak }
+  | { type: 'synth'; part?: SynthPart; tweak: SynthTweak }
+  | { type: 'preset'; part: SynthPart; patchName: string }
+  | { type: 'cyclePreset'; part: SynthPart; direction: 1 | -1 }
+  | { type: 'undoPreset'; part?: SynthPart }
   | { type: 'record'; on: boolean }
   | { type: 'ingestTake'; separate?: boolean }
+
+/** Things the assistant can do in Practice & Mix workspaces (vocals, stems, speed, pitch). */
+export type WorkstationAction =
+  | { type: 'stemPreset'; presetId: StemFocusPresetId }
+  | { type: 'pitchShift'; semitones?: number; delta?: number }
+  | { type: 'speed'; rate?: number; delta?: number }
+  | { type: 'extractLyrics' }
+  | { type: 'openVocalTuner' }
+  | { type: 'startVocalOverdub' }
 
 export type SynthTweak = 'darker' | 'brighter' | 'heavier' | 'cleaner' | 'spacier' | 'drier' | 'wider'
 
@@ -31,12 +45,17 @@ export interface BeatStatus {
   bpm: number
   root: number
   scale: ScaleName
+  patches?: Partial<Record<SynthPart, string>>
 }
 
 type Handler = (action: BeatAction) => void
+type WorkstationHandler = (action: WorkstationAction) => void
 
 let handler: Handler | undefined
 const queue: BeatAction[] = []
+
+let workstationHandler: WorkstationHandler | undefined
+const workstationQueue: WorkstationAction[] = []
 
 /** Sends an action to the Beat Maker, or holds it until the Beat Maker is on screen. */
 export function dispatchBeat(action: BeatAction) {
@@ -48,6 +67,18 @@ export function registerBeatHandler(next: Handler): () => void {
   handler = next
   for (const action of queue.splice(0)) next(action)
   return () => { if (handler === next) handler = undefined }
+}
+
+/** Sends an action to Practice/Mix workspaces, or queues it until mounted. */
+export function dispatchWorkstation(action: WorkstationAction) {
+  if (workstationHandler) workstationHandler(action)
+  else workstationQueue.push(action)
+}
+
+export function registerWorkstationHandler(next: WorkstationHandler): () => void {
+  workstationHandler = next
+  for (const action of workstationQueue.splice(0)) next(action)
+  return () => { if (workstationHandler === next) workstationHandler = undefined }
 }
 
 let status: BeatStatus = { ready: false, playing: false, recording: false, recordingStartedAt: null, genreId: 'post-punk', bpm: 142, root: 4, scale: 'minor' }
@@ -67,11 +98,12 @@ export function subscribeBeatStatus(listener: (status: BeatStatus) => void): () 
   return () => { listeners.delete(listener) }
 }
 
-/** Opens Fret's chat from anywhere (the nav bar, the landing page). */
+/** Opens Fret's chat from anywhere (the nav bar, the landing page, SynthPanel). */
 export const OPEN_ASSISTANT_EVENT = 'riffmancer:open-assistant'
 
-export function openAssistant() {
-  window.dispatchEvent(new Event(OPEN_ASSISTANT_EVENT))
+export function openAssistant(prompt?: unknown) {
+  const detail = typeof prompt === 'string' ? prompt : undefined
+  window.dispatchEvent(new CustomEvent<string | undefined>(OPEN_ASSISTANT_EVENT, { detail }))
 }
 
 /** Opens the collapsible Recorder dock from anywhere (Global Transport, Practice workspace). */

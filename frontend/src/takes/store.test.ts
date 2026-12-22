@@ -26,6 +26,7 @@ import {
   resetTakesStore,
   setAutoIngest,
   slugifyFilename,
+  updateTakeSettings,
 } from './store'
 
 const sampleProject: Project = {
@@ -213,5 +214,28 @@ describe('takes store', () => {
     expect(window.location.hash).toBe('#/stems')
     expect(consumePendingProjectId()).toBe('proj-42')
     expect(consumePendingProjectId()).toBeUndefined()
+  })
+
+  it('stores vocal overdub alignment metadata and clamps latency trim', () => {
+    const take = addTake({
+      blob: new Blob(['vox'], { type: 'audio/wav' }),
+      extension: 'wav',
+      mimeType: 'audio/wav',
+      durationSeconds: 12,
+      source: 'mic',
+      projectId: 'proj-99',
+      startOffsetSeconds: 16.5,
+    })
+    expect(take.projectId).toBe('proj-99')
+    expect(take.startOffsetSeconds).toBe(16.5)
+    expect(take.vocalTone).toBe('clean')
+    expect(take.latencyOffsetMs).toBe(0)
+
+    updateTakeSettings(take.id, { latencyOffsetMs: 350, vocalTone: 'room' })
+    expect(getTakes()[0].latencyOffsetMs).toBe(200)
+    expect(getTakes()[0].vocalTone).toBe('room')
+
+    updateTakeSettings(take.id, { latencyOffsetMs: -500 })
+    expect(getTakes()[0].latencyOffsetMs).toBe(-200)
   })
 })

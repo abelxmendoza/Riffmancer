@@ -1,16 +1,40 @@
+import type { SynthPart } from '../beatmaker/engine/types'
 import type { FretboardPlayMode, InstrumentView, TuningId } from '../beatmaker/fretboard'
 import { GENRES, getGenre } from '../beatmaker/genres'
+import { findPresets, presetCatalog, recommendComplementaryPresets } from '../beatmaker/presets/catalog'
 import { NOTE_NAMES, SCALE_LABELS, type ScaleName } from '../beatmaker/theory'
 import { isBeatRoute, type Route } from '../lib/route'
-import type { BeatAction, BeatStatus, SynthTweak } from './bus'
+import { STEM_FOCUS_PRESETS } from '../practice/stemPresets'
+import type { StemFocusPresetId } from '../practice/types'
+import type { BeatAction, BeatStatus, SynthTweak, WorkstationAction } from './bus'
 import { ASSISTANT_NAME } from './persona'
 
 export type Mood = 'idle' | 'listening' | 'thinking' | 'ready' | 'rocking' | 'confused'
+
+export type FretSuggestion =
+  | {
+    kind: 'preset'
+    part: SynthPart
+    patchName: string
+    summary: string
+    tags: string[]
+    reason: string
+  }
+  | {
+    kind: 'stemPreset'
+    presetId: StemFocusPresetId
+    label: string
+    description: string
+  }
 
 export interface Reply {
   text: string
   /** Changes for the Beat Maker. */
   actions: BeatAction[]
+  /** Changes for Practice & Mix workspaces (vocals, stems, speed, pitch). */
+  workstationActions?: WorkstationAction[]
+  /** Interactive one-click preset cards rendered inside Fret's reply. */
+  suggestions?: FretSuggestion[]
   /** A page to open. */
   navigate?: Route
   /** True when the built-in brain didn't understand; the live model may take over. */
@@ -68,15 +92,26 @@ function findTempo(text: string): { bpm?: number; delta?: number } | undefined {
   return undefined
 }
 
-function findSynthTweak(text: string): SynthTweak | undefined {
-  if (!/\b(synth|sound|lead|tone|guitar|keys)\b/.test(text)) return undefined
-  if (/\b(darker|warmer|duller|muffled)\b/.test(text)) return 'darker'
-  if (/\b(brighter|sharper|crisper)\b/.test(text)) return 'brighter'
-  if (/\b(heavier|dirtier|distort(ed|ion)?|crunch(y|ier)?|gnarl(y|ier))\b/.test(text)) return 'heavier'
-  if (/\b(cleaner|clean)\b/.test(text)) return 'cleaner'
-  if (/\b(reverb|spac(e|ier|ey)|echo|bigger|wetter)\b/.test(text)) return 'spacier'
-  if (/\b(drier|dry|tighter)\b/.test(text)) return 'drier'
-  if (/\b(chorus|wider|shimmer)\b/.test(text)) return 'wider'
+function detectTargetSynthPart(text: string): SynthPart | undefined {
+  if (/\bbass\b/.test(text)) return 'bass'
+  if (/\b(chords?|pad|pads|rhythm guitar)\b/.test(text)) return 'chords'
+  if (/\b(lead|melody|keys)\b/.test(text)) return 'lead'
+  return undefined
+}
+
+function findSynthTweak(text: string): { part?: SynthPart; tweak: SynthTweak } | undefined {
+  if (!/\b(synth|sound|lead|tone|guitar|keys|bass|chords?)\b/.test(text)) return undefined
+  // Don't hijack preset picker queries like "recommend a darker bass preset"
+  if (/\b(preset|presets|patch|patches|recommend|suggest|pick|choose|load|try another|different)\b/.test(text)) return undefined
+  const part = detectTargetSynthPart(text)
+  const build = (tweak: SynthTweak) => (part ? { part, tweak } : { tweak })
+  if (/\b(darker|warmer|duller|muffled)\b/.test(text)) return build('darker')
+  if (/\b(brighter|sharper|crisper)\b/.test(text)) return build('brighter')
+  if (/\b(heavier|dirtier|distort(ed|ion)?|crunch(y|ier)?|gnarl(y|ier))\b/.test(text)) return build('heavier')
+  if (/\b(cleaner|clean)\b/.test(text)) return build('cleaner')
+  if (/\b(reverb|spac(e|ier|ey)|echo|bigger|wetter)\b/.test(text)) return build('spacier')
+  if (/\b(drier|dry|tighter)\b/.test(text)) return build('drier')
+  if (/\b(chorus|wider|shimmer)\b/.test(text)) return build('wider')
   return undefined
 }
 
@@ -100,18 +135,18 @@ const ANSWERS: [RegExp, string][] = [
   [/\b(play|do|make|use) chords?\b|\bhow.*chords?\b/, 'Easy mode: in Band mode, every white key left of the split (C4 by default) is a whole chord that fits the song. Hit one and the bass and drums follow it. You can\'t pick a wrong one. On a computer keyboard, Z X C V B N M are chords 1 to 7.'],
   [/\bwrong notes?\b|\bscale lock\b|\bout of key\b/, '"No wrong notes" snaps every synth key to the nearest note in the song\'s key, so even random mashing sounds musical. Turn it off in the keyboard panel if you want every note exactly as pressed.'],
   [/\bcapture\b|\brecord (my|the) (drums|beat|hits)\b/, 'Turn on Capture, press play, and finger-drum on the pads. Every hit lands in the drum grid at the nearest step, and chords you play get written into the progression. Turn it off when you like the loop.'],
-  [/\b(download|export|save|ingest|process).*(song|beat|track|audio|take)\b|\brecord(ing)? audio\b/, 'Use the recorder dock right above me (or say "start recording") to capture the band or your mic. Every stop saves a take you can play back, download, or send straight into the Stem Lab ingestion pipeline.'],
+  [/\b(download|export|save|ingest|process).*(song|beat|track|audio|take)\b|\brecord(ing)? audio\b/, 'Use the Recorder dock (or say "start recording" / "record a vocal overdub") to capture the band or your mic. Every stop saves a take you can A/B compare, polish, download, or promote into Practice.'],
   [/\bdrum pads?\b|\bfinger drum/, 'The pads on the right (or keys 1–8) play drums any time. Switch the keyboard to "Drum pads" to turn every key into a drum. Pad controllers on MIDI channel 10 always play drums.'],
   [/\bwhat('s| is) (a )?(bpm|tempo)\b/, 'BPM is beats per minute, the speed of the song. Reggaeton sits around 95, punk around 180, drum & bass at 174. Say "faster", "slower" or "tempo 160".'],
   [/\bwhat('s| is) swing\b/, 'Swing delays every other 16th note a little so the groove bounces instead of marching. Hip hop loves it; metal and punk usually keep it at zero.'],
   [/\bwhat('s| is) (a )?chord\b/, 'A chord is a few notes played together. Here one key gives you the whole chord, already in key, so you just pick which one feels right.'],
   [/\bwhat('s| is) (a )?(key|scale)\b|\bwhat('s| is) (a )?mood\b/, 'The key is the home note of the song, and the scale (the "Mood" menu) is the set of notes that sound right with it. Minor feels dark, major feels bright, phrygian feels evil. Try "key of A minor" or "make it darker".'],
-  [/\bsynth(esizer)?\b.*\b(how|what|work|use)\b|\b(how|what)\b.*\bsynth(esizer)?\b/, 'The Synthesizer panel shapes three sounds: your melody, the chords and the bass. Pick a preset, then play with Brightness (dark to bright), Pluck (the "wah" at the start), Drive (distortion), Chorus, Echo and Space. Or just tell me "make the synth heavier".'],
-  [/\bstem ?lab\b|\bstems?\b|\bsplit (a )?song\b/, 'The Stem Lab splits a finished song into vocals, drums, bass and everything else so a band can rehearse it. It needs the local Riffmancer server running. Say "open the stem lab" to go there.'],
+  [/\bsynth(esizer)?\b.*\b(how|what|work|use)\b|\b(how|what)\b.*\bsynth(esizer)?\b/, 'The Synthesizer panel shapes three sounds: your melody, the chords and the bass. Ask me for a vibe like "dreamy chords preset" or "gritty bass preset", or use the filter pills right inside the Synthesizer panel.'],
+  [/\bstem ?lab\b|\bstems?\b|\bsplit (a )?song\b/, 'The Practice & Mix workspaces split a finished song into vocals, drums, bass and everything else so a band or singer can rehearse it locally. Say "open practice" or "karaoke mode".'],
   [/\bwhat genres\b|\bwhich genres\b|\blist (the )?genres\b|\bgenres\?/, `I can play ${GENRES.filter((genre) => genre.primary).map((genre) => genre.name).join(', ')}, plus ${GENRES.filter((genre) => !genre.primary).map((genre) => genre.name).join(' and ')}. Just say one, like "make it reggaeton".`],
-  [/\bwho are you\b|\bwhat are you\b|\byour name\b/, `I'm ${ASSISTANT_NAME}, Riffmancer's roadie. Bone head, headstock hair, piano-key teeth. I set up the band, explain the buttons, and keep you out of music-theory homework.`],
+  [/\bwho are you\b|\bwhat are you\b|\byour name\b/, `I'm ${ASSISTANT_NAME}, Riffmancer's roadie. Bone head, headstock hair, piano-key teeth. I set up the band, pick presets by vibe, set up vocal rehearsal, and keep you out of music-theory homework.`],
   [/\bfretboard\b|\bguitar neck\b|\bbass neck\b|\bdrop [dc]\b|\bpower chord mode\b/, 'Switch Panel 2 between Keyboard, Guitar (6-string), and Bass (4- or 5-string). Click any fret or drag along a string to slide, use Power Chords for one-click power chords that guide the band, or tap Strum on the right edge. Your computer keyboard rows (1–0, Q–P, A–;, Z–/) also play the 4 lowest strings fret-by-fret.'],
-  [/\bwhat (is|does) riffmancer\b|\bwhat can (you|i) do\b|\bhelp\b|\bhow (does this|do i start|does it work)\b/, `Pick a genre, press play, and the band starts. Play on the keyboard, guitar fretboard, or bass neck — every note snaps into the key. Ask me things like "make a punk beat at 190", "switch to guitar fretboard", "drop d bass", "add a fill", "make the synth darker", or "start recording".`],
+  [/\bwhat (is|does) riffmancer\b|\bwhat can (you|i) do\b|\bhelp\b|\bhow (does this|do i start|does it work)\b/, `Pick a genre, press play, and jam — or import a song in Practice for stems, lyrics, vocal pitch guide, and overdubs. Ask me things like "dreamy chords preset", "recommend a bass preset", "karaoke mode", "drop 2 semitones for vocals", "make a punk beat at 190", or "start recording".`],
 ]
 
 const isQuestion = (text: string) => /\?$|^(how|what|why|where|when|can|does|do|is|which|who)\b/.test(text)
@@ -131,9 +166,206 @@ function genreTips(id: string) {
   return `For ${genre.name}: ${genre.tips.join(' ')}`
 }
 
+function stemSuggestion(presetId: StemFocusPresetId): FretSuggestion {
+  const preset = STEM_FOCUS_PRESETS.find((item) => item.id === presetId) ?? STEM_FOCUS_PRESETS[0]
+  return {
+    kind: 'stemPreset',
+    presetId: preset.id,
+    label: preset.label,
+    description: preset.description,
+  }
+}
+
+/** Handles Practice/Mix vocal & stem rehearsal commands offline. */
+function matchVocalOrPracticeCommand(text: string, context: EngineContext): Reply | undefined {
+  const workstationActions: WorkstationAction[] = []
+  const suggestions: FretSuggestion[] = []
+  const said: string[] = []
+
+  if (/\b(karaoke|mute vocals?|no vocals?|remove vocals?|instrumental( mix| mode)?)\b/.test(text)) {
+    workstationActions.push({ type: 'stemPreset', presetId: 'mute-vocals' })
+    said.push('switched stems to Karaoke (vocals muted)')
+    suggestions.push(stemSuggestion('vocals-down'), stemSuggestion('solo-vocals'))
+  } else if (/\b(guide vocals?|vocals? down|lower vocals?|quieter vocals?|turn vocals? down)\b/.test(text)) {
+    workstationActions.push({ type: 'stemPreset', presetId: 'vocals-down' })
+    said.push('set Guide vocals (35%) so you can hear the melody while singing')
+    suggestions.push(stemSuggestion('mute-vocals'), stemSuggestion('vocal-boost'))
+  } else if (/\b(solo vocals?|isolate vocals?|just vocals?|vocals? only)\b/.test(text)) {
+    workstationActions.push({ type: 'stemPreset', presetId: 'solo-vocals' })
+    said.push('soloed the vocals stem')
+    suggestions.push(stemSuggestion('vocals-down'), stemSuggestion('full-mix'))
+  } else if (/\b(vocal boost|boost vocals?|louder vocals?|bring vocals? up)\b/.test(text)) {
+    workstationActions.push({ type: 'stemPreset', presetId: 'vocal-boost' })
+    said.push('applied Vocal boost (vocals forward over a 70% backing mix)')
+    suggestions.push(stemSuggestion('solo-vocals'), stemSuggestion('full-mix'))
+  } else if (/\b(vocal rehearsal|help me sing|practice singing|sing along|vocal setup)\b/.test(text)) {
+    workstationActions.push({ type: 'stemPreset', presetId: 'vocals-down' }, { type: 'openVocalTuner' })
+    said.push('set up vocal rehearsal: Guide vocals (35%) and Vocal Pitch Guide ready')
+    suggestions.push(stemSuggestion('mute-vocals'), stemSuggestion('solo-vocals'), stemSuggestion('vocal-boost'))
+  }
+
+  // Vocal pitch transpose ("drop 2 semitones", "pitch down 3", "raise key 2 semitones")
+  const pitchMatch = text.match(/\b(drop|lower|down|transpose down|pitch down|raise|higher|up|transpose up|pitch up)\b.*?\b([1-6])\s*(?:semitones?|st|half[\s-]?steps?)?\b/)
+  if (pitchMatch && /\b(semitones?|st|half[\s-]?steps?|pitch|voice|vocals?|sing|song)\b/.test(text)) {
+    const amount = Number(pitchMatch[2])
+    const down = /^(drop|lower|down|transpose down|pitch down)$/.test(pitchMatch[1])
+    const delta = down ? -amount : amount
+    workstationActions.push({ type: 'pitchShift', delta })
+    said.push(`${down ? 'lowered' : 'raised'} song pitch by ${amount} semitone${amount > 1 ? 's' : ''}`)
+  } else if (/\breset pitch\b|\boriginal pitch\b/.test(text)) {
+    workstationActions.push({ type: 'pitchShift', semitones: 0 })
+    said.push('reset song pitch to original (0 st)')
+  }
+
+  // Practice speed ("slow the song to 80%", "practice at 75%")
+  const speedPct = text.match(/\b(slow|practice|song|speed|playback)\b.*?\b(?:to|at)\s+(50|55|60|65|70|75|80|85|90|95|100|110|120|125)\b/)
+  if (speedPct) {
+    const rate = Number(speedPct[2]) / 100
+    workstationActions.push({ type: 'speed', rate })
+    said.push(`set practice speed to ${speedPct[2]}%`)
+  }
+
+  // Lyrics extraction
+  if (/\b(extract|transcribe|get|detect|generate)\b.*\blyrics?\b|\blyrics? (mode|prompter)\b/.test(text)) {
+    workstationActions.push({ type: 'extractLyrics' })
+    said.push('started local lyrics extraction on the active song')
+  }
+
+  // Vocal pitch guide / vocal tuner
+  if (/\b(vocal (tuner|pitch|guide)|check my pitch|sing in key)\b/.test(text)) {
+    workstationActions.push({ type: 'openVocalTuner' })
+    said.push('switched the tuner to Vocal Pitch Guide mode')
+  }
+
+  // Synchronized vocal overdub
+  if (/\b(record|start)\b.*\b(vocal overdub|vocals?|singing)\b|\boverdub vocals?\b/.test(text)) {
+    workstationActions.push({ type: 'startVocalOverdub' })
+    said.push('triggered synchronized vocal overdub recording against the active track')
+  }
+
+  if (workstationActions.length === 0) return undefined
+  const onPractice = context.route === 'practice' || context.route === 'stems'
+  return {
+    text: `${said.join(', ').replace(/^./, (ch) => ch.toUpperCase())}.`,
+    actions: [],
+    workstationActions,
+    suggestions: suggestions.length > 0 ? suggestions : undefined,
+    navigate: onPractice ? undefined : 'practice',
+    unknown: false,
+    mood: 'ready',
+  }
+}
+
+/** Handles Beat Maker preset picking, vibe discovery, cycling, and undo offline. */
+function matchPresetCommand(text: string, context: EngineContext): Reply | undefined {
+  // Undo last preset swap
+  if (/\b(undo|revert|go back)\b.*\b(preset|patch|sound)\b|\bprevious (sound|patch)\b/.test(text)) {
+    const part = detectTargetSynthPart(text)
+    return {
+      text: `Restored the previous ${part ?? 'synth'} preset.`,
+      actions: [{ type: 'undoPreset', part }],
+      navigate: isBeatRoute(context.route) ? undefined : 'create',
+      unknown: false,
+      mood: 'ready',
+    }
+  }
+
+  // Cycle next / another preset
+  if (/\b(next|another|different|new|cycle|prev(ious)?)\b.*\b(preset|patch|sound)\b/.test(text)) {
+    const part: SynthPart = detectTargetSynthPart(text) ?? 'lead'
+    const direction: 1 | -1 = /\bprev(ious)?\b/.test(text) ? -1 : 1
+    const genre = getGenre(context.beat.genreId)
+    const recs = recommendComplementaryPresets(part, {
+      bass: genre.sounds.bass,
+      chords: genre.sounds.chords,
+      lead: genre.sounds.lead,
+    }, genre.id, 3)
+    return {
+      text: `Switched to the ${direction === 1 ? 'next' : 'previous'} ${part} preset. Here are a few other ${part} picks you can audition in one click:`,
+      actions: [{ type: 'cyclePreset', part, direction }],
+      suggestions: recs.map((match) => ({
+        kind: 'preset',
+        part,
+        patchName: match.preset.name,
+        summary: match.preset.summary,
+        tags: match.preset.tags.slice(0, 4),
+        reason: match.reason,
+      })),
+      navigate: isBeatRoute(context.route) ? undefined : 'create',
+      unknown: false,
+      mood: 'ready',
+    }
+  }
+
+  // Mix-aware recommendation ("what lead fits this?", "recommend a bass preset", "pick a synth sound")
+  const wantsRecommendation = /\b(recommend|suggest|pick|choose|give me|find)\b.*\b(preset|presets|patch|sound|lead|bass|chords?)\b/.test(text)
+    || /\bwhat\b.*\b(preset|patch|sound|lead|bass|chords?)\b.*\b(fits?|goes?|works?)\b/.test(text)
+    || /\b(preset|patch)\b/.test(text)
+
+  // Also check if user mentioned an exact catalog preset name directly ("load Acid squelch", "use Warm pad")
+  const exactCatalogHit = presetCatalog().find((preset) => text.includes(preset.name.toLowerCase()))
+
+  if (!wantsRecommendation && !exactCatalogHit) return undefined
+  // Don't hijack "make a metal beat" or "what is a synth"
+  if (/\bmake (a|me a) /.test(text) && !/\b(preset|patch|sound)\b/.test(text) && !exactCatalogHit) return undefined
+
+  const explicitPart = detectTargetSynthPart(text)
+  const targetPart: SynthPart = explicitPart ?? exactCatalogHit?.roles[0] ?? 'lead'
+  const currentPatchName = context.beat.patches?.[targetPart]
+
+  const matches = exactCatalogHit
+    ? [
+      { preset: exactCatalogHit, score: 100, reason: 'exact preset match' },
+      ...findPresets(exactCatalogHit.tags.slice(0, 4).join(' '), {
+        part: targetPart,
+        genreId: context.beat.genreId,
+        currentPatchName: exactCatalogHit.name,
+        limit: 2,
+      }),
+    ]
+    : findPresets(text, { part: targetPart, genreId: context.beat.genreId, currentPatchName, limit: 3 })
+
+  const genre = getGenre(context.beat.genreId)
+  const finalMatches = matches.length > 0
+    ? matches
+    : recommendComplementaryPresets(targetPart, {
+      bass: genre.sounds.bass,
+      chords: genre.sounds.chords,
+      lead: genre.sounds.lead,
+    }, genre.id, 3)
+
+  if (finalMatches.length === 0) return undefined
+
+  const top = finalMatches[0]
+  const applyImmediately = Boolean(exactCatalogHit) || /\b(load|use|put|switch|apply|give me|set)\b/.test(text)
+  const actions: BeatAction[] = applyImmediately
+    ? [{ type: 'preset', part: targetPart, patchName: top.preset.name }]
+    : []
+
+  const intro = applyImmediately
+    ? `Loaded **${top.preset.name}** on ${targetPart} (${top.preset.summary}). Try the runners-up below or hit Undo anytime:`
+    : `Here are my top ${targetPart} preset picks for that vibe — click Apply on any card to audition:`
+
+  return {
+    text: intro,
+    actions,
+    suggestions: finalMatches.map((match) => ({
+      kind: 'preset',
+      part: targetPart,
+      patchName: match.preset.name,
+      summary: match.preset.summary,
+      tags: match.preset.tags.filter((t) => !['lead', 'bass', 'chords'].includes(t)).slice(0, 3),
+      reason: match.reason,
+    })),
+    navigate: isBeatRoute(context.route) ? undefined : 'create',
+    unknown: false,
+    mood: 'ready',
+  }
+}
+
 /**
- * Riffmancer's built-in brain. Understands requests offline and turns them into Beat Maker actions,
- * so the mascot works with no server and no AI key.
+ * Riffmancer's built-in brain. Understands requests offline and turns them into Beat Maker
+ * and Practice/Mix actions, so the mascot works with no server and no AI key.
  */
 export function respond(input: string, context: EngineContext): Reply {
   const text = normalize(input)
@@ -141,7 +373,7 @@ export function respond(input: string, context: EngineContext): Reply {
 
   if (!text) return reply('Say something and I\'ll make some noise.', { mood: 'confused' })
   if (/^(hi|hey|hello|yo|sup|hola|what's up|whats up)\b/.test(text) && text.split(' ').length <= 4) {
-    return reply(`Hey! I'm ${ASSISTANT_NAME}. What are we making today: post punk, metal, punk, drum & bass or reggaeton?`)
+    return reply(`Hey! I'm ${ASSISTANT_NAME}. Tell me a genre, ask for a synth preset vibe ("dreamy chords preset"), or say "karaoke mode" for vocal rehearsal.`)
   }
   if (/^(thanks|thank you|thx|ty|cheers|nice|awesome|sick|rad)\b/.test(text)) return reply('🤘 Anytime. Keep it loud.')
 
@@ -151,14 +383,25 @@ export function respond(input: string, context: EngineContext): Reply {
   if (/\b(tips?|advice)\b/.test(text) && !genreAsked) return reply(genreTips(context.beat.genreId))
   if (genreAsked && /\b(tips?|advice)\b/.test(text)) return reply(genreTips(genreAsked))
 
+  // Check vocal/practice commands before generic questions so "help me sing" & "karaoke mode" trigger immediately.
+  const vocalReply = matchVocalOrPracticeCommand(text, context)
+  if (vocalReply) return vocalReply
+
+  // Check smart preset picker commands before generic Q&A so "what lead preset fits?" gives real preset cards.
+  const presetReply = matchPresetCommand(text, context)
+  if (presetReply) return presetReply
+
   if (isQuestion(text)) {
     for (const [pattern, answer] of ANSWERS) if (pattern.test(text)) return reply(answer)
   }
 
   // Navigation.
   if (/\b(go|take me|open|show|switch)\b.*\bstem ?lab\b/.test(text)) return reply('Opening the Stem Lab.', { navigate: 'stems' })
+  if (/\b(go|take me|open|show|switch)\b.*\bpractice\b/.test(text)) return reply('Opening Practice.', { navigate: 'practice' })
+  if (/\b(go|take me|open|show|switch)\b.*\bmix(er)?\b/.test(text)) return reply('Opening Mix & Export.', { navigate: 'mix' })
+  if (/\b(go|take me|open|show|switch)\b.*\b(tools?|suno)\b/.test(text)) return reply('Opening Tools & Integrations.', { navigate: 'tools' })
   if (/\b(go|take me|back)\b.*\bhome\b|\blanding page\b/.test(text)) return reply('Heading home.', { navigate: 'home' })
-  const wantsBeatMaker = /\b(go|take me|open|show)\b.*\b(beat ?maker|studio)\b/.test(text)
+  const wantsBeatMaker = /\b(go|take me|open|show)\b.*\b(beat ?maker|studio|create)\b/.test(text)
 
   const actions: BeatAction[] = []
   const said: string[] = []
@@ -188,8 +431,8 @@ export function respond(input: string, context: EngineContext): Reply {
 
   const tweak = findSynthTweak(text)
   if (tweak) {
-    actions.push({ type: 'synth', tweak })
-    said.push(`made the synth ${TWEAK_TEXT[tweak]}`)
+    actions.push(tweak.part ? { type: 'synth', part: tweak.part, tweak: tweak.tweak } : { type: 'synth', tweak: tweak.tweak })
+    said.push(`made the ${tweak.part ?? 'synth'} ${TWEAK_TEXT[tweak.tweak]}`)
   } else if (!key) {
     if (/\b(darker|sadder|evil|sinister|scarier|creepier)\b/.test(text)) {
       const scale: ScaleName = /\b(evil|sinister|scarier|creepier)\b/.test(text) ? 'phrygian' : 'minor'
@@ -248,7 +491,7 @@ export function respond(input: string, context: EngineContext): Reply {
   }
 
   if (/\b(start|begin) recording\b|^record\b|\brecord (a take|this|it)\b/.test(text)) { actions.push({ type: 'record', on: true }); said.push('recording') }
-  else if (/\bstop recording\b/.test(text)) { actions.push({ type: 'record', on: false }); said.push('stopped recording; your take is saved in the recorder above me') }
+  else if (/\bstop recording\b/.test(text)) { actions.push({ type: 'record', on: false }); said.push('stopped recording; your take is saved in the recorder dock') }
 
   if (/\b(split|separate)\b.*\btake\b|\b(ingest|process|send)\b.*\btake\b.*\b(stems\b|separate|split)\b/.test(text)) {
     actions.push({ type: 'ingestTake', separate: true })
@@ -277,26 +520,32 @@ export function respond(input: string, context: EngineContext): Reply {
 
   for (const [pattern, answer] of ANSWERS) if (pattern.test(text)) return reply(answer)
 
-  return reply(`Hmm, that one's not in my setlist. Try "make a metal beat", "faster", "add a fill", "key of D minor", "make the synth darker", or ask "how do I play chords?".`, { unknown: true, mood: 'confused' })
+  return reply(`Hmm, that one's not in my setlist. Try "dreamy chords preset", "recommend a bass preset", "karaoke mode", "drop 2 semitones for vocals", "make a metal beat", or "make the synth darker".`, { unknown: true, mood: 'confused' })
 }
 
 /** Suggestion chips that fit the page the player is on. */
 export function chipsFor(route: Route, beat: BeatStatus): string[] {
   if (isBeatRoute(route)) {
     return [
+      'Recommend a lead preset',
+      'Dreamy chords preset',
+      'Next bass preset',
       beat.recording ? 'Stop recording' : 'Record a take',
       beat.playing ? 'Add a fill' : 'Play',
       beat.playing ? 'Faster' : 'Make a metal beat',
-      'Switch to beat B',
       'Make the synth heavier',
-      'How do I play chords?',
-      'Which keys play what?',
-      'Give me a tip for this genre',
-      beat.playing ? 'Stop' : 'Surprise me',
+      'Undo preset',
     ]
   }
   if (route === 'stems' || route === 'practice' || route === 'mix') {
-    return ['What is the Stem Lab?', 'Take me to the Beat Maker', 'Make a punk beat']
+    return [
+      'Vocal rehearsal setup',
+      'Karaoke mode',
+      'Guide vocals',
+      'Solo vocals',
+      'Drop 2 semitones for vocals',
+      'Extract lyrics',
+    ]
   }
-  return ['Make a post punk beat', 'Tell me about metal', 'What genres can you play?', 'How do I connect my MIDI keyboard?', 'What can you do?']
+  return ['Make a post punk beat', 'Recommend a bass preset', 'Vocal rehearsal setup', 'What genres can you play?', 'What can you do?']
 }

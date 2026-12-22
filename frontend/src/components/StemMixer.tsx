@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SharedStemTransport, STEM_NAMES, type StemControls, type StemLoopRange } from '../audio/SharedStemTransport'
 import { formatTime } from '../lib/format'
 import { controlsForStemPreset, detectStemPreset, STEM_FOCUS_PRESETS } from '../practice/stemPresets'
+import type { StemFocusPresetId } from '../practice/types'
 import { stemAudioUrl, stemDownloadUrl, stemsZipUrl } from '../services/api'
 import type { SeparationJob, StemName } from '../types'
 import { projectTransport } from '../workstation/transport'
@@ -21,6 +22,7 @@ interface StemMixerProps {
   playbackRate?: number
   pitchSemitones?: number
   seekRequest?: { time: number; seq: number }
+  stemPresetRequest?: { presetId: StemFocusPresetId; seq: number }
   onTimeChange?: (seconds: number) => void
 }
 
@@ -31,6 +33,7 @@ export function StemMixer({
   playbackRate = 1,
   pitchSemitones = 0,
   seekRequest,
+  stemPresetRequest,
   onTimeChange,
 }: StemMixerProps) {
   const transport = useRef<SharedStemTransport | null>(null)
@@ -104,6 +107,11 @@ export function StemMixer({
       onTimeChange?.(seekRequest.time)
     }).catch(() => undefined)
   }, [seekRequest?.seq])
+
+  useEffect(() => {
+    if (!stemPresetRequest) return
+    setControls(controlsForStemPreset(stemPresetRequest.presetId))
+  }, [stemPresetRequest?.seq])
 
   useEffect(() => {
     if (!playing) return

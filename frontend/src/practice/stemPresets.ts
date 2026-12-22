@@ -38,15 +38,32 @@ export const STEM_FOCUS_PRESETS: ReadonlyArray<StemFocusPreset> = [
   },
   {
     id: 'mute-vocals',
-    label: 'Mute vocals',
-    description: 'Instrumental mix for vocal rehearsal or karaoke',
+    label: 'Karaoke (no vocals)',
+    description: 'Mute the original vocal stem for karaoke or vocal overdubbing',
     controls: () => ({ ...baseControls(), vocals: { muted: true, soloed: false, volume: 1 } }),
   },
   {
     id: 'vocals-down',
-    label: 'Vocals down',
+    label: 'Guide vocals (35%)',
     description: 'Keep guide vocals quiet at 35% while singing along',
     controls: () => ({ ...baseControls(), vocals: { muted: false, soloed: false, volume: 0.35 } }),
+  },
+  {
+    id: 'solo-vocals',
+    label: 'Solo vocals',
+    description: 'Isolate the vocal stem to study phrasing, pitch, and lyrics',
+    controls: () => ({ ...baseControls(), vocals: { muted: false, soloed: true, volume: 1 } }),
+  },
+  {
+    id: 'vocal-boost',
+    label: 'Vocal boost',
+    description: 'Bring vocals forward over a gentler 70% backing mix',
+    controls: () => ({
+      vocals: { muted: false, soloed: false, volume: 1 },
+      drums: { muted: false, soloed: false, volume: 0.7 },
+      bass: { muted: false, soloed: false, volume: 0.7 },
+      other: { muted: false, soloed: false, volume: 0.7 },
+    }),
   },
   {
     id: 'mute-drums',

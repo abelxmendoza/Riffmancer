@@ -104,4 +104,34 @@ describe('InstrumentTuner', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/microphone permission was denied/i)
     expect(screen.getByRole('button', { name: 'Start tuner' })).toBeInTheDocument()
   })
+
+  it('supports Vocal Pitch Guide mode with live in-key and outside-key feedback', async () => {
+    const fake = makeFakeTuner()
+    render(
+      <InstrumentTuner
+        tuning={getTuning('guitar-standard')}
+        createTuner={() => fake.tuner}
+        allowVocalMode
+        mode="vocal"
+        songKey={{ root: 9, scale: 'minor' }}
+      />,
+    )
+
+    expect(screen.getByText('Vocal Pitch Guide')).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Start tuner' }))
+    })
+
+    // A3 (MIDI 57) is in A minor
+    act(() => {
+      fake.emit({ status: 'pitch', pitch: { frequency: 220, midi: 57, note: 'A3', cents: 3 } })
+    })
+    expect(screen.getByText('In key')).toBeInTheDocument()
+
+    // Bb3 (MIDI 58) is outside A minor
+    act(() => {
+      fake.emit({ status: 'pitch', pitch: { frequency: 233.08, midi: 58, note: 'A#3', cents: 0 } })
+    })
+    expect(screen.getByText('Outside key')).toBeInTheDocument()
+  })
 })

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { registerWorkstationHandler } from '../../assistant/bus'
 import { PracticeMetronome } from '../../audio/Metronome'
 import type { StemLoopRange } from '../../audio/SharedStemTransport'
 import { getTuning, TUNINGS, type TuningId } from '../../beatmaker/fretboard'
@@ -6,14 +7,16 @@ import { isFeatureEnabled } from '../../lib/features'
 import {
   addPracticeMarker,
   clampLoopRegion,
+  clampPitch,
+  clampSpeed,
   defaultPracticeState,
   loadPracticeState,
   removePracticeMarker,
   savePracticeState,
 } from '../../practice/store'
-import type { LoopRegion, PracticeProjectState } from '../../practice/types'
+import type { LoopRegion, PracticeProjectState, StemFocusPresetId } from '../../practice/types'
 import type { Project } from '../../types'
-import { InstrumentTuner } from '../beatmaker/InstrumentTuner'
+import { InstrumentTuner, type TunerMode, type VocalSongKey } from '../beatmaker/InstrumentTuner'
 import { ProjectLibrary } from '../ProjectLibrary'
 import { SeparationWorkspace } from '../SeparationWorkspace'
 import { UploadPanel } from '../UploadPanel'
@@ -21,6 +24,7 @@ import { PracticeControlsBar } from './PracticeControlsBar'
 import { SongMapPanel } from './SongMapPanel'
 import { StatusBadge } from './StatusBadge'
 import { TakeComparisonPanel } from './TakeComparisonPanel'
+import { VocalPrompterPanel } from './VocalPrompterPanel'
 
 interface PracticeWorkspaceProps {
   projects: Project[]
@@ -31,6 +35,10 @@ interface PracticeWorkspaceProps {
   error?: string
   onSelect: (project: Project) => void
   onUpload: (file: File) => void
+}
+
+const ROOT_INDEX: Record<string, number> = {
+  C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
 }
 
 export function PracticeWorkspace({
@@ -46,8 +54,13 @@ export function PracticeWorkspace({
   const tunerEnabled = isFeatureEnabled('micTuner')
   const chartsEnabled = isFeatureEnabled('charts')
   const [tuningId, setTuningId] = useState<TuningId>('guitar-standard')
+  const [tunerMode, setTunerMode] = useState<TunerMode>('instrument')
+  const [detectedKey, setDetectedKey] = useState<VocalSongKey | undefined>(undefined)
   const [currentTime, setCurrentTime] = useState(0)
   const [seekRequest, setSeekRequest] = useState<{ time: number; seq: number } | undefined>(undefined)
+  const [stemPresetRequest, setStemPresetRequest] = useState<{ presetId: StemFocusPresetId; seq: number } | undefined>(undefined)
+  const [lyricsTrigger, setLyricsTrigger] = useState(0)
+  const [overdubTrigger, setOverdubTrigger] = useState(0)
   const [practice, setPractice] = useState<PracticeProjectState>(() =>
     selected ? loadPracticeState(selected.id, selected.audio.duration_seconds) : defaultPracticeState('none'),
   )
@@ -56,6 +69,7 @@ export function PracticeWorkspace({
   useEffect(() => {
     setCurrentTime(0)
     setSeekRequest(undefined)
+    setDetectedKey(undefined)
     if (selected) {
       setPractice(loadPracticeState(selected.id, selected.audio.duration_seconds))
     } else {
@@ -80,6 +94,36 @@ export function PracticeWorkspace({
     metronomeRef.current?.dispose()
     metronomeRef.current = null
   }, [])
+
+  // Wire Fret workstation commands (vocal presets, pitch/speed, lyrics, vocal pitch guide, overdub).
+  useEffect(() => registerWorkstationHandler((action) => {
+    switch (action.type) {
+      case 'stemPreset':
+        setStemPresetRequest((prev) => ({ presetId: action.presetId, seq: (prev?.seq ?? 0) + 1 }))
+        break
+      case 'pitchShift':
+        setPractice((cur) => ({
+          ...cur,
+          pitchSemitones: clampPitch(action.semitones ?? cur.pitchSemitones + (action.delta ?? 0)),
+        }))
+        break
+      case 'speed':
+        setPractice((cur) => ({
+          ...cur,
+          playbackRate: clampSpeed(action.rate ?? cur.playbackRate + (action.delta ?? 0)),
+        }))
+        break
+      case 'extractLyrics':
+        setLyricsTrigger((n) => n + 1)
+        break
+      case 'openVocalTuner':
+        setTunerMode('vocal')
+        break
+      case 'startVocalOverdub':
+        setOverdubTrigger((n) => n + 1)
+        break
+    }
+  }), [])
 
   const durationSeconds = selected?.audio.duration_seconds ?? 0
   const activeLoopRange: StemLoopRange | null = practice.loop?.enabled
@@ -161,6 +205,7 @@ export function PracticeWorkspace({
               playbackRate={practice.playbackRate}
               pitchSemitones={practice.pitchSemitones}
               seekRequest={seekRequest}
+              stemPresetRequest={stemPresetRequest}
               onTimeChange={setCurrentTime}
             />
 
@@ -173,6 +218,18 @@ export function PracticeWorkspace({
               onAddMarker={(timeSeconds, label) => setPractice((cur) => ({ ...cur, markers: addPracticeMarker(cur.markers, timeSeconds, label) }))}
               onRemoveMarker={(id) => setPractice((cur) => ({ ...cur, markers: removePracticeMarker(cur.markers, id) }))}
               onSyncBpm={(bpm) => setPractice((cur) => ({ ...cur, metronomeBpm: Math.round(bpm) }))}
+              onKeyDetected={(root, mode) => {
+                const index = ROOT_INDEX[root]
+                if (index !== undefined) setDetectedKey({ root: index, scale: mode })
+              }}
+            />
+
+            <VocalPrompterPanel
+              project={selected}
+              currentTime={currentTime}
+              extractTrigger={lyricsTrigger}
+              onSeek={seekTo}
+              onLoopPhrase={selectLoop}
             />
           </>
         )}
@@ -183,36 +240,52 @@ export function PracticeWorkspace({
               <img src="/riffmancer-emblem.webp" width={128} height={128} alt="" className="mx-auto mb-4 w-32 rounded-2xl" />
               <p className="text-2xl font-black text-foreground">Your rehearsal workspace starts here.</p>
               <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-foreground/55">
-                Import a song above (including audio downloaded from Suno or any local WAV/MP3/FLAC/M4A/WEBM). Riffmancer keeps the original immutable and unlocks tempo/key analysis, A/B loops, speed/pitch practice, and stem focus presets.
+                Import a song above (including audio downloaded from Suno or any local WAV/MP3/FLAC/M4A/WEBM). Riffmancer keeps the original immutable and unlocks tempo/key analysis, local synced lyrics, A/B loops, speed/pitch practice, and vocal overdubbing.
               </p>
             </div>
           </section>
         )}
 
-        {/* Instrument setup (Tuner) & Take comparison are always usable locally */}
+        {/* Instrument & Vocal Setup (Tuner + Pitch Guide) & Take Overdub / Comparison */}
         <div className="grid gap-5 xl:grid-cols-2">
-          <section aria-label="Instrument setup" className="space-y-3 rounded-2xl border border-foreground/10 bg-surface p-4">
+          <section aria-label="Instrument and vocal setup" className="space-y-3 rounded-2xl border border-foreground/10 bg-surface p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-black text-foreground">Instrument setup</h3>
-              <label className="flex items-center gap-2 text-xs text-foreground/60">
-                <span>Tuning</span>
-                <select
-                  aria-label="Practice tuner tuning"
-                  value={tuningId}
-                  onChange={(event) => setTuningId(event.target.value as TuningId)}
-                  className="rounded-lg border border-foreground/15 bg-background px-2.5 py-1 text-xs text-foreground"
-                >
-                  {TUNINGS.map((option) => (
-                    <option key={option.id} value={option.id}>{option.name}</option>
-                  ))}
-                </select>
-              </label>
+              <h3 className="text-sm font-black text-foreground">Instrument &amp; vocal setup</h3>
+              {tunerMode === 'instrument' && (
+                <label className="flex items-center gap-2 text-xs text-foreground/60">
+                  <span>Tuning</span>
+                  <select
+                    aria-label="Practice tuner tuning"
+                    value={tuningId}
+                    onChange={(event) => setTuningId(event.target.value as TuningId)}
+                    className="rounded-lg border border-foreground/15 bg-background px-2.5 py-1 text-xs text-foreground"
+                  >
+                    {TUNINGS.map((option) => (
+                      <option key={option.id} value={option.id}>{option.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
-            {tunerEnabled && <InstrumentTuner tuning={getTuning(tuningId)} />}
+            {tunerEnabled && (
+              <InstrumentTuner
+                tuning={getTuning(tuningId)}
+                allowVocalMode
+                mode={tunerMode}
+                onModeChange={setTunerMode}
+                songKey={detectedKey}
+              />
+            )}
           </section>
 
           <div className="space-y-5">
-            <TakeComparisonPanel />
+            <TakeComparisonPanel
+              project={selected}
+              currentTime={currentTime}
+              metronomeBpm={practice.metronomeBpm}
+              overdubTrigger={overdubTrigger}
+              onSeekProject={seekTo}
+            />
 
             <section className="rounded-2xl border border-foreground/10 bg-surface p-4">
               <div className="flex items-center justify-between gap-2">

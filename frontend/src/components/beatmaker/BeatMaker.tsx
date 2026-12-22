@@ -17,6 +17,7 @@ import { getGenre, type DrumVoice, type SynthPatch } from '../../beatmaker/genre
 import { mapComputerKey, mapMidiNote, type KeyboardMode, type PlayAction } from '../../beatmaker/input/keymap'
 import { MidiInput, type MidiStatus } from '../../beatmaker/input/midi'
 import { ACCENT, chordNotesFor, cloneGrid, cycleVelocity, mutateGrid, NORMAL } from '../../beatmaker/pattern'
+import { cyclePreset, findPresetByName } from '../../beatmaker/presets/catalog'
 import { loadSession, saveSession, sessionForGenre, type Session } from '../../beatmaker/session'
 import { chordLabel, NOTE_NAMES, noteName, SCALE_LABELS, SCALES, type ScaleName } from '../../beatmaker/theory'
 import { publishBeatStatus, registerBeatHandler, type BeatAction, type SynthTweak } from '../../assistant/bus'
@@ -439,7 +440,24 @@ export function BeatMaker({ progressiveDisclosure = false }: { progressiveDisclo
   const pianoRange = useMemo(() => ({ low: session.keyboard.splitNote - 24, high: session.keyboard.splitNote + 23 }), [session.keyboard.splitNote])
 
   const setKeyboard = (changes: Partial<Session['keyboard']>) => update((current) => ({ keyboard: { ...current.keyboard, ...changes } }))
-  const setPatch = (part: SynthPart, patch: SynthPatch) => update((current) => ({ patches: { ...current.patches, [part]: patch } }))
+  const [previousPatches, setPreviousPatches] = useState<Partial<Record<SynthPart, SynthPatch>>>({})
+  const setPatch = useCallback((part: SynthPart, patch: SynthPatch) => {
+    setSession((current) => {
+      setPreviousPatches((prev) => ({ ...prev, [part]: current.patches[part] }))
+      return { ...current, patches: { ...current.patches, [part]: patch } }
+    })
+  }, [])
+  const undoPatch = useCallback((part?: SynthPart) => {
+    setPreviousPatches((prev) => {
+      const targetPart = part ?? (Object.keys(prev)[0] as SynthPart | undefined)
+      if (!targetPart || !prev[targetPart]) return prev
+      const restored = prev[targetPart]!
+      setSession((current) => ({ ...current, patches: { ...current.patches, [targetPart]: restored } }))
+      const next = { ...prev }
+      delete next[targetPart]
+      return next
+    })
+  }, [])
 
   // Let Fret (the chat mascot) drive the Beat Maker.
   const actionRef = useRef<(action: BeatAction) => void>(() => undefined)
@@ -470,7 +488,31 @@ export function BeatMaker({ progressiveDisclosure = false }: { progressiveDisclo
           }
         })
         break
-      case 'synth': update((current) => ({ patches: { ...current.patches, lead: tweakPatch(current.patches.lead, action.tweak), chords: tweakPatch(current.patches.chords, action.tweak) } })); break
+      case 'synth':
+        if (action.part) {
+          const targetPart = action.part
+          setPatch(targetPart, tweakPatch(sessionRef.current.patches[targetPart], action.tweak))
+        } else {
+          update((current) => ({ patches: { ...current.patches, lead: tweakPatch(current.patches.lead, action.tweak), chords: tweakPatch(current.patches.chords, action.tweak) } }))
+        }
+        break
+      case 'preset': {
+        const descriptor = findPresetByName(action.patchName)
+        if (descriptor) {
+          setPatch(action.part, descriptor.patch)
+          setSynthPart(action.part)
+        }
+        break
+      }
+      case 'cyclePreset': {
+        const next = cyclePreset(sessionRef.current.patches[action.part].name, action.part, action.direction)
+        setPatch(action.part, next.patch)
+        setSynthPart(action.part)
+        break
+      }
+      case 'undoPreset':
+        undoPatch(action.part)
+        break
       case 'record': if (Boolean(engineRef.current?.isRecording) !== action.on) void toggleRecording(); break
       case 'ingestTake': {
         const latest = getTakes()[0]
@@ -481,7 +523,21 @@ export function BeatMaker({ progressiveDisclosure = false }: { progressiveDisclo
   }
   useEffect(() => registerBeatHandler((action) => actionRef.current(action)), [])
   useEffect(() => {
-    publishBeatStatus({ ready: true, playing, recording: recordingAudio, recordingStartedAt, genreId: session.genreId, bpm: session.bpm, root: session.root, scale: session.scale })
+    publishBeatStatus({
+      ready: true,
+      playing,
+      recording: recordingAudio,
+      recordingStartedAt,
+      genreId: session.genreId,
+      bpm: session.bpm,
+      root: session.root,
+      scale: session.scale,
+      patches: {
+        bass: session.patches.bass.name,
+        chords: session.patches.chords.name,
+        lead: session.patches.lead.name,
+      },
+    })
     projectTransport.update({
       tempo: session.bpm,
       keyLabel: `${NOTE_NAMES[session.root]} ${SCALE_LABELS[session.scale].toLowerCase()}`,
@@ -739,7 +795,14 @@ export function BeatMaker({ progressiveDisclosure = false }: { progressiveDisclo
           {advancedOpen && (
             <div className="grid gap-6 border-t border-foreground/10 p-5 xl:grid-cols-[minmax(0,1fr)_320px]">
               <Panel title="5 · Synthesizer">
-                <SynthPanel part={synthPart} patches={session.patches} onPart={setSynthPart} onChange={setPatch} />
+                                <SynthPanel
+                  part={synthPart}
+                  patches={session.patches}
+                  onPart={setSynthPart}
+                  onChange={setPatch}
+                  onUndo={undoPatch}
+                  canUndo={Boolean(previousPatches[synthPart])}
+                />
               </Panel>
               <Panel title="Mixer">
                 <div className="space-y-3">
@@ -760,7 +823,14 @@ export function BeatMaker({ progressiveDisclosure = false }: { progressiveDisclo
       ) : (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
           <Panel title="5 · Synthesizer">
-            <SynthPanel part={synthPart} patches={session.patches} onPart={setSynthPart} onChange={setPatch} />
+                            <SynthPanel
+                  part={synthPart}
+                  patches={session.patches}
+                  onPart={setSynthPart}
+                  onChange={setPatch}
+                  onUndo={undoPatch}
+                  canUndo={Boolean(previousPatches[synthPart])}
+                />
           </Panel>
           <Panel title="Mixer">
             <div className="space-y-3">
