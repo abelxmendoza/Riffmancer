@@ -1,4 +1,4 @@
-import type { Project, SeparationJob, StemName } from '../types'
+import type { Project, ProjectAnalysis, SeparationJob, StemName } from '../types'
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -63,3 +63,16 @@ export const stemDownloadUrl = (projectId: string, stem: StemName): string =>
 
 export const stemsZipUrl = (projectId: string): string =>
   `/api/projects/${projectId}/separation/download`
+
+export async function getAnalysis(projectId: string): Promise<ProjectAnalysis | null> {
+  const response = await fetch(`/api/projects/${projectId}/analysis`)
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectAnalysis>
+}
+
+export async function runAnalysis(projectId: string): Promise<ProjectAnalysis> {
+  const response = await fetch(`/api/projects/${projectId}/analysis`, { method: 'POST' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectAnalysis>
+}

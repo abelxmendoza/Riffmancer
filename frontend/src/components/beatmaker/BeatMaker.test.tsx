@@ -30,15 +30,17 @@ describe('BeatMaker', () => {
   it('switches between keyboard, guitar, and bass fretboards with tunings and power chords', () => {
     render(<BeatMaker />)
 
-    // Switch to Guitar fretboard
+    // Switch to Guitar fretboard -> Mic Tuner mounts with guitar tuning
     fireEvent.click(screen.getByRole('button', { name: 'Guitar' }))
     expect(screen.getByRole('group', { name: /Guitar fretboard/ })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Mic Tuner' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'String E fret 0 (E2)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Strum Em/ })).toBeInTheDocument()
 
-    // Switch to Drop D tuning
+    // Switch to Drop D tuning -> tuner updates to Drop D
     fireEvent.change(screen.getByLabelText('Fretboard tuning'), { target: { value: 'guitar-drop-d' } })
     expect(screen.getByRole('button', { name: 'String D fret 0 (D2)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'D (D2)' })).toBeInTheDocument()
 
     // Switch to Power Chords mode
     fireEvent.click(screen.getByRole('button', { name: 'Power Chords' }))
@@ -50,5 +52,9 @@ describe('BeatMaker', () => {
     })
     expect(screen.getByRole('group', { name: /Bass fretboard \(5-String/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'String B fret 0 (B0)' })).toBeInTheDocument()
+
+    // Switch back to Keyboard -> Mic Tuner unmounts
+    fireEvent.click(screen.getByRole('button', { name: 'Keyboard' }))
+    expect(screen.queryByRole('region', { name: 'Mic Tuner' })).not.toBeInTheDocument()
   })
 })

@@ -43,3 +43,60 @@ export interface SeparationJob {
   finished_at: string | null
   stems: Partial<Record<StemName, StemMetadata>>
 }
+
+export type AnalysisTaskStatus = 'completed' | 'failed'
+
+export interface TempoResult {
+  status: AnalysisTaskStatus
+  bpm: number | null
+  confidence: number
+  beats: number[]
+  provider: string
+  version: string
+  error_message: string | null
+}
+
+export interface ChordEvent {
+  start_seconds: number
+  end_seconds: number
+  label: string
+  confidence: number
+}
+
+export interface KeyChordResult {
+  status: AnalysisTaskStatus
+  key: string | null
+  root: string | null
+  mode: 'major' | 'minor' | null
+  confidence: number
+  chords: ChordEvent[]
+  provider: string
+  version: string
+  error_message: string | null
+}
+
+export interface SectionSegment {
+  id: string
+  label: string
+  start_seconds: number
+  end_seconds: number
+  confidence: number
+}
+
+export interface SectionResult {
+  status: AnalysisTaskStatus
+  sections: SectionSegment[]
+  provider: string
+  version: string
+  error_message: string | null
+}
+
+export interface ProjectAnalysis {
+  schema_version: 1
+  project_id: string
+  analyzed_at: string
+  duration_seconds: number
+  tempo: TempoResult
+  harmony: KeyChordResult
+  sections: SectionResult
+}

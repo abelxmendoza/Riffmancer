@@ -29,6 +29,7 @@ import { DrumGrid } from './DrumGrid'
 import { DrumPads } from './DrumPads'
 import { FretboardView, fretKey } from './FretboardView'
 import { GenrePicker } from './GenrePicker'
+import { InstrumentTuner } from './InstrumentTuner'
 import { KeyboardView } from './KeyboardView'
 import { Panel, Slider, Toggle } from './Slider'
 import { SynthPanel } from './SynthPanel'
@@ -650,20 +651,27 @@ export function BeatMaker({ progressiveDisclosure = false }: { progressiveDisclo
               onRelease={(note) => stop(`screen:${note}`)}
             />
           ) : (
-            <FretboardView
-              tuning={getTuning(instrument.view === 'bass' ? instrument.bassTuning : instrument.guitarTuning)}
-              playMode={instrument.playMode}
-              root={session.root}
-              scale={session.scale}
-              scaleLock={session.keyboard.scaleLock}
-              fretOffset={instrument.fretOffset}
-              activeNotes={activeNotes}
-              activePositions={activeFretPositions}
-              currentChordLabel={chord.name}
-              onFretDown={(stringIndex, fret, key) => void startFret(key, stringIndex, fret, 0.85)}
-              onFretUp={(key) => stopFret(key)}
-              onStrum={() => void strumCurrentChord()}
-            />
+            <div className="space-y-4">
+              <FretboardView
+                tuning={getTuning(instrument.view === 'bass' ? instrument.bassTuning : instrument.guitarTuning)}
+                playMode={instrument.playMode}
+                root={session.root}
+                scale={session.scale}
+                scaleLock={session.keyboard.scaleLock}
+                fretOffset={instrument.fretOffset}
+                activeNotes={activeNotes}
+                activePositions={activeFretPositions}
+                currentChordLabel={chord.name}
+                onFretDown={(stringIndex, fret, key) => void startFret(key, stringIndex, fret, 0.85)}
+                onFretUp={(key) => stopFret(key)}
+                onStrum={() => void strumCurrentChord()}
+              />
+              {isFeatureEnabled('micTuner') && (
+                <InstrumentTuner
+                  tuning={getTuning(instrument.view === 'bass' ? instrument.bassTuning : instrument.guitarTuning)}
+                />
+              )}
+            </div>
           )}
           <HowTo view={instrument.view} mode={session.keyboard.mode} playMode={instrument.playMode} />
         </Panel>

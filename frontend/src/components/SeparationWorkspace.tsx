@@ -1,11 +1,28 @@
 import { useEffect, useState } from 'react'
+import type { StemLoopRange } from '../audio/SharedStemTransport'
 import { getSeparation, startSeparation } from '../services/api'
 import type { Project, SeparationJob } from '../types'
 import { MixerIcon } from './Icons'
 import { StemMixer } from './StemMixer'
 import { WaveformPlayer } from './WaveformPlayer'
 
-export function SeparationWorkspace({ project }: { project: Project }) {
+interface SeparationWorkspaceProps {
+  project: Project
+  loopRegion?: StemLoopRange | null
+  playbackRate?: number
+  pitchSemitones?: number
+  seekRequest?: { time: number; seq: number }
+  onTimeChange?: (seconds: number) => void
+}
+
+export function SeparationWorkspace({
+  project,
+  loopRegion = null,
+  playbackRate = 1,
+  pitchSemitones = 0,
+  seekRequest,
+  onTimeChange,
+}: SeparationWorkspaceProps) {
   const [job, setJob] = useState<SeparationJob | null>(null)
   const [checking, setChecking] = useState(true)
   const [starting, setStarting] = useState(false)
@@ -85,7 +102,26 @@ export function SeparationWorkspace({ project }: { project: Project }) {
         </div>
       ) : null}
 
-      {completed && mode === 'stems' && job ? <StemMixer projectId={project.id} job={job} /> : <WaveformPlayer project={project} />}
+      {completed && mode === 'stems' && job ? (
+        <StemMixer
+          projectId={project.id}
+          job={job}
+          loopRegion={loopRegion}
+          playbackRate={playbackRate}
+          pitchSemitones={pitchSemitones}
+          seekRequest={seekRequest}
+          onTimeChange={onTimeChange}
+        />
+      ) : (
+        <WaveformPlayer
+          project={project}
+          loopRegion={loopRegion}
+          playbackRate={playbackRate}
+          pitchSemitones={pitchSemitones}
+          seekRequest={seekRequest}
+          onTimeChange={onTimeChange}
+        />
+      )}
     </div>
   )
 }

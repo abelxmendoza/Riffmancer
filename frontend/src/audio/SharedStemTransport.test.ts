@@ -36,4 +36,17 @@ describe('shared transport clock', () => {
     clock.seek(300, 99)
     expect(clock.position(99)).toBe(120)
   })
+
+  it('scales elapsed time by playbackRate and wraps cleanly inside an A/B loop region', () => {
+    const clock = new SharedTransportClock(120)
+    clock.setPlaybackRate(0.5, 0)
+    clock.setLoop({ start: 10, end: 18 })
+    clock.seek(10, 0)
+    clock.play(0)
+
+    // 8s real time at 0.5x = 4s audio -> 14s
+    expect(clock.position(8)).toBe(14)
+    // 20s real time at 0.5x = 10s audio -> 20s wraps around [10, 18) to 12s
+    expect(clock.position(20)).toBe(12)
+  })
 })

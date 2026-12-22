@@ -18,7 +18,7 @@ export const FEATURES_STORAGE_KEY = 'riffmancer.features'
  */
 export const DEFAULT_FEATURES: Readonly<FeatureFlags> = Object.freeze({
   workstationShell: true,
-  micTuner: false,
+  micTuner: true,
   sectionArrangements: false,
   charts: false,
   multitrackEditor: false,

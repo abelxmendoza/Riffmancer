@@ -11,7 +11,7 @@ describe('feature flags', () => {
     const flags = getFeatureFlags({ env: {}, storage: null })
     expect(flags).toEqual(DEFAULT_FEATURES)
     expect(flags.workstationShell).toBe(true)
-    expect(flags.micTuner).toBe(false)
+    expect(flags.micTuner).toBe(true)
     expect(flags.sectionArrangements).toBe(false)
     expect(flags.charts).toBe(false)
     expect(flags.multitrackEditor).toBe(false)
@@ -42,7 +42,7 @@ describe('feature flags', () => {
 
   it('falls back safely when local storage contains malformed JSON', () => {
     const storage = memoryStorage({ [FEATURES_STORAGE_KEY]: '{not-json' })
-    expect(isFeatureEnabled('micTuner', { env: {}, storage })).toBe(false)
+    expect(isFeatureEnabled('charts', { env: {}, storage })).toBe(false)
     expect(isFeatureEnabled('fretRecorder', { env: {}, storage })).toBe(true)
   })
 })

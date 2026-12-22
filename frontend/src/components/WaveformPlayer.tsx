@@ -1,14 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
+import type { StemLoopRange } from '../audio/SharedStemTransport'
+import { defaultTimePitchProcessor } from '../audio/TimePitchProcessor'
 import { audioUrl } from '../services/api'
 import type { Project } from '../types'
 import { formatBytes, formatSampleRate, formatTime } from '../lib/format'
 import { projectTransport } from '../workstation/transport'
 import { PauseIcon, PlayIcon } from './Icons'
 
-export function WaveformPlayer({ project }: { project: Project }) {
+interface WaveformPlayerProps {
+  project: Project
+  loopRegion?: StemLoopRange | null
+  playbackRate?: number
+  pitchSemitones?: number
+  seekRequest?: { time: number; seq: number }
+  onTimeChange?: (seconds: number) => void
+}
+
+export function WaveformPlayer({
+  project,
+  loopRegion = null,
+  playbackRate = 1,
+  pitchSemitones = 0,
+  seekRequest,
+  onTimeChange,
+}: WaveformPlayerProps) {
   const container = useRef<HTMLDivElement>(null)
   const wave = useRef<WaveSurfer | null>(null)
+  const loopRef = useRef<StemLoopRange | null>(loopRegion)
+  loopRef.current = loopRegion
+  const onTimeChangeRef = useRef(onTimeChange)
+  onTimeChangeRef.current = onTimeChange
   const [playing, setPlaying] = useState(false)
   const [ready, setReady] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
@@ -39,7 +61,16 @@ export function WaveformPlayer({ project }: { project: Project }) {
       projectTransport.update({ durationSeconds: project.audio.duration_seconds })
     })
     instance.on('timeupdate', (time) => {
+      const loop = loopRef.current
+      if (loop && instance.isPlaying() && time >= loop.end) {
+        instance.setTime(loop.start)
+        setCurrentTime(loop.start)
+        onTimeChangeRef.current?.(loop.start)
+        projectTransport.update({ positionSeconds: loop.start, durationSeconds: project.audio.duration_seconds })
+        return
+      }
       setCurrentTime(time)
+      onTimeChangeRef.current?.(time)
       projectTransport.update({ positionSeconds: time, durationSeconds: project.audio.duration_seconds })
     })
     instance.on('play', () => {
@@ -65,6 +96,18 @@ export function WaveformPlayer({ project }: { project: Project }) {
       wave.current = null
     }
   }, [project.id, project.audio.duration_seconds])
+
+  useEffect(() => {
+    const media = wave.current?.getMediaElement()
+    if (!media) return
+    defaultTimePitchProcessor.applyToMediaElement(media, { playbackRate, pitchSemitones })
+  }, [playbackRate, pitchSemitones, ready])
+
+  useEffect(() => {
+    if (!seekRequest || !wave.current || !ready) return
+    wave.current.setTime(seekRequest.time)
+    setCurrentTime(seekRequest.time)
+  }, [seekRequest?.seq, ready])
 
   const metadata = [
     ['Duration', formatTime(project.audio.duration_seconds)],
