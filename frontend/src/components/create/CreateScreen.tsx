@@ -1,5 +1,6 @@
 import { hasLyrics, songLyricsText, withSectionLyrics } from '../../song/songLyrics'
 import { LyricLane } from './LyricLane'
+import { registerSongEditor } from '../../lyrics/sheet'
 import { LyricTools } from './LyricTools'
 import { setCurrentGenre } from '../../lib/currentGenre'
 import { PAGE_TITLE } from '../ui/PlayButton'
@@ -613,6 +614,8 @@ export function CreateScreen() {
   }, [])
 
   const handSong = useCallback((next: SongSpec, note: string) => setHistory((current) => commit(current, next, note, true)), [])
+  // Fret's lyric replies write into this song's undo history while Create is open.
+  useEffect(() => registerSongEditor({ get: () => currentVersion(historyRef.current)?.song, set: handSong }), [handSong])
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
@@ -674,9 +677,6 @@ export function CreateScreen() {
               song={song}
               section={lyricSection(song, selected)}
               onSection={setSelected}
-              onChange={(index, text) => handSong(withSectionLyrics(song, index, text), `lyrics for ${sectionName(song, index)}`)}
-              onStory={(story) => handSong({ ...song, story }, 'story map')}
-              onChangeMany={(changes) => handSong(changes.reduce((next, { index, text }) => withSectionLyrics(next, index, text), song), 'hook in the chorus')}
               extra={({ dict }) => (
                 <LyricTools
                   song={song}
@@ -750,7 +750,7 @@ export function CreateScreen() {
         route="create"
         page={{
           handle: (text) => send(text, false),
-          chips: song ? [{ label: '🎧 Like a song I love', onClick: () => openAddAudio('like'), accent: true }, ...QUICK_ASKS.map((label) => ({ label }))] : [],
+          chips: song ? [{ label: '🎧 Like a song I love', onClick: () => openAddAudio('like'), accent: true }, { label: '✍️ Write the verse', accent: true }, ...QUICK_ASKS.map((label) => ({ label }))] : [],
           placeholder: song ? `Tell ${ASSISTANT_NAME} what to change…` : `Tell ${ASSISTANT_NAME} what to make…`,
           emptyHint: song ? `"${song.title}" is loaded. Ask me for anything: "heavier chorus", "new drums", "add a bridge", "faster", or "undo".` : 'Pick a genre above or just tell me, like "make me a dark post punk song" or "drum and bass at 174".',
           subtitle: live === 'live' ? 'Live AI on · understands anything you ask' : 'Built-in brain · writes and edits your song',

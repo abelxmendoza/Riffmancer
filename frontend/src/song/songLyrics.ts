@@ -112,6 +112,7 @@ export function withSectionLyrics(song: SongSpec, index: number, text: string): 
 export function keepLyrics(before: SongSpec, after: SongSpec): SongSpec {
   if (before === after) return after
   if (before.story && !after.story) after = { ...after, story: before.story }
+  if (before.lyricsFinal && !after.lyricsFinal) after = { ...after, lyricsFinal: before.lyricsFinal }
   if (!hasLyrics(before)) return after
   const byName = new Map(before.sections.map((section, index) => [sectionName(before, index), section.lyrics]))
   let changed = false

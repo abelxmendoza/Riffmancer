@@ -10,6 +10,7 @@ export interface NavGroup {
 export const NAV_GROUPS: NavGroup[] = [
   { id: 'make', label: 'Make', pages: [
     { route: 'create', label: 'Song', about: 'Fret writes and changes your song' },
+    { route: 'lyrics', label: 'Lyrics', about: 'The lyric sheet Fret writes into: edit, finalize, download' },
     { route: 'workstation', label: 'Keys', about: 'Play sounds and a backing band from a keyboard' },
   ] },
   { id: 'play', label: 'Play', pages: [

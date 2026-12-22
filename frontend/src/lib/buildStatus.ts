@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-22a'
+export const STATUS_VERSION = '2026-12-22b'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -51,7 +51,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Studio sing-along', detail: 'The Rock Band-style sing-along view shows the current lyric line big with the next one queued and a delivery tip. Line timing is estimated from the song length and sections, not detected from the audio, so the karaoke fill can drift from a real take.' },
       { title: 'Library sound effects', detail: 'The Library holds project snapshots, recording takes, synthesized sound effects and your imported samples. The effects are made from oscillators and noise, not recordings, and have not been checked by ear.' },
       { title: 'DAW export pack', detail: 'Create and Studio can download a zip (mix WAV, aligned stem WAVs, MIDI parts, lyrics and a README) for Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk and BandLab. It has not been imported into a real DAW yet, so stem alignment and MIDI drum mapping are unverified there.' },
-      { title: 'Lyric tools', detail: 'The line doctor (darker, plainer or stranger rewrites), hook finder, story map and genre image prompts work offline with word swaps and scoring rules, not real writing. With the live AI key the line doctor asks Claude instead. Spanish lines are counted with sinalefa and checked for consonante or asonante rhyme by rule, and have not been checked by a native speaker.' },
+      { title: 'Lyric writing in Fret\'s chat', detail: 'Ask Fret to write a section, fix a line (darker, plainer or stranger), find the hook, map the story or check your lyrics, and save the answers to the lyric sheet, which you can finalize and download as a Word or text file. Offline, Fret only writes rough starter lines from image banks and swaps words; real writing needs the live AI key. The Word file has not been opened in Word yet. Spanish lines are counted with sinalefa and checked for consonante or asonante rhyme by rule, and have not been checked by a native speaker.' },
       { title: 'Sing it back', detail: 'Sing your words over the guide and see which ones landed early, late or not at all. Tested only with a fake mic playing computer-made audio, not a real voice. Use headphones so the guide does not leak into the mic.' },
       { title: 'Lyrics on the song card', detail: 'Write lyrics per section on Create. Each line shows its syllables against the beats it has, stress problems and rhyme letters. Hear it plays a guide melody for the words, and Mumble it turns a hummed take into a da-DA rhythm and word ideas. Tested with a fake mic and computer-made audio, not a real voice, and the guide melody has not been checked by ear.' },
       { title: 'New layout', detail: 'The nav is now four tabs (Make, Play, Record, Listen), the Studio has tabs and four big vocal knobs, and Keys hides its extra controls. Checked in a headless browser only.' },

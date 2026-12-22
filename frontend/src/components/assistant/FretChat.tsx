@@ -3,9 +3,11 @@ import { dispatchJam } from '../../jam/bus'
 import { jamReplyText, parseJamAsk } from '../../jam/words'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyThemeRequest } from '../../theme/store'
-import { dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
+import { ASK_FRET_EVENT, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
 import { chipsFor, normalize, respond, type Mood } from '../../assistant/engine'
-import { addBot, addUser, clearMessages, historyForLive, resolveMessage, useFretMessages, type FretMessage } from '../../assistant/fretChat'
+import { addBot, addUser, clearMessages, historyForLive, resolveMessage, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
+import { isLyricAsk } from '../../lyrics/fretLyrics'
+import { handleLyricChat, runLyricAction } from '../../lyrics/lyricChat'
 import { dispatchPlayer } from '../../player/bus'
 import { dispatchLive } from '../../live/bus'
 import { dispatchWorkstation } from '../../workstation/bus'
@@ -107,7 +109,7 @@ export function routeElsewhere(text: string, route: Route): boolean {
   return false
 }
 
-function Messages({ messages, emptyHint, listRef }: { messages: FretMessage[]; emptyHint: string; listRef: React.RefObject<HTMLDivElement | null> }) {
+function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMessage[]; emptyHint: string; listRef: React.RefObject<HTMLDivElement | null>; onAction: (id: number, action: MessageAction) => void }) {
   return (
     <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
       {messages.length === 0 && (
@@ -127,6 +129,18 @@ function Messages({ messages, emptyHint, listRef }: { messages: FretMessage[]; e
             {message.live && <span className="mb-1 inline-block rounded-full border border-secondary/40 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-secondary">Live AI</span>}
             <p className="whitespace-pre-wrap">{message.text}</p>
             {message.list && message.list.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs leading-5 text-foreground/70">{message.list.map((item) => <li key={item}>{item}</li>)}</ul>}
+            {message.lyrics && message.lyrics.length > 0 && (
+              <blockquote data-testid="fret-lyrics" className="mt-2 border-l-2 border-secondary/60 pl-3 font-serif text-[15px] leading-7 text-foreground">{message.lyrics.map((line, index) => <p key={index}>{line}</p>)}</blockquote>
+            )}
+            {message.done
+              ? <p className="mt-2 text-xs font-bold text-emerald-300">✓ {message.done}</p>
+              : message.actions && message.actions.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {message.actions.map((action, index) => (
+                    <button key={`${action.label}-${index}`} type="button" onClick={() => onAction(message.id, action)} className="rounded-full border border-secondary/50 px-2.5 py-1 text-[11px] font-bold text-secondary hover:bg-secondary hover:text-background">{action.label}</button>
+                  ))}
+                </div>
+              )}
           </div>
         </div>
       ))}
@@ -239,6 +253,11 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     const links = findLinks(text)
     if (links.length) { await attachLinks(links); return }
     if (startPilot(text)) return
+    // Lyrics are written right here in the chat, on every page, and kept on the lyric sheet.
+    if (isLyricAsk(text)) {
+      setBusy(true)
+      try { if (await handleLyricChat(text)) return } finally { setBusy(false) }
+    }
     if (routeElsewhere(text, route)) return
     if (ADD_AUDIO.test(text.toLowerCase()) && !page) { addBot('🎧 Drop in or record the audio, then tell me what to do with it.'); openAddAudio(); return }
     if (page) { await page.handle(text); return }
@@ -278,6 +297,14 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     addBot(reply.text)
     setFlash({ mood: reply.mood, until: Date.now() + (reply.mood === 'confused' ? 3000 : 2400) })
   }, [attachLinks, live, page, route, working])
+
+  const sendRef = useRef(send)
+  useEffect(() => { sendRef.current = send }, [send])
+  useEffect(() => {
+    const onAsk = (event: Event) => { const text = (event as CustomEvent<string>).detail; if (text) void sendRef.current(text) }
+    window.addEventListener(ASK_FRET_EVENT, onAsk)
+    return () => window.removeEventListener(ASK_FRET_EVENT, onAsk)
+  }, [])
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     event.stopPropagation()
@@ -347,7 +374,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       {open && (
         <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="mb-3 flex max-h-[min(56dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
           {header}
-          <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} />
+          <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runLyricAction(id, action, (text) => void sendRef.current(text))} />
           {page?.children}
           {chips.length > 0 && chipRow}
         </section>

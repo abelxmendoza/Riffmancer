@@ -13,6 +13,7 @@ import { Workstation } from './components/workstation/Workstation'
 import { Library } from './components/library/Library'
 import { BuildBanner } from './components/BuildBanner'
 import { BuildStatus } from './components/BuildStatus'
+import { LyricSheet } from './components/lyrics/LyricSheet'
 import { LearnScreen } from './components/learn/LearnScreen'
 
 /**
@@ -31,6 +32,7 @@ export default function App() {
         {route === 'create' && <CreateScreen />}
         {route === 'riff' && <RiffLab />}
         {route === 'learn' && <LearnScreen />}
+        {route === 'lyrics' && <LyricSheet />}
         {route === 'studio' && <Studio />}
         {route === 'player' && <Player />}
         {route === 'live' && <LiveMode />}

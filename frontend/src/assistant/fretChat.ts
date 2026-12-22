@@ -1,9 +1,24 @@
 import { useSyncExternalStore } from 'react'
+import type { SongStory } from '../song/spec'
 
 /**
  * One conversation with Fret for the whole app. Every page shows the same messages, so a chat
  * started on Create carries on in the Riff Lab or the Studio. Saved in the browser.
  */
+
+/** A button under one of Fret's replies. Plain data, so it survives a reload. */
+export type MessageAction =
+  /** Put lines in a section of the lyric sheet (by section name, so it still works after edits). */
+  | { kind: 'save'; label: string; section: string; text: string; replace?: boolean }
+  /** Swap a line on the sheet for a rewrite. */
+  | { kind: 'replaceLine'; label: string; from: string; to: string }
+  /** Open every chorus with a phrase. */
+  | { kind: 'hook'; label: string; phrase: string }
+  | { kind: 'story'; label: string; story: SongStory }
+  /** Go to the lyric sheet. */
+  | { kind: 'sheet'; label: string }
+  /** Send this text to Fret, as if typed. */
+  | { kind: 'ask'; label: string; text: string }
 
 export interface FretMessage {
   id: number
@@ -15,6 +30,12 @@ export interface FretMessage {
   pending?: boolean
   /** Bullet points under the message (what a clean-up changed, and so on). */
   list?: string[]
+  /** Lines to show set apart, like lyrics Fret wrote. */
+  lyrics?: string[]
+  /** Buttons under the reply. */
+  actions?: MessageAction[]
+  /** Set once an action was used, so the buttons show what happened. */
+  done?: string
 }
 
 const KEY = 'riffmancer.fret.messages'
@@ -67,6 +88,11 @@ export function addBot(text: string, extra: Partial<FretMessage> = {}): number {
 }
 
 /** Replaces a message (usually a pending "Thinking…") with its final text. */
+/** Marks a reply's buttons as used ("Saved to Verse 1"). */
+export function markDone(id: number, done: string) {
+  setMessages((current) => current.map((message) => (message.id === id ? { ...message, done } : message)))
+}
+
 export function resolveMessage(id: number, text: string, extra: Partial<FretMessage> = {}) {
   setMessages((current) => current.map((message) => (message.id === id ? { id, from: 'bot', text, ...extra } : message)))
 }

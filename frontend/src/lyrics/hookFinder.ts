@@ -51,6 +51,8 @@ export function findHooks(sections: { name: string; lyrics?: string }[], dict?: 
     for (const phrase of options) {
       // "the door" alone is too thin to be a title; its longer phrase gets the credit instead.
       if (phrase.length <= 2 && STOP.has(cleanWord(phrase[0]))) continue
+      // A phrase that starts mid-thought ("but the sweat", "and the rain") isn't a hook on its own.
+      if (/^(but|and|or|so|nor|yet|than|then|like)$/.test(cleanWord(phrase[0]))) continue
       const key = norm(phrase.join(' '))
       if (!key || seen.has(key)) continue
       const { score: value, why } = score(phrase, all, dict)

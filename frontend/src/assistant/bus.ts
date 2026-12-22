@@ -60,6 +60,13 @@ export function openAssistant() {
   window.dispatchEvent(new Event(OPEN_ASSISTANT_EVENT))
 }
 
+export const ASK_FRET_EVENT = 'riffmancer:ask-fret'
+
+/** Sends a request to Fret's chat as if typed (the lyric sheet's "Ask Fret" buttons). */
+export function askFret(text: string) {
+  window.dispatchEvent(new CustomEvent<string>(ASK_FRET_EVENT, { detail: text }))
+}
+
 /** Things the assistant can do in the Studio (vocal recording workspace). */
 export type StudioAction =
   | { type: 'play' }

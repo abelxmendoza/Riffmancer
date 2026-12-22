@@ -159,6 +159,8 @@ export interface SongSpec {
   mix?: SongMix
   /** Who is singing, to whom, and what changes by the end (the lyric story map). */
   story?: SongStory
+  /** When the lyric sheet was finalized (ms since 1970). Final sheets are read-only until unlocked. */
+  lyricsFinal?: number
   /** The person's own riff from the Riff Lab, played in place of the lead or bass pattern. */
   riff?: SongRiff
   /** Learn only, never saved: the bass line you're practising, from the top of the song, played in place of the bass. */
