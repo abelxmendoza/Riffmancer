@@ -64,3 +64,17 @@ describe('lyrics on the song', () => {
     expect(rhymeIdeas('', dict)).toEqual([])
   })
 })
+
+describe('Spanish lines on the song card', () => {
+  it('counts Spanish by its own rules and letters its rhymes', async () => {
+    const { generateSong } = await import('./generate')
+    const { withSectionLyrics, checkSectionLyrics: check } = await import('./songLyrics')
+    const base = generateSong('reggaeton', { seed: 2 })
+    const verse = base.sections.findIndex((section) => section.kind === 'verse')
+    const song = withSectionLyrics(base, verse, 'mi vida es tuya\nme robas el corazón\ny bailas en la noche\ncantando esta canción')
+    const checks = check(song, verse, dict)
+    expect(checks[0].syllables).toBe(5)
+    expect(checks[1].rhyme).toBeDefined()
+    expect(checks[1].rhyme).toBe(checks[3].rhyme)
+  })
+})

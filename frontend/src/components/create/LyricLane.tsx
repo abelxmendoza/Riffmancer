@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadDict, RHYME_TYPES, type Dict } from '../../lyrics/words'
 import { checkSectionLyrics, lyricLines, rhymeIdeas, type LineCheck } from '../../song/songLyrics'
 import { sectionName, type SongSpec } from '../../song/spec'
+import { isSpanishLine } from '../../lyrics/spanish'
 import { sectionJob, storyLine } from '../../song/story'
 import type { SongStory } from '../../song/spec'
 import { HookFinder } from './HookFinder'
@@ -116,6 +117,7 @@ export function LyricLane({ song, section, onSection, onChange, onChangeMany, on
         </div>
       </div>
       <p className="mt-1 text-[11px] text-foreground/40">Syllables / beats for each line (green fits, amber is a squeeze, red won't fit). Same letter = those lines rhyme.</p>
+      {lines.some(isSpanishLine) && <p className="mt-0.5 text-[11px] text-foreground/40">Español: las sílabas se cuentan con sinalefa, y la misma letra marca rima consonante o asonante.</p>}
       {issues.length > 0 && (
         <ul className="mt-2 space-y-1 rounded-2xl border border-amber-400/25 bg-amber-400/5 px-3 py-2 text-xs leading-5 text-amber-100/90" aria-label="Line notes">
           {issues.slice(0, 2).map((issue) => <li key={issue}>{issue}</li>)}
