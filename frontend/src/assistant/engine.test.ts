@@ -179,6 +179,16 @@ describe('live mode brain', () => {
     expect(respond('bring back the vocals', onLive).liveActions).toEqual([{ type: 'muteStem', stem: 'vocals', muted: false }])
   })
 
+  it('opens the vocal viewer and goes to the live band from anywhere', () => {
+    expect(respond("i'll sing", onLive).liveActions).toEqual([{ type: 'vocals', on: true }])
+    expect(respond('show the karaoke', onLive).liveActions).toEqual([{ type: 'vocals', on: true }])
+    expect(respond('hide the vocal viewer', onLive).liveActions).toEqual([{ type: 'vocals', on: false }])
+    const band = respond('play it live with the band', { ...ctx, route: 'home' })
+    expect(band.navigate).toBe('live')
+    expect(band.liveActions).toEqual([])
+    expect(respond('rock band mode so i can sing', { ...ctx, route: 'home' }).liveActions).toEqual([{ type: 'vocals', on: true }])
+  })
+
   it('navigates to Live Mode and still sends beat requests to the Beat Maker', () => {
     expect(respond('open live mode', { ...ctx, route: 'home' }).navigate).toBe('live')
     expect(respond('take me to rehearsal', { ...ctx, route: 'home' }).navigate).toBe('live')

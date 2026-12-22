@@ -247,6 +247,10 @@ export function liveCommand(text: string): { actions: LiveAction[]; said: string
     const beats = Math.min(16, Number(countIn[1] ?? countIn[2]))
     return { actions: [{ type: 'countIn', beats }], said: `Count-in set to ${beats} beats.` }
   }
+  if (/\b(karaoke|vocal (viewer|chart|highway|lane)|lyrics? (viewer|on screen)|i('ll| will| wanna| want to)? sing|let me sing|sing along)\b/.test(text)) {
+    const on = !/\b(hide|off|close|no more|stop)\b/.test(text)
+    return { actions: [{ type: 'vocals', on }], said: on ? 'Vocal viewer up. Sing the notes as they hit the line, any octave.' : 'Vocal viewer closed.' }
+  }
   for (const [pattern, stem] of LIVE_STEM_WORDS) {
     if (!pattern.test(text)) continue
     if (/\b(mute|drop|kill|remove|without|i('ll| will)? play|my part)\b/.test(text)) {
@@ -316,6 +320,10 @@ export function respond(input: string, context: EngineContext): Reply {
 
   if (LEARN.test(text) && !/\b(my|recorded) (riff|recording|playing)\b/.test(text)) return reply('🎸 Opening Learn: the bass part of your latest song on a fretboard, tab and notes. Slow it down or loop a section.', { navigate: 'learn' })
 
+  if (!isQuestion(text) && /\b(live band|rock ?band|play (it |this |my song )?live|band mode)\b/.test(text)) {
+    const sing = /\b(sing|vocals?|karaoke)\b/.test(text)
+    return reply(sing ? "Opening Live with my band and the vocal viewer. Pick what you play and I'll count you in." : "Opening Live with my band. Pick what you play and I'll count you in.", { navigate: 'live', liveActions: sing ? [{ type: 'vocals', on: true }] : [] })
+  }
   const jam = isQuestion(text.replace(/^(can|could|will|would) you /, '')) ? undefined : parseJamAsk(text)
   if (jam) return reply(jamReplyText(jam), { navigate: 'riff', jam, mood: 'rocking' })
 
