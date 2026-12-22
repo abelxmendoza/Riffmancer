@@ -80,3 +80,21 @@ describe('asking Fret to learn the song', () => {
     for (const ask of ['make a punk song', 'record my bass riff', 'tab my guitar riff', 'make the bass heavier']) expect(respondSong(ask, song).learn, ask).toBeFalsy()
   })
 })
+
+describe('playable bass lines', () => {
+  it('keeps Easy and Medium within a hand position on every bass, for every genre', () => {
+    for (const genre of GENRES) {
+      for (const seed of [1, 2]) {
+        const tune = generateSong(genre.id, { seed })
+        for (const tuningId of ['bass', 'bass-five']) {
+          for (const level of ['easy', 'medium'] as const) {
+            const part = learnPart(tune, level, tuningId)
+            const tuning = getTuning(tuningId)
+            part.notes.forEach((note) => { expect(note.fret).toBeGreaterThanOrEqual(0); expect(note.fret).toBeLessThanOrEqual(tuning.frets) })
+            expect(part.hard, `${genre.id} ${seed} ${tuningId} ${level}`).toEqual([])
+          }
+        }
+      }
+    }
+  })
+})

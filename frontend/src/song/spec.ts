@@ -161,6 +161,8 @@ export interface SongSpec {
   story?: SongStory
   /** The person's own riff from the Riff Lab, played in place of the lead or bass pattern. */
   riff?: SongRiff
+  /** Learn only, never saved: the bass line you're practising, from the top of the song, played in place of the bass. */
+  practiceBass?: { step: number; length: number; midi: number; velocity: number }[]
   /** Parts written as notes (the song kit), played instead of the section patterns for that part. */
   lines?: Partial<Record<LinePart, PartLine>>
   /** Set when the song was written as a song kit. */

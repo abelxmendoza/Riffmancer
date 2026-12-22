@@ -206,6 +206,12 @@ export class SongConductor {
         for (const event of played) if (event.part === 'chords') events.push({ part: 'bass', notes: [event.notes[0] - 12], steps: event.muted ? 1 : event.steps, velocity: event.velocity })
       }
     }
+    if (song.practiceBass) {
+      // Learn: the band plays the easier line you're practising instead of the full one.
+      const at = this.bar * STEPS + this.step
+      events = events.filter((event) => event.part !== 'bass')
+      for (const note of song.practiceBass) if (note.step === at) events.push({ part: 'bass', notes: [note.midi], steps: note.length, velocity: note.velocity })
+    }
     const leadLine = song.lines?.lead
     const leadByLine = Boolean(leadLine && section.parts.lead && !(riffPlays && riff?.part === 'lead'))
     if (leadByLine) events.push(...lineEvents('lead', leadLine!, step, harmony, section.lift))

@@ -47,7 +47,7 @@ export function LearnScreen() {
   }, [])
 
   const part = useMemo(() => (song ? learnPart(song, difficulty, tuningId) : undefined), [song, difficulty, tuningId])
-  const playSong = useMemo(() => song && { ...song, bpm: Math.round(song.bpm * speed), levels: { ...song.levels, bass: bandOnly ? 0 : song.levels.bass } }, [song, speed, bandOnly])
+  const playSong = useMemo(() => song && part && { ...song, bpm: Math.round(song.bpm * speed), levels: { ...song.levels, bass: bandOnly ? 0 : song.levels.bass }, practiceBass: difficulty === 'full' ? undefined : part.riff.notes }, [song, part, difficulty, speed, bandOnly])
   const player = useSongPlayer(playSong)
 
   useEffect(() => () => { run.current += 1; timers.current.forEach((id) => window.clearTimeout(id)) }, [])
@@ -154,7 +154,11 @@ export function LearnScreen() {
           <div className="mt-2 flex flex-wrap gap-1.5">
             {DIFFICULTIES.map((option) => <button key={option.id} type="button" title={option.detail} aria-pressed={difficulty === option.id} onClick={() => { setDifficulty(option.id); write(DIFFICULTY_KEY, option.id) }} className={chip(difficulty === option.id)}>{option.label}</button>)}
           </div>
-          {difficulty !== 'full' && <p className="mt-1.5 text-xs text-foreground/50">The band still plays the full line.</p>}
+          <p className="mt-1.5 text-xs text-foreground/50" data-testid="playable-note">
+            {difficulty !== 'full' ? 'The band plays this easier line too, so you hear what you play. ' : ''}
+            {part.folded ? `${part.folded} note${part.folded === 1 ? '' : 's'} moved an octave to stay near your hand. ` : ''}
+            {part.hard.length ? `Watch for ${part.hard.length} quick shift${part.hard.length === 1 ? '' : 's'}: bar${part.hard.length === 1 ? '' : 's'} ${[...new Set(part.hard.map((spot) => Math.floor(spot.step / STEPS_PER_BAR) + 1))].slice(0, 6).join(', ')}.` : difficulty !== 'full' ? 'No big hand jumps.' : ''}
+          </p>
         </fieldset>
         <label className="block">
           <span className={SECTION_LABEL}>Your bass</span>
