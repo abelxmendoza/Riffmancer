@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 
-export type Route = 'home' | 'create' | 'riff' | 'beats' | 'studio' | 'player' | 'stems' | 'live' | 'workstation' | 'library' | 'status' | 'learn' | 'lyrics' | 'instruments'
+export type Route = 'home' | 'create' | 'riff' | 'beats' | 'studio' | 'player' | 'stems' | 'live' | 'workstation' | 'library' | 'status' | 'learn' | 'lyrics' | 'instruments' | 'drums'
 
 const ROUTES: Record<string, Route> = { '': 'home', '#/': 'home', '#/create': 'create', '#/riff': 'riff', '#/studio': 'studio', '#/player': 'player', '#/live': 'live', '#/library': 'library', '#/status': 'status', '#/learn': 'learn', '#/lyrics': 'lyrics', '#/instruments': 'instruments' }
 
 /** Pages that were merged into others: the Jam keyboard lives in Create, stem splitting in the Player, the Keys workstation in Instruments. */
-const MOVED: Partial<Record<Route, Route>> = { beats: 'create', stems: 'player', workstation: 'instruments' }
+const MOVED: Partial<Record<Route, Route>> = { beats: 'create', stems: 'player', workstation: 'instruments', drums: 'instruments' }
 
 export function routeFromHash(hash: string): Route {
   const named = hash.replace(/^#\//, '') as Route
