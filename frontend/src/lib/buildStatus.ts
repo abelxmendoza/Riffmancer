@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-23b'
+export const STATUS_VERSION = '2026-12-23c'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -42,6 +42,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Pitch correction (autotune)', detail: 'Subtle, Natural and Hard tuning in the Studio were tested on computer-made tones, not a real voice. It tunes after you stop recording, not live while you sing.' },
       { title: 'Jam with Fret', detail: 'In the Riff Lab, Fret listens to your bass, guitar or keys through the mic, finds your tempo, key and riff, and brings in drums and a second part that follow you. Tested only with a recorded test bass riff played through a fake mic, not with a real instrument, and the timing has not been checked by ear. Use headphones so the band doesn\'t feed back into the mic.' },
       { title: '3D band view', detail: 'The drums, bass, guitar and keys on Create and Keys move with the notes. On Create it is behind "Show the band", and a guitar lead now plays on the guitar instead of the keys. Checked only in a headless browser with software 3D, not on real screens or phones.' },
+      { title: 'Parts lanes on Create', detail: 'Under the song, one lane per instrument for the section you pick: mute it there, try another sound, set its volume, pick a chord per bar by name, and open the drum grid. The section can change kind, length and energy, or be duplicated, moved or removed. Writing bass and melody notes by hand is not built yet (next step).' },
       { title: 'Follow along on Create', detail: 'Under the song, pick Bass, the chords or the lead to watch it on the instrument that plays it: a bass or guitar neck that slides to where the hand is, or a keys strip that scrolls to the notes. Which neck position it picks is a guess at an easy way to play it, not a real transcription, and synth parts always show on keys. Checked in a headless browser, not by a player.' },
       { title: 'Volume automation', detail: 'Drawing volume points in a track\'s A lane, and asking Fret to fade the song out or duck the beat, were tested with a fake mic and silent audio only, not checked by ear.' },
       { title: 'Editing takes', detail: 'Splitting clips to comp takes, trimming and fades were tested with a fake mic only.' },
@@ -75,7 +76,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     intro: 'The music is made from patterns and recorded instruments, and the levels have not been set by ear yet.',
     tone: 'warn',
     items: [
-      { title: 'Instrument levels', detail: '"Fix my mix" (under the hood on Create, or ask Fret) now measures every part and balances the levels and EQ, but nobody has checked the results by ear yet, and songs start unmixed until you use it.' },
+      { title: 'Instrument levels', detail: '"Fix my mix" (Create → Parts → Whole song, or ask Fret) now measures every part and balances the levels and EQ, but nobody has checked the results by ear yet, and songs start unmixed until you use it.' },
       { title: 'Instruments from the web', detail: '30 recorded instruments come built in. Others load from a free online library the first time you pick them, and those have not been checked.' },
       { title: 'Not AI audio', detail: 'Fret generates whole songs as notes you can edit, perform and own, played by built-in instruments. It is not an AI audio generator like Suno, so it will not sound like a finished record. Bringing in a song from Suno or elsewhere is optional, for stem splitting and rehearsal.' },
       { title: 'Fret lyric edits', detail: 'Offline lyric edits ("make the lyrics darker", "shorten the lyrics") are rule-based word swaps and tightening, not creative writing, and Fret says so. Real lyric coaching needs the live AI key (see below).' },

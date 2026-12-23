@@ -31,7 +31,7 @@ import {
 
 /**
  * Every change Fret (offline or live) can make to a song. The live AI's tools map one to one
- * onto these, and the "Under the hood" drawer uses them too, so there is one way to change a song.
+ * onto these, and the hand controls on Create (the Parts lanes) use them too, so there is one way to change a song.
  *
  * Targets: `section` is a 1-based position in the song; `kind` means every section of that kind
  * ("the chorus" = all choruses). With neither, the edit applies to the whole song.
@@ -59,6 +59,8 @@ export type SongEdit =
   | { type: 'move_section'; section: number; to: number }
   | ({ type: 'set_bars'; bars: number } & Target)
   | ({ type: 'set_fill'; on: boolean } & Target)
+  /** Change what a section is (verse, chorus...) and/or set its energy exactly (1 quiet, 3 full). */
+  | ({ type: 'set_section'; to?: SectionKind; level?: number } & Target)
   | ({ type: 'set_lift'; on: boolean } & Target)
   | ({ type: 'set_progression'; progression: number[] } & Target)
   | ({ type: 'set_drums'; drums: DrumPatternText } & Target)
@@ -364,6 +366,18 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const bars = Math.round(edit.bars)
       if (!(bars >= 1 && bars <= MAX_BARS)) fail(`bars must be 1–${MAX_BARS}`)
       return { song: mapSections(song, edit, (section) => ({ ...section, bars })), summary: `made ${targetName(song, edit)} ${bars} bars long` }
+    }
+    case 'set_section': {
+      if (edit.to === undefined && edit.level === undefined) fail('say what to change: the section kind or its energy')
+      if (edit.to !== undefined && !SECTION_KINDS.includes(edit.to)) fail(`unknown section kind "${edit.to}"`)
+      const name = targetName(song, edit)
+      const changed = mapSections(song, edit, (section) => ({
+        ...section,
+        ...(edit.to ? { kind: edit.to } : {}),
+        ...(edit.level !== undefined ? { energy: clampEnergy(edit.level) } : {}),
+      }))
+      const parts = [edit.to ? `made ${name} a ${SECTION_LABELS[edit.to].toLowerCase()}` : '', edit.level !== undefined ? `set the energy to ${clampEnergy(edit.level)} of 3` : ''].filter(Boolean)
+      return { song: changed, summary: parts.join(' and ') }
     }
     case 'set_fill':
       return { song: mapSections(song, edit, (section) => ({ ...section, fill: Boolean(edit.on) })), summary: `${edit.on ? 'added a drum fill at the end of' : 'took the fill out of'} ${targetName(song, edit)}` }

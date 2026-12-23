@@ -68,6 +68,7 @@ export const SONG_TOOLS: ToolDefinition[] = [
   { name: 'remove_section', description: 'Remove one section by its position.', input_schema: { type: 'object', properties: { section }, required: ['section'] } },
   { name: 'move_section', description: 'Move a section to a new position.', input_schema: { type: 'object', properties: { section, to: { type: 'integer', minimum: 1 } }, required: ['section', 'to'] } },
   { name: 'set_bars', description: 'Set how many bars target sections last (1–32).', input_schema: { type: 'object', properties: { bars: { type: 'integer', minimum: 1, maximum: 32 }, ...target }, required: ['bars'] } },
+  { name: 'set_section', description: 'Change what target sections are (to: verse, chorus, bridge...) and/or set their energy exactly (level 1 quiet, 2 normal, 3 full power).', input_schema: { type: 'object', properties: { to: { type: 'string', enum: [...SECTION_KINDS], description: 'What the section becomes.' }, level: { type: 'integer', minimum: 1, maximum: 3 }, ...target } } },
   { name: 'set_fill', description: 'Turn the drum fill at the end of target sections on or off.', input_schema: { type: 'object', properties: { on: { type: 'boolean' }, ...target }, required: ['on'] } },
   { name: 'set_lift', description: 'Chorus lift on or off for target sections (default: the last chorus): filters open, reverb grows, the guitar and lead come up 2-3 dB, a written melody plays an octave up.', input_schema: { type: 'object', properties: { on: { type: 'boolean' }, ...target }, required: ['on'] } },
   {
