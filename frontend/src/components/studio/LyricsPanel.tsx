@@ -14,7 +14,7 @@ import { NOTE_NAMES, noteName } from '../../beatmaker/theory'
 import type { SongInput } from '../../song/listen'
 import type { LyricsGuideSettings, StudioLyrics } from '../../studio/project'
 import { clock } from '../../studio/timing'
-import { STARTER_LYRICS } from '../../studio/lyrics'
+import { readTimedLyrics, STARTER_LYRICS } from '../../studio/lyrics'
 
 type Tab = 'write' | 'ideas' | 'karaoke'
 
@@ -340,11 +340,15 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
       {tab === 'write' && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div>
-            <label htmlFor="lyrics-text" className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Your lyrics <span className="normal-case tracking-normal text-foreground/40">(mark parts with [Verse], [Chorus]…)</span></label>
+            <label htmlFor="lyrics-text" className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Your lyrics <span className="normal-case tracking-normal text-foreground/40">(mark parts with [Verse], [Chorus]…; paste lines like [01:23.4] to bring the timing)</span></label>
             <textarea
               id="lyrics-text"
               value={lyrics.text}
-              onChange={(event) => onChange({ ...lyrics, text: event.target.value })}
+              onChange={(event) => {
+                // Lyrics pasted with times ("[01:23.4] words") bring their timing with them.
+                const timed = readTimedLyrics(event.target.value)
+                onChange(timed ? { ...lyrics, ...timed, karaoke: true } : { ...lyrics, text: event.target.value })
+              }}
               onKeyDown={(event) => event.stopPropagation()}
               onKeyUp={(event) => event.stopPropagation()}
               rows={16}

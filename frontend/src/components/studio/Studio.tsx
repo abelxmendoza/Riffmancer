@@ -34,6 +34,14 @@ import { analyzeVocalEffects } from '../../studio/analysis/vocalMatch'
 import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
+import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
+import { clearRegion, createSingProject, easeCopiedChain, voiceTrack } from '../../studio/singMode'
+import { readSunoFiles } from '../../studio/sunoImport'
+import { readTimedLyrics } from '../../studio/lyrics'
+import { notesFromVoice } from '../../studio/voiceNotes'
+import { mapBeat } from '../../lyrics/guide'
+import { SingSetup, type SingRequest } from './SingSetup'
+import { SingStage } from './SingStage'
 import { analyzeVocalTake, type VocalTakeReport } from '../../practice/vocalAnalyzer'
 import { recipeToStudioChain } from '../../practice/vocalFx'
 import { TakeCoachCard } from '../takes/TakeCoachCard'
@@ -76,6 +84,13 @@ export function Studio() {
   const projectRef = useRef(project)
   projectRef.current = project
   const [loaded, setLoaded] = useState(false)
+  /** Sing mode shows only what a singer needs; the full timeline is the same session underneath. */
+  const [view, setView] = useState<'sing' | 'full'>('full')
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const [settingUp, setSettingUp] = useState(false)
+  const [undoTakes, setUndoTakes] = useState<{ trackId: string; clips: Track['clips'] }[]>([])
+  const [micOpen, setMicOpen] = useState(false)
   const [matching, setMatching] = useState(false)
   const [matchAudio, setMatchAudio] = useState<AudioHandOff>()
   const buffers = useRef(new Map<string, AudioBuffer>())
@@ -127,6 +142,7 @@ export function Studio() {
       const fresh = base.tracks.every((track) => !track.clips.length)
       if (shared && fresh && shared !== base.genre && GENRES.some((genre) => genre.id === shared)) setProject(setGenre(base, shared))
       else if (saved) setProject(saved)
+      if (saved?.sing) setView('sing')
       setLoaded(true)
       const current = saved ?? projectRef.current
       setSelectedTrackId(armedTrack(current)?.id ?? current.tracks[0]?.id)
@@ -239,6 +255,7 @@ export function Studio() {
       await engine.record(current, playheadRef.current, deviceIdRef.current)
       setRecording(true)
       setPlaying(true)
+      setMicOpen(engine.micOpen)
       setSelectedTrackId(track.id)
       if (!devices.length) void navigator.mediaDevices?.enumerateDevices?.().then((list) => setDevices(list.filter((device) => device.kind === 'audioinput'))).catch(() => undefined)
     } catch (reason) {
@@ -268,7 +285,14 @@ export function Studio() {
         takes.push({ id: newId('take'), audioId, duration: samples.length / result.sampleRate, name: `Take ${existing + index + 1}`, createdAt: Date.now() })
       }
       // Saved right away (not debounced) so a take survives an immediate reload or closed tab.
-      const next = addTakes(projectRef.current, result.trackId, result.start, takes)
+      // Singing a part again in sing mode replaces that part; the old version is one Undo away.
+      const singing = viewRef.current === 'sing'
+      if (singing) {
+        const before = projectRef.current.tracks.find((candidate) => candidate.id === result.trackId)?.clips ?? []
+        setUndoTakes((list) => [...list, { trackId: result.trackId, clips: before }].slice(-20))
+      }
+      const base = singing ? clearRegion(projectRef.current, result.trackId, result.start, result.start + takes[takes.length - 1].duration) : projectRef.current
+      const next = addTakes(base, result.trackId, result.start, takes)
       projectRef.current = next
       setProject(next)
       void saveProject(next).catch(() => undefined)
@@ -433,7 +457,7 @@ export function Studio() {
 
   // ---- Export ----
   const mixModule = useRef<Promise<MixModule> | undefined>(undefined)
-  const exportAudio = useCallback(async (what: 'mix' | 'stems' | 'dawPack') => {
+  const exportAudio = useCallback(async (what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal') => {
     setError(undefined)
     try {
       // Finish a take in progress first, so it's saved and included in the export.
@@ -443,9 +467,13 @@ export function Studio() {
       engine.stop()
       setPlaying(false)
       const mix = await (mixModule.current ??= import('../../studio/engine/mixdown'))
-      setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
+      setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'vocal' || what === 'dryVocal' ? 'Rendering your vocal…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
+      // In sing mode the AI singer is only a guide, so it never ends up in the finished song.
+      const guideId = viewRef.current === 'sing' ? projectRef.current.sing?.guideId : undefined
       const result = what === 'mix'
-        ? await mix.exportMix(projectRef.current, engine.buffers)
+        ? await mix.exportMix(guideId ? updateTrack(projectRef.current, guideId, { mute: true }) : projectRef.current, engine.buffers)
+        : what === 'vocal' || what === 'dryVocal'
+          ? await mix.exportVocal(projectRef.current, engine.buffers, what === 'dryVocal')
         : what === 'dawPack'
           ? await (await import('../../export/engine/dawPackAudio')).exportStudioDawPack(projectRef.current, engine.buffers, (done, total) => setBusy(`Building DAW export pack… ${done}/${total}`))
           : await mix.exportStems(projectRef.current, engine.buffers, (done, total) => setBusy(`Rendering stems… ${done}/${total}`))
@@ -510,6 +538,110 @@ export function Studio() {
     buffers.current.clear()
     void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
   }, [])
+
+  // ---- Sing mode ----
+  const setUpSong = useCallback(async (request: SingRequest) => {
+    if (projectRef.current.tracks.some((track) => track.kind === 'vocal' && track.clips.length) && !window.confirm('Set up this song? It replaces the session in this browser, including your recordings. Export first if you want to keep them.')) return
+    setError(undefined)
+    setBusy('Opening your files…')
+    try {
+      const { decodeStored } = await loadEngineModule()
+      const parts = await readSunoFiles(request.files, (blob) => decodeStored({ kind: 'file', name: 'audio', blob }), (step) => setBusy(`${step}…`))
+      if (!parts.band || !parts.bandBlob) throw new Error('No music in those files. Add the stems zip, or the song as WAV or MP3.')
+      const inputOf = (buffer: AudioBuffer) => ({ sampleRate: buffer.sampleRate, channels: Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index)) })
+
+      setBusy('Listening for the tempo and key…')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      const fallback = defaultGuide(request.genre)
+      const heard = (() => { try { return mapBeat(inputOf(parts.band!), { beatsPerBar: 4, genreId: request.genre }) } catch { return undefined } })()
+      const bpm = Math.max(50, Math.min(240, Math.round(heard?.bpm ?? 120)))
+
+      setBusy('Lining up the lyrics…')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      const words = request.text.trim() || parts.words || ''
+      const timed = readTimedLyrics(words)
+      const text = timed?.text ?? words
+      const dict = await loadDict().catch(() => undefined)
+      const found = !timed && text && parts.lead ? timeLinesToVoice(linesToTime(text, dict), parts.lead.buffer.getChannelData(0), parts.lead.buffer.sampleRate) : undefined
+
+      setBusy('Reading the melody…')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      const notes = parts.lead ? notesFromVoice(parts.lead.buffer.getChannelData(0), parts.lead.buffer.sampleRate) : undefined
+
+      setBusy('Saving the song in this browser…')
+      engineRef.current?.stop()
+      setPlaying(false)
+      buffers.current.clear()
+      const keep = async (buffer: AudioBuffer, blob: Blob, name: string) => {
+        const audioId = newId('audio')
+        await saveAudio(audioId, { kind: 'file', name, blob }).catch(() => setError('Ready to sing, but this browser could not save the song for next time (storage full?).'))
+        addBuffer(audioId, buffer)
+        return { audioId, duration: buffer.duration }
+      }
+      let next = createSingProject({
+        name: request.title || parts.name,
+        genre: request.genre,
+        bpm,
+        guide: heard && heard.keyConfidence !== 'low' ? { ...fallback, root: heard.root, scale: heard.scale } : fallback,
+        band: await keep(parts.band, parts.bandBlob, 'band.wav'),
+        lead: parts.lead && await keep(parts.lead.buffer, parts.lead.blob, parts.lead.name),
+        backing: parts.backing && await keep(parts.backing.buffer, parts.backing.blob, parts.backing.name),
+        text,
+        times: timed?.times ?? found ?? [],
+        timesEstimated: !timed || timed.times.some((time) => time === null),
+        songId: parts.songId,
+        notes: notes?.length ? notes : undefined,
+      })
+      const voice = voiceTrack(next)
+      if (parts.lead && voice) {
+        try {
+          const match = analyzeVocalEffects(inputOf(parts.lead.buffer))
+          const preset = saveUserPreset(`${(request.title || parts.name).slice(0, 24)} singer`, easeCopiedChain(match, request.genre), 'Copied from the AI singer (an estimate), with the grit and reverb kept sensible.')
+          next = { ...applyPreset(next, voice.id, preset.id), referencePresetId: preset.id }
+        } catch { /* too little voice to copy: the genre's own preset stays */ }
+      }
+      next = { ...next, latencyMs: projectRef.current.latencyMs }
+      projectRef.current = next
+      setProject(next)
+      setUndoTakes([])
+      setSelectedTrackId(voice?.id)
+      setSelectedClip(undefined)
+      setPlayhead(0)
+      setSettingUp(false)
+      setView('sing')
+      void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
+      setNotice(parts.singerInBand ? 'Ready, but the AI singer is still in the music. Add the stems zip from Suno to take it out.' : text ? 'Ready. Play it once to check the words, then record.' : 'Ready. There were no lyrics, so add them in the full Studio.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not set up that song.')
+    } finally {
+      setBusy(undefined)
+    }
+  }, [addBuffer, loadEngineModule])
+
+  const undoTake = useCallback(() => {
+    const last = undoTakes.at(-1)
+    if (!last) return
+    update((current) => updateTrack(current, last.trackId, { clips: last.clips }))
+    setUndoTakes((list) => list.slice(0, -1))
+    setNotice('Took back your last recording.')
+  }, [undoTakes, update])
+
+  const getPitch = useCallback(() => engineRef.current?.micPitch(), [])
+  const checkMic = useCallback(async () => {
+    try {
+      const engine = await ensureEngine()
+      await engine.openMic(deviceIdRef.current)
+      setMicOpen(engine.micOpen)
+    } catch (reason) {
+      setError(micError(reason))
+    }
+  }, [ensureEngine])
+
+  // Fret's bar would sit on top of the record button, so it steps aside while you sing.
+  useEffect(() => {
+    document.body.toggleAttribute('data-sing', view === 'sing')
+    return () => document.body.removeAttribute('data-sing')
+  }, [view])
 
   // ---- Pitch correction ----
   const [tuning, setTuning] = useState(false)
@@ -718,6 +850,8 @@ export function Studio() {
     const guides = guideSong(report, times, { genreId: project.genre, root: guide.root, scale: guide.scale, voice: guide.voice, beatsPerBar: project.beatsPerBar, dict: lyricsDict, map: guide.map ? { ...guide.map, bpm: project.bpm } : undefined })
     return { report, times, guides, lines: report.lines.map((line) => line.text) }
   }, [lyrics, guide, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+  const tappedLines = lyricsView.lines.filter((_, index) => typeof lyrics.times[index] === 'number').length
+  const lyricsTiming = !tappedLines ? 'estimated' : tappedLines === lyricsView.lines.length ? 'tapped' : 'partly'
   const karaoke = lyrics.karaoke && lyricsView.lines.length ? lyricsView : undefined
   useGuideNotes(guide.notes, lyricsView.guides, lyricsView.times, project.bpm, getPosition, playing)
   // The first instrumental clip's audio, and where its first sample sits in the song.
@@ -766,8 +900,65 @@ export function Studio() {
   const bar = secondsPerBar(project.bpm, project.beatsPerBar)
   void bufferVersion
 
+  const messages = (
+    <>
+      {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
+      {(busy || notice) && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{busy ?? notice}</div>}
+    </>
+  )
+  const viewSwitch = (
+    <div role="group" aria-label="Studio view" className="flex w-fit gap-1 rounded-full bg-foreground/[0.06] p-1">
+      {([['sing', 'Sing a Suno song'], ['full', 'Full Studio']] as const).map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={view === id} disabled={recording} onClick={() => setView(id)} className={`rounded-full px-4 py-2 text-sm font-bold transition-colors disabled:opacity-50 ${view === id ? 'bg-foreground text-background' : 'text-foreground/65 hover:text-foreground'}`}>{label}</button>
+      ))}
+    </div>
+  )
+
+  if (view === 'sing') {
+    return (
+      <div className="space-y-5">
+        {(!project.sing || settingUp) && viewSwitch}
+        {messages}
+        {!project.sing || settingUp ? (
+          <>
+            {project.sing && <button type="button" onClick={() => setSettingUp(false)} className="text-sm font-bold text-primary underline">Back to {project.name}</button>}
+            <SingSetup genre={project.genre} busy={busy} onStart={(request) => void setUpSong(request)} />
+          </>
+        ) : (
+          <SingStage
+            switcher={viewSwitch}
+            project={project}
+            lines={lyricsView.report.lines}
+            times={lyricsView.times}
+            playing={playing}
+            recording={recording}
+            busy={busy}
+            micLevel={levels.mic}
+            micOpen={micOpen}
+            canUndo={undoTakes.length > 0}
+            getPosition={getPosition}
+            getPitch={getPitch}
+            onTogglePlay={togglePlay}
+            onToggleRecord={toggleRecord}
+            onSeek={seek}
+            onPlayFrom={playFrom}
+            onTimes={(times) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times } }))}
+            onTrack={onTrack}
+            onChain={(id, changes) => update((current) => updateChain(current, id, changes))}
+            onLatency={(latencyMs) => update((current) => ({ ...current, latencyMs }))}
+            onMicCheck={() => void checkMic()}
+            onUndo={undoTake}
+            onExport={(what) => void exportAudio(what)}
+            onOtherSong={() => { void stop(); setSettingUp(true) }}
+          />
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-5">
+      {viewSwitch}
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className={EYEBROW}>Studio · vocal booth</p>
@@ -833,8 +1024,7 @@ export function Studio() {
         {karaoke && <KaraokeStrip lines={karaoke.lines} times={karaoke.times} getPosition={getPosition} guides={karaoke.guides} />}
       </section>
 
-      {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
-      {(busy || notice) && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{busy ?? notice}</div>}
+      {messages}
       {!audioReady && project.tracks.every((track) => !track.clips.length) && (
         <section className="grid gap-4 rounded-3xl border border-dashed border-foreground/15 bg-foreground/[0.015] p-6 sm:grid-cols-[120px_minmax(0,1fr)] sm:items-center">
           <img src="/riffmancer-emblem.webp" width={120} height={120} alt="" className="emblem mx-auto hidden w-28 rounded-2xl sm:block" />
@@ -852,6 +1042,8 @@ export function Studio() {
         lyrics={project.lyrics?.text ?? ''}
         genre={project.genre}
         durationSeconds={length}
+        times={lyricsView.times}
+        timing={lyricsTiming}
         getSeconds={() => (engineRef.current && (engineRef.current.playing || engineRef.current.isRecording) ? engineRef.current.position : playheadRef.current)}
       />
       {project.tracks.some((track) => track.kind === 'instrumental' && track.clips.length) && (

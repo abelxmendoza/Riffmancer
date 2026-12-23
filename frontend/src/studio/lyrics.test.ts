@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currentLineIndex, deliveryTip, lineProgress, parseLyrics, placeLyrics } from './lyrics'
+import { currentLineIndex, deliveryTip, lineProgress, parseLyrics, placeLyrics, placeLyricsAt, readTimedLyrics } from './lyrics'
 import { draftLyrics, editLyrics, singingTip } from './lyricEdit'
 import { respondStudio } from '../assistant/studioBrain'
 
@@ -60,5 +60,28 @@ describe('Fret lyric editing (rule-based, honest)', () => {
     expect(respondStudio('check the rhyme in my lyrics', context)?.studioActions).toEqual([{ type: 'lyrics', op: 'rhyme' }])
     expect(respondStudio('write lyrics about the garage', context)?.studioActions).toEqual([{ type: 'draftLyrics', topic: 'the garage' }])
     expect(respondStudio('singing tips', context)?.text).toContain('🎤')
+  })
+})
+
+describe('shared karaoke timing', () => {
+  it('puts lines on the given start times and ends each where the next begins', () => {
+    const placed = placeLyricsAt(placeLyrics(TEXT, 40), [5, 9, 20, 30], false)
+    expect(placed.lines.map((line) => [line.start, line.end])).toEqual([[5, 9], [9, 20], [20, 30], [30, 34]])
+    expect(placed.estimated).toBe(false)
+    expect(placed.lines[currentLineIndex(placed, 21)].text).toBe('Big hook line')
+    expect(lineProgress(placed.lines[0], 2)).toBe(0)
+  })
+
+  it('keeps the estimate when the line counts differ', () => {
+    const estimate = placeLyrics(TEXT, 40)
+    expect(placeLyricsAt(estimate, [1, 2], false)).toBe(estimate)
+  })
+
+  it('reads times off pasted lines and leaves section headers alone', () => {
+    expect(readTimedLyrics('[Verse]\n[00:11.0] First line\nSecond line\n\n[Chorus]\n[01:02.5] Big hook line')).toEqual({
+      text: '[Verse]\nFirst line\nSecond line\n\n[Chorus]\nBig hook line',
+      times: [11, null, 62.5],
+    })
+    expect(readTimedLyrics(TEXT)).toBeUndefined()
   })
 })

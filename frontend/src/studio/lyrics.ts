@@ -1,3 +1,5 @@
+import { allLines, parseLyrics as parseSungLines } from '../lyrics/analyze'
+
 /**
  * Lyrics for the Studio sing-along view. Plain data and pure functions.
  *
@@ -24,8 +26,8 @@ export interface PlacedLine {
 export interface PlacedLyrics {
   lines: PlacedLine[]
   duration: number
-  /** Always true: placement is a layout estimate, never detected timing. */
-  estimated: true
+  /** False only when every line follows a time the singer set; otherwise a layout estimate. */
+  estimated: boolean
 }
 
 /** Parses lyric text. `[Verse]`, `[Chorus]` headers start sections; blank lines split too. */
@@ -116,6 +118,22 @@ export function placeLyrics(text: string, durationSeconds: number, genre = ''): 
   return { lines, duration, estimated: true }
 }
 
+/**
+ * Moves placed lines onto the start times the karaoke strip uses (tapped where tapped, else auto),
+ * so both displays show the same line. Falls back to the estimate if the line counts differ.
+ */
+export function placeLyricsAt(placed: PlacedLyrics, times: readonly number[], estimated: boolean): PlacedLyrics {
+  if (!placed.lines.length || times.length !== placed.lines.length) return placed
+  const lines = placed.lines.map((line, index) => {
+    const start = times[index]
+    const next = times[index + 1] ?? Math.max(start, Math.min(placed.duration, start + LAST_LINE_SECONDS))
+    return { ...line, start, end: Math.max(start, next) }
+  })
+  return { ...placed, lines, estimated }
+}
+
+const LAST_LINE_SECONDS = 4
+
 /** Index of the line being sung at `seconds` (-1 before the first line ends... never: clamps). */
 export function currentLineIndex(placed: PlacedLyrics, seconds: number): number {
   if (!placed.lines.length) return -1
@@ -127,6 +145,28 @@ export function currentLineIndex(placed: PlacedLyrics, seconds: number): number 
 export function lineProgress(line: PlacedLine, seconds: number): number {
   if (line.end <= line.start) return 1
   return Math.min(1, Math.max(0, (seconds - line.start) / (line.end - line.start)))
+}
+
+const TIME_STAMP = /^\s*\[(\d{1,3}):([0-5]?\d(?:\.\d{1,3})?)\]\s*(\S.*)$/
+
+/**
+ * Reads lyrics with a start time on each line (the LRC style, "[01:23.4] words"): returns the plain
+ * text and one time per sung line, null for lines without a stamp. Undefined when nothing is timed.
+ */
+export function readTimedLyrics(text: string): { text: string; times: (number | null)[] } | undefined {
+  const stamped = text.split(/\r?\n/).map((raw) => {
+    const match = raw.match(TIME_STAMP)
+    return match ? { text: match[3].trim(), time: Number(match[1]) * 60 + Number(match[2]) } : { text: raw, time: null }
+  })
+  if (!stamped.some((line) => line.time !== null)) return undefined
+  // Keep only sung lines, in the same order the rest of the Studio counts them.
+  let sung = 0
+  const times: (number | null)[] = []
+  const total = allLines(parseSungLines(stamped.map((line) => line.text).join('\n')))
+  for (const line of stamped) {
+    if (sung < total.length && line.text.trim() === total[sung].text.trim()) { times.push(line.time); sung++ }
+  }
+  return { text: stamped.map((line) => line.text).join('\n'), times }
 }
 
 export const STARTER_LYRICS = `[Verse]

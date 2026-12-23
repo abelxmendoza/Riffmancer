@@ -5,6 +5,7 @@ import { secondsPerBar, splitPasses, takeStartSample } from '../timing'
 import { CaptureNode, loadCaptureWorklet } from './capture'
 import { autoSteps, autoValueAt, dbToGain, type AutoPoint } from '../automation'
 import { MasterBus, VocalChainNode } from './chain'
+import { hzToMidi, yin } from '../tune/pitch'
 
 /**
  * Turns stored audio into an AudioBuffer. Works before audio has started (decoding doesn't need a
@@ -126,6 +127,8 @@ export class StudioEngine {
   private monitorTarget?: string
   private recording?: ActiveRecording
 
+  private ear?: Tone.Analyser
+
   private constructor(project: StudioProject) {
     this.master = new MasterBus(project.master, project.masterVolume)
     this.master.output.connect(this.masterMeter)
@@ -163,6 +166,18 @@ export class StudioEngine {
 
   get position() {
     return Tone.getTransport().seconds
+  }
+
+  /** The pitch coming into the mic right now, as a MIDI number, for the sing-along pitch lane. */
+  micPitch(): number | undefined {
+    if (!this.micStream) return undefined
+    if (!this.ear) { this.ear = new Tone.Analyser('waveform', 2048); this.micGain.connect(this.ear) }
+    const wave = this.ear.getValue() as Float32Array
+    let sum = 0
+    for (let i = 0; i < wave.length; i++) sum += wave[i] * wave[i]
+    if (Math.sqrt(sum / wave.length) < 0.008) return undefined
+    const hz = yin(wave, this.context.sampleRate)
+    return hz > 0 ? hzToMidi(hz) : undefined
   }
 
   get micOpen() {
@@ -333,6 +348,7 @@ export class StudioEngine {
   dispose() {
     this.stop()
     this.closeMic()
+    this.ear?.dispose()
     if (this.clickId !== undefined) Tone.getTransport().clear(this.clickId)
     for (const entry of this.players.values()) entry.player.unsync().dispose()
     for (const graph of this.graphs.values()) graph.dispose()
