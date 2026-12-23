@@ -6,7 +6,7 @@ import { clearRegion, createSingProject, easeCopiedChain, micAdvice, nudgeLine, 
 import { readSunoPage, stemKind, sunoIdFrom, sunoShareCode } from './sunoSong'
 import { notesFromVoice, placeWords } from './voiceNotes'
 
-const ID = '80426276-a0c4-4e85-9e65-04048d83bd3b'
+const ID = '11111111-2222-4333-8444-555555555555'
 const guide = { root: 2, scale: 'minor' as const, voice: 'low' as const, notes: false }
 const session = () => createSingProject({ name: 'Song', genre: 'darkwave', bpm: 121, guide, band: { audioId: 'b', duration: 60 }, lead: { audioId: 'l', duration: 60 }, backing: { audioId: 'k', duration: 60 }, text: 'one\ntwo', times: [1, 5], timesEstimated: true })
 const take = (id: string, duration: number) => ({ id, audioId: id, duration, name: id, createdAt: 0 })
@@ -28,10 +28,10 @@ describe('Suno files', () => {
     expect(readSunoPage('<title>x</title>')).toBeUndefined()
   })
   it('reads past the first verse, which is all the page shows', () => {
-    const whole = '[Intro – slow]\nThe city sleeps.\n\n[Verse 1]\nI built "machines"\nto understand'
+    const whole = '[Intro – slow]\nThe bus is late.\n\n[Verse 1]\nI took the "night bus"\nto nowhere'
     const size = new TextEncoder().encode(whole).length.toString(16)
     const push = (text: string) => `<script>self.__next_f.push([1,${JSON.stringify(text)}])</script>`
-    const page = `<title>Pit | Suno</title><h3>Lyrics</h3></div><p>[Intro – slow]\nThe city sleeps.</p>${push(`9f:T${size},`)}${push(whole)}${push('40:["$","$L9e"]')}`
+    const page = `<title>Bus | Suno</title><h3>Lyrics</h3></div><p>[Intro – slow]\nThe bus is late.</p>${push(`9f:T${size},`)}${push(whole)}${push('40:["$","$L9e"]')}`
     expect(readSunoPage(page)?.lyrics).toBe(whole)
   })
 })
@@ -78,7 +78,7 @@ describe('reading the AI singer', () => {
     expect(notes[1][0]).toBeCloseTo(2.5, 0)
   })
   it('lines up lyrics with separated phrases', () => {
-    const lines = linesToTime('[Verse]\nThe city sleeps tonight\nThe machines remain\n\n[Chorus]\nAnother night again')
+    const lines = linesToTime('[Verse]\nThe bus is late tonight\nThe rain keeps going\n\n[Chorus]\nAnother stop again')
     expect(lines.map((line) => line.breakBefore)).toEqual([2, 0, 2])
     const times = timeLinesToVoice(lines, sing([[2, 4, 57], [6, 8, 57], [12, 14, 57]], 16), RATE)!
     times.forEach((time, index) => expect(Math.abs(time - [2, 6, 12][index])).toBeLessThan(0.3))
