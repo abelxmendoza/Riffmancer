@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GET } from './suno'
 
-const ID = '80426276-a0c4-4e85-9e65-04048d83bd3b'
+const ID = '11111111-2222-4333-8444-555555555555'
 const ask = (query: string) => GET(new Request(`https://riffmancer.test/api/suno?${query}`))
 const page = '<title>Night Bus by someone | Suno</title><h3>Lyrics</h3></div><p>Hello</p>'
 afterEach(() => vi.unstubAllGlobals())

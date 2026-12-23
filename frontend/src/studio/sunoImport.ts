@@ -56,7 +56,7 @@ export async function readSunoFiles(files: File[], decode: (blob: Blob) => Promi
     }
   }
 
-  // Beside real stems, a file that names no instrument ("Bottomless Pit.wav") is the finished song.
+  // Beside real stems, a file that names no instrument ("Night Bus.wav") is the finished song.
   const hasStems = sources.some((source) => source.fromZip || source.kind === 'lead' || (source.kind === 'band' && namesAnInstrument(source.name)))
   if (hasStems) for (const source of sources) if (source.kind === 'band' && !source.fromZip && !namesAnInstrument(source.name)) source.kind = 'full'
   const pick = (kind: StemKind) => sources.filter((source) => source.kind === kind)
