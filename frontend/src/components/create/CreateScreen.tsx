@@ -32,6 +32,8 @@ import { SongCard } from './SongCard'
 import { CreateHeader } from './CreateHeader'
 import { isSaved, listSavedSongs, SAVE_SONG, SAVED_SONGS_EVENT, saveSong } from '../../song/savedSongs'
 import { BandStagePanel } from '../stage/BandStage'
+import { BandView } from './BandView'
+import { partInstrument } from '../../stage/instruments'
 import { getGuitarTuning } from '../../song/guitar'
 import { SongKitPanel } from './SongKitPanel'
 import { UnderTheHood, type HoodTab } from './UnderTheHood'
@@ -782,7 +784,8 @@ export function CreateScreen() {
           />
           {exportError && <p role="alert" className="alert-error">{exportError}</p>}
           {player.error && <p role="alert" className="alert-error">{player.error}</p>}
-          <BandStagePanel guitarStrings={getGuitarTuning(song.guitar?.tuning).strings} />
+          <BandView song={song} />
+          <BandStagePanel guitarStrings={getGuitarTuning(song.guitar?.tuning).strings} chordsOn={partInstrument(song, 'chords') === 'keys' ? 'keys' : 'guitar'} leadOn={partInstrument(song, 'lead') === 'guitar' ? 'guitar' : 'keys'} storageKey="riffmancer.create.band3d" defaultOpen={false} />
           {song.songKit && <SongKitPanel song={song} busy={busy} exporting={exporting} onPiece={(piece) => kitEdit({ type: 'song_kit', piece })} onDials={(dials) => kitEdit({ type: 'song_kit', dials })} onBandlab={() => void sendToBandlab()} />}
         </>
       ) : (

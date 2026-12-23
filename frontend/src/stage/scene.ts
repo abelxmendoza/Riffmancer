@@ -35,6 +35,9 @@ export interface StageOptions {
   colors: StageColors
   /** Guitar strings, lowest first (from the song's tuning). */
   guitarStrings?: number[]
+  /** Which instrument plays the chords and the lead (stage/instruments.ts). Default: guitar chords, keys lead. */
+  chordsOn?: 'guitar' | 'keys'
+  leadOn?: 'guitar' | 'keys'
 }
 
 const SEGMENTS = 48
@@ -284,8 +287,10 @@ export class BandScene {
       if (event.voice === 'kick') this.glow.intensity = 3 * event.velocity
       return
     }
-    if (event.part === 'lead') return this.handleKeys(event, time)
-    this.handleNeck(event.part === 'bass' ? this.bass : this.guitar, event, time)
+    if (event.part === 'bass') return this.handleNeck(this.bass, event, time)
+    const on = event.part === 'lead' ? (this.options.leadOn ?? 'keys') : (this.options.chordsOn ?? 'guitar')
+    if (on === 'keys') return this.handleKeys(event, time)
+    this.handleNeck(this.guitar, event, time)
   }
 
   private handleNeck(neck: Neck, event: Extract<StageEvent, { part: StagePart }>, time: number) {

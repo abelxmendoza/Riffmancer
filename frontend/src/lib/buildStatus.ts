@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-23a'
+export const STATUS_VERSION = '2026-12-23b'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -41,7 +41,8 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Learn the bass', detail: 'The fretboard, tab and finger numbers follow the song, but nobody has played along on a real bass yet. It does not listen to you play yet, and the easier difficulties are shown but the band still plays the full line.' },
       { title: 'Pitch correction (autotune)', detail: 'Subtle, Natural and Hard tuning in the Studio were tested on computer-made tones, not a real voice. It tunes after you stop recording, not live while you sing.' },
       { title: 'Jam with Fret', detail: 'In the Riff Lab, Fret listens to your bass, guitar or keys through the mic, finds your tempo, key and riff, and brings in drums and a second part that follow you. Tested only with a recorded test bass riff played through a fake mic, not with a real instrument, and the timing has not been checked by ear. Use headphones so the band doesn\'t feed back into the mic.' },
-      { title: '3D band view', detail: 'The drums, bass, guitar and keys on Create and Keys move with the notes. Checked only in a headless browser with software 3D, not on real screens or phones.' },
+      { title: '3D band view', detail: 'The drums, bass, guitar and keys on Create and Keys move with the notes. On Create it is behind "Show the band", and a guitar lead now plays on the guitar instead of the keys. Checked only in a headless browser with software 3D, not on real screens or phones.' },
+      { title: 'Follow along on Create', detail: 'Under the song, pick Bass, the chords or the lead to watch it on the instrument that plays it: a bass or guitar neck that slides to where the hand is, or a keys strip that scrolls to the notes. Which neck position it picks is a guess at an easy way to play it, not a real transcription, and synth parts always show on keys. Checked in a headless browser, not by a player.' },
       { title: 'Volume automation', detail: 'Drawing volume points in a track\'s A lane, and asking Fret to fade the song out or duck the beat, were tested with a fake mic and silent audio only, not checked by ear.' },
       { title: 'Editing takes', detail: 'Splitting clips to comp takes, trimming and fades were tested with a fake mic only.' },
       { title: 'Attachments', detail: 'Attaching audio, video and lyric sheets (TXT, DOCX, PDF) in Fret\'s chat was tested with small test files only. Getting audio from YouTube and other sites was tested against a stand-in, not the real sites.' },
