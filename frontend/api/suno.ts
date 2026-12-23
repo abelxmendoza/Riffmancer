@@ -1,4 +1,4 @@
-import { readSunoPage } from '../src/studio/sunoSong'
+import { readSunoPage } from '../src/studio/sunoSong.js'
 
 /**
  * The words of one Suno song, deployed as a Vercel function at /api/suno. The browser can't read
@@ -11,6 +11,7 @@ import { readSunoPage } from '../src/studio/sunoSong'
 
 export const maxDuration = 20
 
+// The .js in the import above is needed: Vercel runs this as a plain Node module.
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
 const MAX_HOPS = 4
 
