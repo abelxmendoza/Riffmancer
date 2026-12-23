@@ -11,6 +11,7 @@ from app.api.projects import router as projects_router
 from app.api.separation import router as separation_router
 from app.api.transcription import router as transcription_router
 from app.api.analysis import router as analysis_router
+from app.api.charts import router as charts_router
 from app.api.lyrics import router as lyrics_router
 from app.api.workspace import router as workspace_router
 from app.config import Settings
@@ -19,6 +20,7 @@ from app.services.audio import ffprobe_available
 from app.services.lyrics import LyricsProvider, LyricsService
 from app.services.project_repository import ProjectRepository
 from app.services.separation import DemucsSeparationProvider, SeparationManager, SeparationProvider
+from app.services.charts import ChartProvider, ChartService
 from app.services.transcription import BasicPitchProvider, TranscriptionManager, TranscriptionProvider
 from app.services.workspace import WorkspaceService
 
@@ -27,6 +29,7 @@ def create_app(
     settings: Settings | None = None,
     separation_provider: SeparationProvider | None = None,
     transcription_provider: TranscriptionProvider | None = None,
+    chart_provider: ChartProvider | None = None,
     analysis_provider: AnalysisProvider | None = None,
     lyrics_provider: LyricsProvider | None = None,
 ) -> FastAPI:
@@ -60,6 +63,7 @@ def create_app(
     app.state.transcription = transcription
     app.state.analysis = analysis
     app.state.lyrics = lyrics
+    app.state.charts = ChartService(projects, separation, chart_provider)
     app.state.workspace = workspace
     app.add_middleware(
         CORSMiddleware,
@@ -76,6 +80,7 @@ def create_app(
     app.include_router(links_router)
     app.include_router(analysis_router)
     app.include_router(lyrics_router)
+    app.include_router(charts_router)
     app.include_router(workspace_router)
 
     @app.get("/health")

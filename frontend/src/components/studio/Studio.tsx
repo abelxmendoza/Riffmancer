@@ -34,6 +34,9 @@ import { analyzeVocalEffects } from '../../studio/analysis/vocalMatch'
 import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
+import { analyzeVocalTake, type VocalTakeReport } from '../../practice/vocalAnalyzer'
+import { recipeToStudioChain } from '../../practice/vocalFx'
+import { TakeCoachCard } from '../takes/TakeCoachCard'
 import { pickPresets, presetFor } from '../../studio/presetPick'
 import { serverAvailable, splitWithServer } from '../../studio/vocalSplit'
 import { keyOfVoice, tuneAudio, tuneLabel, tuneSignature, type TuneAmount, type TuneSettings } from '../../studio/tune/tune'
@@ -91,6 +94,7 @@ export function Studio() {
   playheadRef.current = playhead
   const [selectedTrackId, setSelectedTrackId] = useState<string>()
   const [selectedClip, setSelectedClip] = useState<{ trackId: string; clipId: string }>()
+  const [coach, setCoach] = useState<{ takeId: string; report?: VocalTakeReport; applied?: string }>()
   const [zoom, setZoom] = useState(28)
   const [levels, setLevels] = useState({ master: -Infinity, mic: -Infinity })
   const [showSettings, setShowSettings] = useState(false)
@@ -936,6 +940,35 @@ export function Studio() {
               )
             })}
           </ul>
+          {clipInfo.track.chain && (() => {
+            const take = activeTake(clipInfo.clip)
+            const buffer = buffers.current.get(take.audioId)
+            const open = coach?.takeId === take.id
+            return (
+              <div className="mt-3 space-y-2">
+                {!open && buffer && (
+                  <button type="button" onClick={() => {
+                    setCoach({ takeId: take.id })
+                    window.setTimeout(() => setCoach({ takeId: take.id, report: analyzeVocalTake(buffer.getChannelData(0), buffer.sampleRate, { genreId: project.genre }) }), 30)
+                  }} className="rounded-full border border-secondary/50 px-3 py-1.5 text-xs font-bold text-secondary hover:bg-secondary hover:text-background">How did I do? (★ {take.name})</button>
+                )}
+                {open && !coach.report && <p role="status" className="text-xs text-foreground/55">Listening to {take.name}…</p>}
+                {open && coach.report && (
+                  <TakeCoachCard
+                    report={coach.report}
+                    takeName={take.name}
+                    appliedId={coach.applied}
+                    onClose={() => setCoach(undefined)}
+                    onApply={(recipe) => {
+                      update((current) => updateChain(current, clipInfo.track.id, recipeToStudioChain(recipe)))
+                      setCoach({ ...coach, applied: recipe.id })
+                      setNotice(`${recipe.label} is on ${clipInfo.track.name}. Fine-tune it under Voice.`)
+                    }}
+                  />
+                )}
+              </div>
+            )
+          })()}
           <p className="mt-3 text-xs text-foreground/45">The ★ take plays. Record again starting at this clip's position to add more takes, or turn on Loop to record several in a row. To comp, split the clip and pick a different ★ take for each part.</p>
           <div className="mt-4 grid gap-3 rounded-2xl border border-foreground/10 bg-background/40 p-3 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]" data-testid="clip-edit">
             <div className="flex flex-wrap items-center gap-2">

@@ -5,8 +5,10 @@ import { MicRecorder } from '../../audio/micRecorder'
 import { VOCAL_TONE_PRESETS, VocalPlaybackChain, type VocalTonePreset } from '../../audio/VocalChain'
 import { normalizeRecordedBlob } from '../../audio/wavEncoder'
 import { formatTime } from '../../lib/format'
+import { findVocalFxPreset, type VocalFxRecipe } from '../../practice/vocalFx'
 import {
   addTake,
+  analyzeStoredTake,
   getTakes,
   ingestTake,
   openProjectInStemLab,
@@ -16,28 +18,36 @@ import {
 } from '../../takes/store'
 import type { Project } from '../../types'
 import { projectTransport } from '../../workstation/transport'
+import type { VocalSongKey } from '../beatmaker/InstrumentTuner'
 import { PauseIcon, PlayIcon } from '../Icons'
 import { StatusBadge } from './StatusBadge'
+import { TakeCoachCard } from '../takes/TakeCoachCard'
 
 interface TakeComparisonPanelProps {
   project?: Project
   currentTime?: number
   metronomeBpm?: number
   overdubTrigger?: number
+  analyzeTrigger?: number
+  songKey?: VocalSongKey
+  genreId?: string
   onSeekProject?: (seconds: number) => void
 }
 
 /**
- * Practice Take Comparison & Synchronized Vocal Overdub panel:
+ * Practice Take Comparison, Synchronized Vocal Overdub, and Local Vocal Coach panel:
  * lets singers record vocal takes against the active song/loop with count-in,
- * audition Take A vs Take B with non-destructive VocalChain polish and latency trim,
- * and promote the best take into the local project library.
+ * analyze pitch/tone/delivery/phrasing locally, apply tailored non-destructive FX chains,
+ * audition Take A vs Take B with latency trim, and promote the best take.
  */
 export function TakeComparisonPanel({
   project,
   currentTime = 0,
   metronomeBpm = 120,
   overdubTrigger = 0,
+  analyzeTrigger = 0,
+  songKey,
+  genreId,
   onSeekProject,
 }: TakeComparisonPanelProps) {
   const [takes, setTakes] = useState<RecordedTake[]>(getTakes)
@@ -47,6 +57,7 @@ export function TakeComparisonPanel({
   const [withBacking, setWithBacking] = useState(true)
   const [overdubbing, setOverdubbing] = useState(false)
   const [countingIn, setCountingIn] = useState(false)
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const [overdubError, setOverdubError] = useState<string>()
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -80,6 +91,9 @@ export function TakeComparisonPanel({
   const takeA = takes.find((item) => item.id === slotA)
   const takeB = takes.find((item) => item.id === slotB)
 
+  const resolveTakeRecipe = (take: RecordedTake): VocalFxRecipe =>
+    take.vocalFx ?? findVocalFxPreset(take.vocalTone ?? 'clean')
+
   const stopAudition = () => {
     if (latencyTimerRef.current !== null) {
       window.clearTimeout(latencyTimerRef.current)
@@ -108,9 +122,9 @@ export function TakeComparisonPanel({
       })
       audioRef.current = el
     }
-    const tone: VocalTonePreset = take.vocalTone ?? 'clean'
+    const recipe = resolveTakeRecipe(take)
     if (!chainRef.current) chainRef.current = new VocalPlaybackChain()
-    chainRef.current.attach(audioRef.current, tone)
+    chainRef.current.attach(audioRef.current, recipe)
     chainRef.current.resume()
 
     const offsetMs = take.latencyOffsetMs ?? 0
@@ -134,6 +148,23 @@ export function TakeComparisonPanel({
     } else {
       startTakePlayback()
     }
+  }
+
+  const handleAnalyze = async (take: RecordedTake) => {
+    setOverdubError(undefined)
+    setAnalyzingId(take.id)
+    try {
+      await analyzeStoredTake(take.id, { songKey, genreId })
+    } catch (reason) {
+      setOverdubError(reason instanceof Error ? reason.message : 'Could not analyze vocal take.')
+    } finally {
+      setAnalyzingId(null)
+    }
+  }
+
+  const applyRecipe = (take: RecordedTake, recipe: VocalFxRecipe, slot: 'A' | 'B') => {
+    updateTakeSettings(take.id, { vocalFx: recipe })
+    if (playingSlot === slot) chainRef.current?.setRecipe(recipe)
   }
 
   const toggleOverdub = async () => {
@@ -202,11 +233,17 @@ export function TakeComparisonPanel({
     }
   }, [overdubTrigger])
 
+  useEffect(() => {
+    if (analyzeTrigger > 0 && takeA && !analyzingId) {
+      void handleAnalyze(takeA)
+    }
+  }, [analyzeTrigger])
+
   return (
     <section aria-label="Take comparison" className="rounded-2xl border border-foreground/10 bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-black text-foreground">Takes &amp; vocal overdub</h3>
+          <h3 className="text-sm font-black text-foreground">Your takes</h3>
           <StatusBadge status="ready-locally" />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -256,111 +293,146 @@ export function TakeComparisonPanel({
 
       {takes.length === 0 ? (
         <p className="mt-2.5 text-xs leading-5 text-foreground/55">
-          No takes recorded yet. Hit <strong className="text-foreground">Record vocal overdub</strong> to sing over the active track/loop, then A/B compare takes with Studio Clean or Live Room playback polish and latency trim.
+          No takes recorded yet. Hit <strong className="text-foreground">Record vocal overdub</strong> to sing over the active track/loop, then hit <strong className="text-foreground">How did I do?</strong> for a few tips and a sound made for your take.
         </p>
       ) : (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {([['A', takeA, slotA, setSlotA], ['B', takeB, slotB, setSlotB]] as const).map(([label, take, selectedId, setSelected]) => {
-            const takeProject = take && 'project' in take.ingest ? take.ingest.project : undefined
-            const activeTone: VocalTonePreset = take?.vocalTone ?? 'clean'
-            const latencyMs = take?.latencyOffsetMs ?? 0
-            return (
-              <div key={label} className="rounded-xl border border-foreground/10 bg-background/60 p-3">
-                <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-primary/15 px-2 py-0.5 font-mono text-xs font-black text-primary">Take {label}</span>
-                  <select
-                    aria-label={`Select Take ${label}`}
-                    value={selectedId}
-                    onChange={(event) => setSelected(event.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-foreground/15 bg-surface px-2 py-1 text-xs text-foreground"
-                  >
-                    <option value="">Choose a take…</option>
-                    {takes.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} ({formatTime(item.durationSeconds)})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+        <div className="mt-3 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([['A', takeA, slotA, setSlotA], ['B', takeB, slotB, setSlotB]] as const).map(([label, take, selectedId, setSelected]) => {
+              const takeProject = take && 'project' in take.ingest ? take.ingest.project : undefined
+              const activeRecipe = take ? resolveTakeRecipe(take) : undefined
+              const activeTone: VocalTonePreset = take?.vocalTone ?? 'clean'
+              const latencyMs = take?.latencyOffsetMs ?? 0
+              const isAnalyzing = Boolean(take && analyzingId === take.id)
+              return (
+                <div key={label} className="rounded-xl border border-foreground/10 bg-background/60 p-3">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-md bg-primary/15 px-2 py-0.5 font-mono text-xs font-black text-primary">Take {label}</span>
+                    <select
+                      aria-label={`Select Take ${label}`}
+                      value={selectedId}
+                      onChange={(event) => setSelected(event.target.value)}
+                      className="min-w-0 flex-1 rounded-lg border border-foreground/15 bg-surface px-2 py-1 text-xs text-foreground"
+                    >
+                      <option value="">Choose a take…</option>
+                      {takes.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} ({formatTime(item.durationSeconds)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                {take && (
-                  <div className="mt-2.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Vocal playback tone Take ${label}`}>
-                      {VOCAL_TONE_PRESETS.map((tone) => (
+                  {take && (
+                    <div className="mt-2.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Vocal playback tone Take ${label}`}>
+                        {VOCAL_TONE_PRESETS.map((tone) => {
+                          const selected = activeRecipe?.id === tone.id || (!take.vocalFx && activeTone === tone.id)
+                          return (
+                            <button
+                              key={tone.id}
+                              type="button"
+                              aria-pressed={selected}
+                              title={tone.description}
+                              onClick={() => {
+                                updateTakeSettings(take.id, { vocalTone: tone.id as VocalTonePreset })
+                                if (playingSlot === label) chainRef.current?.setRecipe(tone)
+                              }}
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                                selected
+                                  ? 'bg-primary text-background'
+                                  : 'border border-foreground/15 text-foreground/60 hover:text-foreground'
+                              }`}
+                            >
+                              {tone.label}
+                            </button>
+                          )
+                        })}
+                        {activeRecipe && !VOCAL_TONE_PRESETS.some((p) => p.id === activeRecipe.id) && (
+                          <span className="rounded-full border border-secondary/40 bg-secondary/15 px-2 py-0.5 text-[10px] font-bold text-secondary">
+                            FX: {activeRecipe.label}
+                          </span>
+                        )}
+                      </div>
+
+                      <label className="flex items-center gap-2 text-[10px] text-foreground/55">
+                        <span className="w-16 shrink-0">Sync trim</span>
+                        <input
+                          aria-label={`Sync trim Take ${label}`}
+                          type="range"
+                          min={-200}
+                          max={200}
+                          step={10}
+                          value={latencyMs}
+                          onChange={(event) => updateTakeSettings(take.id, { latencyOffsetMs: Number(event.target.value) })}
+                          className="flex-1 accent-primary"
+                        />
+                        <span className="w-12 text-right font-mono text-[10px] font-bold text-foreground/80">
+                          {latencyMs > 0 ? `+${latencyMs}` : latencyMs}ms
+                        </span>
+                      </label>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
-                          key={tone.id}
                           type="button"
-                          aria-pressed={activeTone === tone.id}
-                          title={tone.description}
-                          onClick={() => {
-                            updateTakeSettings(take.id, { vocalTone: tone.id })
-                            if (playingSlot === label) chainRef.current?.setPreset(tone.id)
-                          }}
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
-                            activeTone === tone.id
+                          onClick={() => audition(label, take)}
+                          aria-label={playingSlot === label ? `Pause Take ${label}` : `Play Take ${label}`}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                            playingSlot === label
                               ? 'bg-primary text-background'
-                              : 'border border-foreground/15 text-foreground/60 hover:text-foreground'
+                              : 'border border-foreground/15 text-foreground/80 hover:border-primary hover:text-primary'
                           }`}
                         >
-                          {tone.label}
+                          {playingSlot === label ? <PauseIcon className="h-3 w-3" /> : <PlayIcon className="h-3 w-3" />}
+                          {playingSlot === label ? 'Stop' : `Audition ${label}`}
                         </button>
-                      ))}
-                    </div>
-
-                    <label className="flex items-center gap-2 text-[10px] text-foreground/55">
-                      <span className="w-16 shrink-0">Sync trim</span>
-                      <input
-                        aria-label={`Sync trim Take ${label}`}
-                        type="range"
-                        min={-200}
-                        max={200}
-                        step={10}
-                        value={latencyMs}
-                        onChange={(event) => updateTakeSettings(take.id, { latencyOffsetMs: Number(event.target.value) })}
-                        className="flex-1 accent-primary"
-                      />
-                      <span className="w-12 text-right font-mono text-[10px] font-bold text-foreground/80">
-                        {latencyMs > 0 ? `+${latencyMs}` : latencyMs}ms
-                      </span>
-                    </label>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => audition(label, take)}
-                        aria-label={playingSlot === label ? `Pause Take ${label}` : `Play Take ${label}`}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition ${
-                          playingSlot === label
-                            ? 'bg-primary text-background'
-                            : 'border border-foreground/15 text-foreground/80 hover:border-primary hover:text-primary'
-                        }`}
-                      >
-                        {playingSlot === label ? <PauseIcon className="h-3 w-3" /> : <PlayIcon className="h-3 w-3" />}
-                        {playingSlot === label ? 'Stop' : `Audition ${label}`}
-                      </button>
-                      {!takeProject ? (
                         <button
                           type="button"
-                          onClick={() => void ingestTake(take.id)}
-                          className="rounded-full border border-primary/40 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary hover:text-background"
+                          disabled={isAnalyzing}
+                          aria-label={`How did I do on Take ${label}?`}
+                          onClick={() => void handleAnalyze(take)}
+                          className="rounded-full border border-secondary/40 bg-secondary/10 px-2.5 py-1 text-[11px] font-bold text-secondary transition hover:bg-secondary hover:text-background disabled:opacity-50"
                         >
-                          Promote to project
+                          {isAnalyzing ? 'Listening…' : take.vocalReport ? 'Check again' : 'How did I do?'}
                         </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openProjectInStemLab(takeProject.id)}
-                          className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold text-background"
-                        >
-                          Open project →
-                        </button>
-                      )}
+                        {!takeProject ? (
+                          <button
+                            type="button"
+                            onClick={() => void ingestTake(take.id)}
+                            className="rounded-full border border-primary/40 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary hover:text-background"
+                          >
+                            Promote
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openProjectInStemLab(takeProject.id)}
+                            className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-bold text-background"
+                          >
+                            Open →
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {(() => {
+            const coachedSlot: 'A' | 'B' | null = takeA?.vocalReport ? 'A' : takeB?.vocalReport ? 'B' : null
+            const coachedTake = coachedSlot === 'A' ? takeA : coachedSlot === 'B' ? takeB : undefined
+            if (!coachedTake || !coachedSlot || !coachedTake.vocalReport) return null
+            return (
+              <TakeCoachCard
+                report={coachedTake.vocalReport}
+                takeName={`Take ${coachedSlot}`}
+                appliedId={resolveTakeRecipe(coachedTake).id}
+                onApply={(fx) => applyRecipe(coachedTake, fx, coachedSlot)}
+              />
             )
-          })}
+          })()}
         </div>
       )}
     </section>

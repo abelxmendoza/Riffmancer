@@ -1,4 +1,4 @@
-import type { LyricLine, Project, ProjectAnalysis, ProjectLyrics, SeparationJob, StemName, TranscriptionJob } from '../types'
+import type { ChartTarget, LyricLine, Project, ProjectAnalysis, ProjectChart, ProjectLyrics, SeparationJob, StemName, TranscribedNote, TranscriptionJob } from '../types'
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -129,3 +129,35 @@ export async function saveLyrics(projectId: string, lines: LyricLine[]): Promise
   if (!response.ok) throw new Error(await readError(response))
   return response.json() as Promise<ProjectLyrics>
 }
+
+export async function getChart(projectId: string, target: ChartTarget): Promise<ProjectChart | null> {
+  const response = await fetch(`/api/projects/${projectId}/charts/${target}`)
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectChart>
+}
+
+export async function transcribeChart(projectId: string, target: ChartTarget, tuningId?: string): Promise<ProjectChart> {
+  const query = tuningId ? `?tuning_id=${encodeURIComponent(tuningId)}` : ''
+  const response = await fetch(`/api/projects/${projectId}/charts/${target}${query}`, { method: 'POST' })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectChart>
+}
+
+export async function saveChart(
+  projectId: string,
+  target: ChartTarget,
+  notes: TranscribedNote[],
+  tuningId?: string,
+): Promise<ProjectChart> {
+  const response = await fetch(`/api/projects/${projectId}/charts/${target}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tuning_id: tuningId, notes }),
+  })
+  if (!response.ok) throw new Error(await readError(response))
+  return response.json() as Promise<ProjectChart>
+}
+
+export const chartMidiUrl = (projectId: string, target: ChartTarget, bpm = 120): string =>
+  `/api/projects/${projectId}/charts/${target}/midi?bpm=${Math.round(bpm)}`

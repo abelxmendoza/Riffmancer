@@ -15,6 +15,7 @@ vi.mock('../services/api', () => ({
 
 import {
   addTake,
+  analyzeStoredTake,
   consumePendingProjectId,
   deleteTake,
   getAutoIngest,
@@ -237,5 +238,28 @@ describe('takes store', () => {
 
     updateTakeSettings(take.id, { latencyOffsetMs: -500 })
     expect(getTakes()[0].latencyOffsetMs).toBe(-200)
+  })
+
+  it('runs local vocal DSP analysis on a stored take and attaches report + custom FX', async () => {
+    const take = addTake({
+      blob: new Blob(['vox'], { type: 'audio/wav' }),
+      extension: 'wav',
+      mimeType: 'audio/wav',
+      durationSeconds: 2,
+      source: 'mic',
+    })
+
+    const sampleRate = 22_050
+    const samples = new Float32Array(sampleRate * 2)
+    for (let i = 0; i < samples.length; i += 1) {
+      samples[i] = 0.25 * Math.sin((2 * Math.PI * 220 * i) / sampleRate)
+    }
+
+    const report = await analyzeStoredTake(take.id, { genreId: 'post-punk' }, async () => ({ samples, sampleRate }))
+    expect(report.pitch.lowNote).toBe('A3')
+    expect(getTakes()[0].vocalReport?.pitch.lowNote).toBe('A3')
+
+    updateTakeSettings(take.id, { vocalFx: report.recommendedFx[0] })
+    expect(getTakes()[0].vocalFx?.id).toBe('tailored')
   })
 })

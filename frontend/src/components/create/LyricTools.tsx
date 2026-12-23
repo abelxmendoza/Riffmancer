@@ -1,3 +1,4 @@
+import { GUIDE_VOICES, loadGuideVoice, saveGuideVoice, type GuideVoiceKind } from '../../audio/guideVoice'
 import { useRef, useState } from 'react'
 import type { Dict } from '../../lyrics/words'
 import { sectionGuide } from '../../song/lyricGuide'
@@ -10,7 +11,7 @@ interface Player {
   playing: boolean
   stop: () => void
   setLoopSection: (index: number | undefined) => void
-  playGuide: (section: number, notes: { beat: number; beats: number; midi: number | null }[], beats: number) => Promise<void>
+  playGuide: (section: number, notes: { beat: number; beats: number; midi: number | null }[], beats: number, voice?: GuideVoiceKind) => Promise<void>
   playFrom: (section: number) => Promise<number>
 }
 
@@ -30,6 +31,7 @@ export function LyricTools({ song, section, player, dict, onChange, guiding, onG
   onGuiding: (on: boolean) => void
 }) {
   const [mumble, setMumble] = useState<Mumble>({ state: 'idle' })
+  const [voice, setVoice] = useState<GuideVoiceKind>(loadGuideVoice)
   const cancel = useRef<() => void>(undefined)
   const lines = lyricLines(song.sections[section]?.lyrics)
   const written = lines.filter(Boolean).length
@@ -40,7 +42,13 @@ export function LyricTools({ song, section, player, dict, onChange, guiding, onG
     if (guiding) { player.stop(); player.setLoopSection(undefined); onGuiding(false); return }
     const guide = sectionGuide(song, section, dict)
     onGuiding(true)
-    await player.playGuide(section, guide.notes, guide.beats)
+    await player.playGuide(section, guide.notes, guide.beats, voice)
+  }
+
+  const pickVoice = (next: GuideVoiceKind) => {
+    setVoice(next)
+    saveGuideVoice(next)
+    if (guiding) { const guide = sectionGuide(song, section, dict); void player.playGuide(section, guide.notes, guide.beats, next) }
   }
 
   const record = async (check = false) => {
@@ -106,6 +114,12 @@ export function LyricTools({ song, section, player, dict, onChange, guiding, onG
           className={`rounded-full border px-3 py-1.5 text-xs font-bold ${guiding ? 'border-secondary bg-secondary text-background' : 'border-primary/50 text-primary hover:bg-primary hover:text-background'} disabled:opacity-40`}>
           {guiding ? '■ Stop' : '▶ Hear it'}
         </button>
+        <label className="flex items-center gap-1 text-[11px] font-bold text-foreground/55" title="How the guide melody sings">
+          <span className="sr-only">Guide voice</span>
+          <select value={voice} onChange={(event) => pickVoice(event.target.value as GuideVoiceKind)} aria-label="Guide voice" className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-[11px] font-bold text-foreground/75">
+            {GUIDE_VOICES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+        </label>
         <button type="button" onClick={() => void record()} disabled={mumble.state === 'thinking' || (mumble.state === 'recording' && mumble.check)}
           className={`rounded-full border px-3 py-1.5 text-xs font-bold ${mumble.state === 'recording' && !mumble.check ? 'border-red-400 bg-red-500/20 text-red-200' : 'border-secondary/60 text-secondary hover:bg-secondary hover:text-background'} disabled:opacity-40`}>
           {mumble.state === 'recording' && !mumble.check ? `● Mumbling… ${mumble.left}s (stop)` : mumble.state === 'thinking' ? 'Listening back…' : '🎙️ Mumble it'}

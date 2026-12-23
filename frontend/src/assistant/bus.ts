@@ -233,6 +233,8 @@ export type PracticeAction =
   | { type: 'extractLyrics' }
   | { type: 'openVocalTuner' }
   | { type: 'startVocalOverdub' }
+  | { type: 'analyzeVocalTake' }
+  | { type: 'transcribeChart'; target?: 'bass' | 'guitar' }
 
 let practiceHandler: ((action: PracticeAction) => void) | undefined
 const practiceQueue: PracticeAction[] = []

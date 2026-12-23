@@ -2,7 +2,8 @@ import type { PracticeAction } from './bus'
 
 /**
  * Fret's words on the Practice page: stem focus ("karaoke", "vocals only", "mute the bass"), pitch
- * ("drop 2 semitones"), speed ("slow it to 75%"), lyrics, the vocal pitch guide and vocal overdubs.
+ * ("drop 2 semitones"), speed ("slow it to 75%"), lyrics, the vocal pitch guide, vocal overdubs,
+ * "how did I do?" on your latest take and bass/guitar tab.
  * Pure: returns what to do and what to say; the Practice page carries it out.
  */
 export function practiceCommand(input: string): { actions: PracticeAction[]; said: string } | undefined {
@@ -50,6 +51,17 @@ export function practiceCommand(input: string): { actions: PracticeAction[]; sai
   if (/\b(extract|transcribe|get|detect|find)\b.*\blyrics?\b/.test(text)) { actions.push({ type: 'extractLyrics' }); said.push('started pulling the lyrics out of the vocals on your computer') }
   if (/\b(vocal (tuner|pitch guide)|check my pitch|am i (in tune|on pitch))\b/.test(text)) { actions.push({ type: 'openVocalTuner' }); said.push('opened the vocal pitch guide') }
   if (/\boverdub\b|\brecord (my )?(vocals?|singing) over (it|this|the song)\b/.test(text)) { actions.push({ type: 'startVocalOverdub' }); said.push('started a vocal overdub in time with the song') }
+
+  if (/\bhow (did|do) i (do|sound)\b|\bvocal coach\b|\b(check|analy[sz]e|rate|review|coach)\b.*\b(take|vocals?|singing)\b/.test(text)) {
+    actions.push({ type: 'analyzeVocalTake' })
+    said.push('listening to your latest take: tips and a suggested sound are in Your takes')
+  }
+  const tabFor = text.match(/\b(?:tab(?: out| it)?|transcribe|chart)\b.*\b(bass|guitar)\b|\b(bass|guitar) (?:tabs?|chart)\b/)
+  if (tabFor) {
+    const target = (tabFor[1] ?? tabFor[2]) as 'bass' | 'guitar'
+    actions.push({ type: 'transcribeChart', target })
+    said.push(`opened Tab and started writing out the ${target} from this song`)
+  }
 
   if (!actions.length) return undefined
   const sentence = said.join(', ')
