@@ -6,7 +6,7 @@
 
 export const STATUS_UPDATED = '2026-12-14'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-23f'
+export const STATUS_VERSION = '2026-12-23g'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -35,6 +35,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     items: [
       { title: 'MIDI keyboards', detail: 'Built on Web MIDI and tested only with simulated key presses. Needs Chrome or Edge; Safari and Firefox do not support MIDI.' },
       { title: 'Microphones', detail: 'Studio vocal recording, the latency fix and Riff Lab recording were tested only with a fake mic.' },
+      { title: 'Sing a Suno song', detail: 'Tried with one real Suno song and a fake mic. Line times and the melody lane are estimates from the AI singer (octaves are the least certain, so scoring ignores them), and the copied vocal sound is a starting point, not a match. Fetching lyrics reads the song\'s public Suno page and stops working if Suno changes it; pasting them always works.' },
       { title: 'Real instruments', detail: 'Riff Lab note and tab detection was tested on computer-made audio, not a real guitar, bass or voice.' },
       { title: 'Real songs', detail: '"Make one like a song you love", copying a song\'s vocal or instrument sound, muting a song\'s vocals and stems to MIDI were tested on computer-made audio. Tempo, key and sound are estimates and can be off.' },
       { title: 'Rock kinds, new metal kinds, acoustic guitar', detail: 'Classic, hard, blues, grunge, stoner, alt, garage and southern rock, five more metal kinds (melodic death, deathcore, grindcore, sludge, industrial) and the strummed or fingerpicked acoustic guitar were checked in a headless browser for levels and errors, but nobody has listened to them yet.' },

@@ -1,0 +1,262 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { MACROS, macroValue, setMacro } from '../../studio/macros'
+import type { VocalChain } from '../../studio/presets'
+import { activeTake, projectDuration, type StudioProject, type Track } from '../../studio/project'
+import { micAdvice, nudgeAll, nudgeLine, voiceTrack } from '../../studio/singMode'
+import { clock } from '../../studio/timing'
+import { Slider } from '../beatmaker/Slider'
+import { Menu } from '../ui/Menu'
+import { PlayButton } from '../ui/PlayButton'
+import { SingHighway } from './SingHighway'
+
+export interface SingLine { text: string; section: string }
+
+interface SingStageProps {
+  /** The switch between sing mode and the full Studio. */
+  switcher: ReactNode
+  project: StudioProject
+  lines: SingLine[]
+  times: number[]
+  playing: boolean
+  recording: boolean
+  busy?: string
+  micLevel: number
+  micOpen: boolean
+  canUndo: boolean
+  getPosition: () => number
+  getPitch: () => number | undefined
+  onTogglePlay: () => void
+  onToggleRecord: () => void
+  onSeek: (seconds: number) => void
+  onPlayFrom: (seconds: number) => void
+  onTimes: (times: number[]) => void
+  onTrack: (id: string, changes: Partial<Track>) => void
+  onChain: (id: string, changes: Partial<VocalChain>) => void
+  onLatency: (ms: number) => void
+  onMicCheck: () => void
+  onUndo: () => void
+  onExport: (what: 'vocal' | 'dryVocal' | 'mix') => void
+  onOtherSong: () => void
+}
+
+/** Seconds of quiet before a line that are worth counting down. */
+const COUNTDOWN = 4
+/** Starting a little before a line gives you a breath. */
+const LEAD_IN = 3
+
+/** The song position, re-rendered about 15 times a second. */
+function useSeconds(getPosition: () => number): number {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    let frame = 0
+    const loop = () => {
+      const now = Math.round(getPosition() * 15) / 15
+      setSeconds((last) => (last === now ? last : now))
+      frame = requestAnimationFrame(loop)
+    }
+    frame = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(frame)
+  }, [getPosition])
+  return seconds
+}
+
+function GuideFader({ label, hint, track, onTrack }: { label: string; hint: string; track?: Track; onTrack: SingStageProps['onTrack'] }) {
+  if (!track) return null
+  const value = track.mute ? 0 : Math.max(1, Math.min(100, Math.round(((track.volume + 36) / 36) * 100)))
+  return (
+    <Slider label={label} value={value} min={0} max={100} step={1} display={value ? `${value}%` : 'Off'} hint={hint}
+      onChange={(next) => onTrack(track.id, next < 1 ? { mute: true } : { mute: false, volume: Math.round((next / 100) * 36 - 36) })} />
+  )
+}
+
+/** Sing mode: the words big, one record button, and only the controls a singer needs. */
+export function SingStage(props: SingStageProps) {
+  const { project, lines, times, playing, recording, busy, micLevel, micOpen, canUndo, getPosition, onTimes, onSeek, onPlayFrom } = props
+  const seconds = useSeconds(getPosition)
+  const [panel, setPanel] = useState<'timing' | 'sound' | 'mic'>()
+  const voice = voiceTrack(project)
+  const guide = project.tracks.find((track) => track.id === project.sing?.guideId)
+  const backing = project.tracks.find((track) => track.id === project.sing?.backingId)
+  const duration = useMemo(() => projectDuration(project), [project])
+  const notes = project.sing?.notes
+
+  let current = -1
+  while (current + 1 < times.length && times[current + 1] <= seconds + 0.02) current++
+  const start = times[current] ?? 0
+  const next = times[current + 1]
+  const wait = next === undefined ? Infinity : next - seconds
+  // A long line-to-line gap is an instrumental break: clear the old line and count the singer in.
+  const resting = current < 0 || (next !== undefined && next - start > 9 && seconds - start > 6)
+  const shown = resting ? current + 1 : current
+  const fill = resting ? 0 : Math.min(1, Math.max(0, (seconds - start) / Math.max(0.4, Math.min(next === undefined ? 4 : next - start, 7))))
+
+  // Tapping: each press says "this line starts now".
+  const [tapping, setTapping] = useState(false)
+  const tapAt = useRef(0)
+  const timesRef = useRef(times)
+  timesRef.current = times
+  const tap = () => {
+    const index = tapAt.current
+    if (index >= timesRef.current.length) { setTapping(false); return }
+    const now = Math.round(getPosition() * 100) / 100
+    // Lines not reached yet move along so they always stay after this one.
+    const late = timesRef.current[index + 1] !== undefined && timesRef.current[index + 1] <= now ? now + 0.5 - timesRef.current[index + 1] : 0
+    onTimes(timesRef.current.map((time, i) => (i === index ? Math.max(now, (timesRef.current[index - 1] ?? -0.1) + 0.1) : i > index ? Math.round((time + late) * 100) / 100 : time)))
+    tapAt.current = index + 1
+  }
+  const tapRef = useRef(tap)
+  tapRef.current = tap
+  useEffect(() => {
+    if (!tapping) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' && event.key !== 'Enter') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) tapRef.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [tapping])
+  useEffect(() => { if (!playing) setTapping(false) }, [playing])
+  const startTapping = () => {
+    const from = Math.max(0, shown)
+    tapAt.current = from
+    onPlayFrom(Math.max(0, times[from] - LEAD_IN))
+    setTapping(true)
+  }
+
+  // The loudest moment of the last few seconds, for the mic check.
+  const peak = useRef({ level: -Infinity, at: 0 })
+  const nowMs = Date.now()
+  if (micLevel >= peak.current.level || nowMs - peak.current.at > 4000) peak.current = { level: micLevel, at: nowMs }
+  const advice = micAdvice(peak.current.level)
+  const adviceTone = { wait: 'text-foreground/65', low: 'text-amber-400', good: 'text-primary', hot: 'text-red-400' }[advice.tone]
+
+  const sections = lines.flatMap((line, index) => (index === 0 || line.section !== lines[index - 1].section ? [{ name: line.section.split(/\s[–-]\s/)[0], index }] : []))
+  const inSection = sections.filter((section) => section.index <= Math.max(0, shown)).at(-1)
+  const takes = voice?.clips ?? []
+  const toggle = (id: typeof panel) => setPanel((open) => (open === id ? undefined : id))
+  const tabClass = (id: typeof panel) => `rounded-full px-4 py-2 text-sm font-bold transition-colors ${panel === id ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`
+  const small = 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
+
+  return (
+    <section aria-label="Sing" className="pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
+          {props.switcher}
+          <h1 className="min-w-0 truncate font-display text-xl font-black uppercase text-foreground sm:text-2xl">{project.name}</h1>
+        </div>
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={props.onOtherSong} disabled={recording} className={small}>Another song</button>
+          <Menu label="Export" items={[
+            { label: 'My vocal for Suno', hint: 'Your voice with effects, in time with the stems', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
+            { label: 'My vocal, no effects', hint: 'For mixing somewhere else', onClick: () => props.onExport('dryVocal'), disabled: Boolean(busy) || !takes.length },
+            { label: 'Finished song', hint: 'The band and your voice, without the AI singer', onClick: () => props.onExport('mix'), disabled: Boolean(busy) },
+          ]} />
+        </div>
+      </div>
+
+      {sections.length > 1 && (
+        <nav aria-label="Parts of the song" className="mt-4 flex gap-1 overflow-x-auto pb-1">
+          {sections.map((section) => (
+            <button key={section.index} type="button" disabled={recording} onClick={() => onSeek(Math.max(0, times[section.index] - LEAD_IN))} aria-current={inSection?.index === section.index || undefined}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors disabled:cursor-default ${inSection?.index === section.index ? 'bg-primary/20 text-primary' : 'text-foreground/55 hover:text-foreground'}`}>{section.name}</button>
+          ))}
+        </nav>
+      )}
+
+      {/* The melody and the words */}
+      <div className={`relative mt-3 grid ${notes ? '' : 'min-h-[46vh]'} content-center overflow-hidden rounded-3xl px-5 py-5 text-center transition-colors duration-500 sm:px-10 ${recording ? 'bg-red-500/10 ring-2 ring-red-500/60' : 'bg-foreground/[0.04]'}`}>
+        {lines.length ? (
+          <>
+            {notes && <SingHighway notes={notes} lines={lines} times={times} duration={duration} playing={playing} micOpen={micOpen} latencyMs={project.latencyMs} getPosition={getPosition} getPitch={props.getPitch} />}
+            {!notes && <p className="min-h-7 text-lg text-foreground/30 sm:text-xl">{shown > 0 ? lines[shown - 1].text : ''}</p>}
+            <p data-testid="sing-line" className={`relative mx-auto my-4 max-w-5xl text-balance font-black leading-[1.12] ${notes ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-6xl'}`}>
+              <span className={resting ? 'text-foreground/45' : 'text-foreground/35'}>{lines[shown]?.text ?? ''}</span>
+              <span aria-hidden className="absolute inset-0 text-primary" style={{ clipPath: `inset(-10% ${100 - fill * 100}% -10% 0)` }}>{lines[shown]?.text ?? ''}</span>
+            </p>
+            <p className="min-h-8 text-xl font-semibold text-foreground/60 sm:text-2xl">{lines[shown + 1]?.text ?? ''}</p>
+            <p className="mt-3 h-6 font-mono text-sm text-foreground/65" role="timer" aria-live="off">
+              {resting && Number.isFinite(wait) ? (wait <= COUNTDOWN ? `Sing in ${Math.max(1, Math.ceil(wait))}` : `Next line in ${Math.ceil(wait)} s`) : ''}
+            </p>
+          </>
+        ) : <p className="text-lg text-foreground/65">No lyrics yet. Open the full Studio to add them, or choose another song.</p>}
+      </div>
+
+      {/* Where you are, and what you've recorded */}
+      <div className="mt-4">
+        <div className="relative h-8">
+          <div className="absolute inset-x-0 top-3 h-2 overflow-hidden rounded-full bg-foreground/10">
+            <div className="h-full bg-foreground/40" style={{ width: `${duration ? Math.min(100, (seconds / duration) * 100) : 0}%` }} />
+          </div>
+          {duration > 0 && takes.map((clip) => {
+            const length = Math.min(clip.length ?? Infinity, activeTake(clip).duration - clip.offset)
+            return <div key={clip.id} title="Your voice" className="absolute top-0 h-1.5 rounded-full bg-primary" style={{ left: `${(clip.start / duration) * 100}%`, width: `${Math.min(100, (length / duration) * 100)}%` }} />
+          })}
+          <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(seconds, duration || 1)} disabled={recording} onChange={(event) => onSeek(Number(event.target.value))} aria-label="Song position" aria-valuetext={clock(seconds)} className="absolute inset-0 h-8 w-full cursor-pointer opacity-0 focus-visible:opacity-60" />
+        </div>
+        <div className="flex justify-between font-mono text-xs text-foreground/55"><span>{clock(seconds)}</span><span>{takes.length ? 'Your voice is marked above the line' : ''}</span><span>{clock(duration)}</span></div>
+      </div>
+
+      {/* Transport */}
+      <div className="z-30 mt-4 rounded-3xl border border-foreground/10 bg-surface p-4 shadow-2xl sm:sticky sm:bottom-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <button type="button" onClick={props.onToggleRecord} disabled={Boolean(busy)} aria-label={recording ? 'Stop recording' : 'Record'} aria-pressed={recording}
+            className={`flex h-16 items-center gap-3 rounded-full px-7 text-base font-black transition-colors disabled:opacity-40 ${recording ? 'bg-foreground text-background' : 'bg-red-600 text-white hover:bg-red-500'}`}>
+            <span aria-hidden className={recording ? 'h-4 w-4 rounded-sm bg-red-600' : 'h-4 w-4 rounded-full bg-white'} />{recording ? 'Stop' : 'Record'}
+          </button>
+          <PlayButton playing={playing && !recording} onClick={props.onTogglePlay} label="Play" size="lg" disabled={recording} />
+          <button type="button" onClick={() => onSeek(0)} disabled={recording} className={small}>From the top</button>
+          <div className="min-w-52 flex-1"><GuideFader label="AI singer" hint="Turn it up to learn the line, off to record" track={guide} onTrack={props.onTrack} /></div>
+          {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>Undo last take</button>}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-foreground/10 pt-3">
+          <button type="button" aria-expanded={panel === 'mic'} onClick={() => { if (panel !== 'mic' && !micOpen) props.onMicCheck(); toggle('mic') }} className={tabClass('mic')}>Check my mic</button>
+          <button type="button" aria-expanded={panel === 'timing'} onClick={() => toggle('timing')} className={tabClass('timing')}>Fix the timing</button>
+          <button type="button" aria-expanded={panel === 'sound'} onClick={() => toggle('sound')} className={tabClass('sound')}>My sound</button>
+          {project.sing?.timesEstimated && panel !== 'timing' && <span className="ml-auto text-sm text-foreground/55">Line times are estimated</span>}
+        </div>
+
+        {panel === 'mic' && (
+          <div className="grid gap-5 pt-4 sm:grid-cols-2">
+            <div>
+              <div className="h-4 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label="Mic level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.round(Math.max(-60, micLevel))}>
+                <div className={`h-full transition-[width] duration-75 ${advice.tone === 'hot' ? 'bg-red-500' : advice.tone === 'low' ? 'bg-amber-400' : 'bg-primary'}`} style={{ width: `${Math.max(0, Math.min(100, ((micLevel + 60) / 60) * 100))}%` }} />
+              </div>
+              <p role="status" className={`mt-2 text-sm font-semibold ${micOpen ? adviceTone : 'text-foreground/65'}`}>{micOpen ? advice.text : 'Allow the microphone when your browser asks'}</p>
+              <p className="mt-2 text-sm leading-6 text-foreground/60">Wear wired headphones, or the band leaks into your recording.</p>
+            </div>
+            <Slider label="My voice lands late by" value={project.latencyMs} min={0} max={400} step={5} display={`${project.latencyMs} ms`} onChange={props.onLatency} hint="Raise it if your takes sound behind the band. Applies to new takes." />
+          </div>
+        )}
+        {panel === 'timing' && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
+            {tapping ? (
+              <>
+                <button type="button" onClick={tap} className="btn-primary px-6 py-4">“{lines[Math.min(tapAt.current, lines.length - 1)]?.text}” starts now</button>
+                <button type="button" onClick={() => setTapping(false)} className={small}>Done</button>
+                <span className="text-sm text-foreground/60">Press Space as each line begins.</span>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-2"><span className="text-sm text-foreground/70">This line</span>
+                  <button type="button" className={small} disabled={shown < 0 || !lines[shown]} onClick={() => onTimes(nudgeLine(times, shown, -0.2))}>Earlier</button>
+                  <button type="button" className={small} disabled={shown < 0 || !lines[shown]} onClick={() => onTimes(nudgeLine(times, shown, 0.2))}>Later</button></div>
+                <div className="flex items-center gap-2"><span className="text-sm text-foreground/70">Every line</span>
+                  <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, -0.2))}>Earlier</button>
+                  <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, 0.2))}>Later</button></div>
+                <button type="button" onClick={startTapping} disabled={!lines.length || recording} className="btn-outline">Tap along from here</button>
+              </>
+            )}
+          </div>
+        )}
+        {panel === 'sound' && voice?.chain && (
+          <div className="grid gap-5 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+            {MACROS.map((macro) => <Slider key={macro.id} label={macro.label} value={macroValue(voice.chain!, macro.id)} min={0} max={1} display={`${Math.round(macroValue(voice.chain!, macro.id) * 100)}%`} hint={`${macro.low} to ${macro.high.toLowerCase()}`} onChange={(value) => props.onChain(voice.id, setMacro(voice.chain!, macro.id, value))} />)}
+            <GuideFader label="AI backing vocals" hint="Keep the harmonies under your voice, or turn them off" track={backing} onTrack={props.onTrack} />
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}

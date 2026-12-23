@@ -55,6 +55,7 @@ tested only in automated tests with simulated input.
 - MIDI keyboards: simulated key presses only. Needs Chrome or Edge.
 - Microphones: Studio and Riff Lab recording were tested with a fake mic only.
 - Real instruments: Riff Lab note and tab detection was tested on computer-made audio.
+- Sing a Suno song (Studio): tried with one real Suno song and a fake mic. Line times, the melody lane and the copied vocal sound are estimates. Fetching lyrics reads the song's public Suno page (`frontend/api/suno.ts`), so it breaks if Suno changes that page.
 - Real songs: "make one like a song you love", copying a song's vocal or
   instrument sound, muting vocals and stems to MIDI were tested on
   computer-made audio. Tempo, key and sound are estimates.
@@ -141,6 +142,10 @@ Import an instrumental, arm a vocal track, put on headphones and hit Record (or 
 **Make your own music with our AI:** Fret generates whole songs in Create — no Suno needed. Full chain: **Riffmancer AI → stems/MIDI → any DAW**.
 
 **Or bring songs from elsewhere (optional):** if you already have a song from Suno (or Udio, or any AI song generator), download it as WAV or MP3, import it into the Player for stem separation, rehearse in Live Mode with your part muted, turn stems into MIDI, sing along with lyrics in the Studio, then export the DAW pack. Only import songs you have the rights to use; your Suno plan terms govern commercial use of songs you generate there.
+
+### Sing a Suno song
+
+In the Studio, **Sing a Suno song** turns a finished Suno song into a singing session. Drop in the stems zip (WAV, "Follow tempo changes") and the full song: the band is mixed from the stems, the AI singer becomes a guide you can turn off, the lyrics come from the song's Suno page (the full song carries its id; a pasted link or pasted lyrics work too), and the melody scrolls toward a line with the words under it while a marker follows your pitch. Recording over a part replaces it, with Undo. Export your vocal alone, in time with the stems, or the finished song. **Full Studio** shows the same session on the timeline.
 
 ### Lyrics and karaoke
 

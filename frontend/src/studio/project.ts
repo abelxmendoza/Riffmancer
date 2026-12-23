@@ -8,6 +8,7 @@ import { defaultPresetFor, getMasterPreset, getVocalPreset, MASTER_PRESETS, type
 import type { BeatMap, KeyScale, Voice } from '../lyrics/guide'
 import { tuneSignature, type TuneSettings } from './tune/tune'
 import type { AutoPoint } from './automation'
+import type { VoiceNote } from './voiceNotes'
 
 export interface Take {
   id: string
@@ -116,6 +117,8 @@ export interface StudioProject {
   lyrics?: StudioLyrics
   /** Preset copied from the original singer when a song's vocals were split off. */
   referencePresetId?: string
+  /** Set when this session is for singing over a finished song (sing mode). */
+  sing?: { guideId?: string; backingId?: string; songId?: string; timesEstimated?: boolean; notes?: VoiceNote[] }
   updatedAt: number
 }
 

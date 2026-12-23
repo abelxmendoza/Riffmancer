@@ -83,6 +83,18 @@ export async function exportStems(project: StudioProject, buffers: Map<string, T
   return { blob: new Blob([zipped as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), name: `${safeName(project.name)}-stems.zip` }
 }
 
+/**
+ * Your voice alone, starting at 0:00 like the song's own stems, so it drops into Suno or any DAW in
+ * time. `dry` leaves the effects off, for mixing somewhere else.
+ */
+export async function exportVocal(project: StudioProject, buffers: Map<string, Tone.ToneAudioBuffer>, dry: boolean): Promise<{ blob: Blob; name: string }> {
+  const vocals = project.tracks.filter((track) => track.kind === 'vocal' && track.clips.length && !track.mute)
+  if (!vocals.length) throw new Error('Record a take first, then export it.')
+  const source = dry ? { ...project, tracks: project.tracks.map((track) => (track.kind === 'vocal' ? { ...track, chain: null } : track)) } : project
+  const buffer = await renderProject(source, buffers, { trackIds: vocals.map((track) => track.id), master: false })
+  return { blob: wavBlob(buffer, true), name: `${safeName(project.name)}-my-vocal${dry ? '-dry' : ''}.wav` }
+}
+
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
