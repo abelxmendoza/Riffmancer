@@ -42,14 +42,13 @@ describe('Fret in the Studio', () => {
     expect(fromHome.studioActions).toEqual([{ type: 'export', what: 'dawPack' }])
   })
 
-  it('points Suno songs at Stem Lab with the full chain', () => {
+  it('points Suno songs at Practice to sing over them', () => {
     const reply = respond('I have a Suno song', { ...studio, route: 'home' })
-    expect(reply.navigate).toBe('stems')
+    expect(reply.navigate).toBe('practice')
     expect(reply.text).toMatch(/Suno/)
-    expect(reply.text).toMatch(/don't need Suno/)
-    expect(reply.text).toMatch(/Stem Lab/)
+    expect(reply.text).toMatch(/sing over my Suno song/)
     expect(reply.text).toMatch(/rights to use/)
-    expect(respond('import from Suno', studio).navigate).toBe('stems')
+    expect(respond('import from Suno', studio).navigate).toBe('practice')
   })
 
   it('answers studio questions', () => {

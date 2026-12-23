@@ -4,6 +4,7 @@ import { buildVocalChart } from '../../live/vocalChart'
 import { hrefFor } from '../../lib/route'
 import { loadDict, type Dict } from '../../lyrics/words'
 import { currentVersion, loadHistory } from '../../song/history'
+import { guitarStrings, partInstrument } from '../../stage/instruments'
 import { sectionName, sectionStarts, STEPS_PER_BAR, type SongSpec } from '../../song/spec'
 import { useSongPlayer } from '../create/useSongPlayer'
 import { EYEBROW, PlayButton } from '../ui/PlayButton'
@@ -208,7 +209,7 @@ export function LiveBand() {
           </section>
         )}
 
-        <Suspense fallback={null}><BandStagePanel title="Fret's band" /></Suspense>
+        <Suspense fallback={null}><BandStagePanel title="Fret's band" guitarStrings={song ? guitarStrings(song) : undefined} chordsOn={song && partInstrument(song, 'chords') === 'keys' ? 'keys' : 'guitar'} leadOn={song && partInstrument(song, 'lead') === 'guitar' ? 'guitar' : 'keys'} /></Suspense>
       </main>
       <aside className="space-y-6">
         <InputPanel bpm={song.bpm} />

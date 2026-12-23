@@ -29,3 +29,19 @@ describe('Fret on the Practice page', () => {
     expect(practiceCommand('transcribe the lyrics')?.actions).toEqual([{ type: 'extractLyrics' }])
   })
 })
+
+describe('sing over a Suno song', () => {
+  it('splits the song and mutes the singer', () => {
+    const result = practiceCommand('sing over my suno song')
+    expect(result?.actions).toEqual([{ type: 'splitSong' }, { type: 'stemPreset', presetId: 'mute-vocals' }])
+    expect(result?.said).toMatch(/splitting the singer/)
+  })
+
+  it('splits without muting when only asked to split', () => {
+    expect(practiceCommand('split the song')?.actions).toEqual([{ type: 'splitSong' }])
+  })
+
+  it('still mutes vocals for plain karaoke', () => {
+    expect(practiceCommand('karaoke')?.actions).toEqual([{ type: 'stemPreset', presetId: 'mute-vocals' }])
+  })
+})

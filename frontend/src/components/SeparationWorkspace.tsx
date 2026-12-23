@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { StemLoopRange } from '../audio/SharedStemTransport'
 import type { StemFocusPresetId } from '../practice/types'
 import { getSeparation, startSeparation } from '../services/api'
@@ -18,6 +18,10 @@ interface SeparationWorkspaceProps {
   seekRequest?: { time: number; seq: number }
   stemPresetRequest?: { presetId: StemFocusPresetId; seq: number }
   onTimeChange?: (seconds: number) => void
+  /** Bump to start splitting (from the Sing over a song guide or Fret). */
+  startTrigger?: number
+  /** Hears every change in the split job, so a guide can show where it is. */
+  onJobChange?: (job: SeparationJob | null | undefined) => void
 }
 
 export function SeparationWorkspace({
@@ -29,6 +33,8 @@ export function SeparationWorkspace({
   seekRequest,
   stemPresetRequest,
   onTimeChange,
+  startTrigger = 0,
+  onJobChange,
 }: SeparationWorkspaceProps) {
   const [job, setJob] = useState<SeparationJob | null>(null)
   const [checking, setChecking] = useState(true)
@@ -65,6 +71,16 @@ export function SeparationWorkspace({
     }, 800)
     return () => window.clearInterval(timer)
   }, [job?.status, project.id])
+
+  // undefined while we are still asking the server, so nobody starts a second split by mistake.
+  useEffect(() => { onJobChange?.(checking ? undefined : job) }, [job, checking, onJobChange])
+
+  const handledTrigger = useRef(0)
+  useEffect(() => {
+    if (startTrigger <= handledTrigger.current || checking || starting) return
+    handledTrigger.current = startTrigger
+    if (job?.status !== 'queued' && job?.status !== 'running' && job?.status !== 'completed') void start()
+  }, [startTrigger, checking]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (stemPresetRequest && job?.status === 'completed') {

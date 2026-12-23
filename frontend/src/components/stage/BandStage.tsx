@@ -18,22 +18,26 @@ function themeColors(): StageColors {
 
 type Mode = 'loading' | '3d' | 'flat'
 
-const OPEN_KEY = 'riffmancer.stage.open'
-const startsOpen = () => {
-  try { return window.localStorage.getItem(OPEN_KEY) !== 'no' } catch { return true }
+const startsOpen = (key: string, byDefault: boolean) => {
+  try {
+    const saved = window.localStorage.getItem(key)
+    return saved === null ? byDefault : saved !== 'no'
+  } catch { return byDefault }
 }
 
+type Route = 'guitar' | 'keys'
+
 /** The band view with a show/hide switch that is remembered on this browser. */
-export function BandStagePanel(props: { guitarStrings?: number[]; title?: string }) {
-  const [open, setOpen] = useState(startsOpen)
+export function BandStagePanel({ storageKey = 'riffmancer.stage.open', defaultOpen = true, ...props }: { guitarStrings?: number[]; title?: string; chordsOn?: Route; leadOn?: Route; storageKey?: string; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(() => startsOpen(storageKey, defaultOpen))
   const toggle = () => setOpen((current) => {
-    try { window.localStorage.setItem(OPEN_KEY, current ? 'no' : 'yes') } catch { /* private mode */ }
+    try { window.localStorage.setItem(storageKey, current ? 'no' : 'yes') } catch { /* private mode */ }
     return !current
   })
   if (!open) {
     return (
       <button type="button" onClick={toggle} className="self-start rounded-full border border-foreground/15 px-4 py-2 text-xs font-black text-foreground/60 hover:border-primary hover:text-foreground">
-        🥁 Show the band in 3D
+        🥁 Show the band
       </button>
     )
   }
@@ -44,7 +48,7 @@ export function BandStagePanel(props: { guitarStrings?: number[]; title?: string
  * The band in 3D: drums, a bass, a guitar and keys that move with every note the song plays
  * (and every note you play). Falls back to simple lights when WebGL isn't available.
  */
-export function BandStage({ guitarStrings, title = 'The band', onHide }: { guitarStrings?: number[]; title?: string; onHide?: () => void }) {
+export function BandStage({ guitarStrings, chordsOn, leadOn, title = 'The band', onHide }: { guitarStrings?: number[]; chordsOn?: Route; leadOn?: Route; title?: string; onHide?: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<BandScene | undefined>(undefined)
@@ -68,7 +72,7 @@ export function BandStage({ guitarStrings, title = 'The band', onHide }: { guita
     void import('../../stage/scene')
       .then(({ BandScene }) => {
         if (cancelled || !canvasRef.current || !boxRef.current) return
-        const scene = new BandScene(canvasRef.current, { motion: !reducedMotion(), colors: themeColors(), guitarStrings })
+        const scene = new BandScene(canvasRef.current, { motion: !reducedMotion(), colors: themeColors(), guitarStrings, chordsOn, leadOn })
         sceneRef.current = scene
         setMode('3d')
         const box = boxRef.current
@@ -100,6 +104,7 @@ export function BandStage({ guitarStrings, title = 'The band', onHide }: { guita
   }, [])
 
   useEffect(() => { sceneRef.current?.setOptions({ motion: !still }) }, [still])
+  useEffect(() => { sceneRef.current?.setOptions({ chordsOn, leadOn }) }, [chordsOn, leadOn])
   const tuning = guitarStrings?.join(',')
   useEffect(() => { if (guitarStrings) sceneRef.current?.setOptions({ guitarStrings }) }, [tuning]) // eslint-disable-line react-hooks/exhaustive-deps
 

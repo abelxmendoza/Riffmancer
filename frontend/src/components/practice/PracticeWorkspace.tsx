@@ -16,7 +16,7 @@ import {
   savePracticeState,
 } from '../../practice/store'
 import type { LoopRegion, PracticeProjectState, StemFocusPresetId } from '../../practice/types'
-import type { ChartTarget, Project } from '../../types'
+import type { ChartTarget, Project, SeparationJob } from '../../types'
 import { InstrumentTuner, type TunerMode, type VocalSongKey } from '../beatmaker/InstrumentTuner'
 import { ProjectLibrary } from '../ProjectLibrary'
 import { SeparationWorkspace } from '../SeparationWorkspace'
@@ -24,6 +24,7 @@ import { UploadPanel } from '../UploadPanel'
 import { PracticeControlsBar } from './PracticeControlsBar'
 import { SongMapPanel } from './SongMapPanel'
 import { ChartPanel } from './ChartPanel'
+import { SingOverGuide } from './SingOverGuide'
 import { TakeComparisonPanel } from './TakeComparisonPanel'
 import { VocalPrompterPanel } from './VocalPrompterPanel'
 
@@ -65,6 +66,9 @@ export function PracticeWorkspace({
   const [stemPresetRequest, setStemPresetRequest] = useState<{ presetId: StemFocusPresetId; seq: number } | undefined>(undefined)
   const [lyricsTrigger, setLyricsTrigger] = useState(0)
   const [overdubTrigger, setOverdubTrigger] = useState(0)
+  const [splitTrigger, setSplitTrigger] = useState(0)
+  const [separationJob, setSeparationJob] = useState<SeparationJob | null | undefined>(undefined)
+  const [lyricsVersion, setLyricsVersion] = useState(0)
   const [analyzeTrigger, setAnalyzeTrigger] = useState(0)
   const [chartTrigger, setChartTrigger] = useState<{ seq: number; target?: ChartTarget }>({ seq: 0 })
   const [view, setViewState] = useState<PracticeView>(() => {
@@ -125,6 +129,9 @@ export function PracticeWorkspace({
           ...cur,
           playbackRate: clampSpeed(action.rate ?? cur.playbackRate + (action.delta ?? 0)),
         }))
+        break
+      case 'splitSong':
+        setSplitTrigger((n) => n + 1)
         break
       case 'extractLyrics':
         setLyricsTrigger((n) => n + 1)
@@ -190,6 +197,19 @@ export function PracticeWorkspace({
       <ProjectLibrary projects={projects} selectedId={selected?.id} onSelect={onSelect} />
 
       <main className="min-w-0 space-y-6">
+        <SingOverGuide
+          project={selected}
+          separationJob={selected ? separationJob : undefined}
+          uploading={uploading}
+          onImport={onUpload}
+          onSplit={() => setSplitTrigger((n) => n + 1)}
+          onMuteVocals={() => setStemPresetRequest((prev) => ({ presetId: 'mute-vocals', seq: (prev?.seq ?? 0) + 1 }))}
+          onHearLyrics={() => { setView('play'); setLyricsTrigger((n) => n + 1) }}
+          onLyricsSaved={() => { setView('play'); setLyricsVersion((n) => n + 1) }}
+          onRecord={() => { setView('play'); setOverdubTrigger((n) => n + 1) }}
+          lyricsVersion={lyricsVersion}
+        />
+
         <UploadPanel busy={uploading} progress={progress} onFile={onUpload} />
 
         {error && (
@@ -228,6 +248,8 @@ export function PracticeWorkspace({
               seekRequest={seekRequest}
               stemPresetRequest={stemPresetRequest}
               onTimeChange={setCurrentTime}
+              startTrigger={splitTrigger}
+              onJobChange={setSeparationJob}
             />
 
             {chartsEnabled && (
@@ -271,6 +293,7 @@ export function PracticeWorkspace({
                   project={selected}
                   currentTime={currentTime}
                   extractTrigger={lyricsTrigger}
+                  reloadKey={lyricsVersion}
                   onSeek={seekTo}
                   onLoopPhrase={selectLoop}
                 />

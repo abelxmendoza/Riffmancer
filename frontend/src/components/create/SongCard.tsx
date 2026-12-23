@@ -36,7 +36,6 @@ interface SongCardProps {
   position: Position | undefined
   selected: number | undefined
   loopSection: number | undefined
-  drawerOpen: boolean
   onSelect: (index: number) => void
   onPlayFrom: (index: number) => void
   onLoop: (index: number | undefined) => void
@@ -44,7 +43,6 @@ interface SongCardProps {
   onUndo: () => void
   onRedo: () => void
   onVersion: (index: number) => void
-  onToggleDrawer: () => void
   lyricsOpen?: boolean
   onToggleLyrics?: () => void
   onExportDawPack?: () => void
@@ -156,9 +154,6 @@ export function SongCard(props: SongCardProps) {
             ✍️ Lyrics
           </button>
         )}
-        <button type="button" onClick={props.onToggleDrawer} aria-expanded={props.drawerOpen} className={`rounded-full border px-3 py-1.5 text-xs font-bold ${props.drawerOpen ? 'border-secondary text-secondary' : 'border-foreground/15 text-foreground/60 hover:text-foreground'}`}>
-          {props.drawerOpen ? 'Close the hood' : 'Under the hood'}
-        </button>
       </div>
     </section>
   )

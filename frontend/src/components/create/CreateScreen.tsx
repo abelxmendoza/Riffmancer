@@ -32,9 +32,11 @@ import { SongCard } from './SongCard'
 import { CreateHeader } from './CreateHeader'
 import { isSaved, listSavedSongs, SAVE_SONG, SAVED_SONGS_EVENT, saveSong } from '../../song/savedSongs'
 import { BandStagePanel } from '../stage/BandStage'
+import { BandView } from './BandView'
+import { partInstrument } from '../../stage/instruments'
 import { getGuitarTuning } from '../../song/guitar'
 import { SongKitPanel } from './SongKitPanel'
-import { UnderTheHood, type HoodTab } from './UnderTheHood'
+import { SongLanes } from './SongLanes'
 import { openInstrument } from '../instruments/instrumentTab'
 import { soundOptionActions } from '../../assistant/soundChat'
 import { useSongPlayer } from './useSongPlayer'
@@ -80,7 +82,7 @@ async function decodeSongSamples(song: SongSpec): Promise<Partial<Record<DrumVoi
   return samples
 }
 
-/** The main screen: talk to Fret, Fret writes and edits the song. Manual controls live under the hood. */
+/** The main screen: talk to Fret, Fret writes and edits the song. Hand controls live in the Parts lanes. */
 /** The section the lyric lane shows: the one selected on the song card, else the first verse. */
 function lyricSection(song: SongSpec, selected: number | undefined): number {
   if (selected !== undefined && song.sections[selected]) return selected
@@ -114,12 +116,10 @@ export function CreateScreen() {
   const [busy, setBusy] = useState(false)
   const [live, setLive] = useState<LiveState>('checking')
   const [flash, setFlash] = useState<Mood>()
-  const [drawerOpen, setDrawerOpen] = useState(false)
   const [lyricsOpen, setLyricsOpen] = useState(false)
   const [guiding, setGuiding] = useState(false)
   const [exportingPack, setExportingPack] = useState(false)
   const [exportError, setExportError] = useState<string>()
-  const [drawerTab] = useState<HoodTab>('part')
   /** The genre asked for with "make one like a song" (e.g. "…as punk"), used when the audio arrives. */
   const listenGenre = useRef<string | undefined>(undefined)
   const [selected, setSelected] = useState<number>()
@@ -733,7 +733,6 @@ export function CreateScreen() {
             position={player.position}
             selected={selected}
             loopSection={player.loopSection}
-            drawerOpen={drawerOpen}
             onSelect={(index) => setSelected((current) => (current === index ? undefined : index))}
             onPlayFrom={(index) => void player.play(index)}
             onLoop={(index) => { player.setLoopSection(index); if (index !== undefined) void player.play(index) }}
@@ -741,7 +740,6 @@ export function CreateScreen() {
             onUndo={() => setHistory(undo)}
             onRedo={() => setHistory(redo)}
             onVersion={(index) => setHistory((current) => goTo(current, index))}
-            onToggleDrawer={() => setDrawerOpen((open) => !open)}
             onExportDawPack={() => void exportDawPack()}
             exportingDawPack={exportingPack || Boolean(exporting)}
             onBandlab={() => void sendToBandlab()}
@@ -782,7 +780,20 @@ export function CreateScreen() {
           />
           {exportError && <p role="alert" className="alert-error">{exportError}</p>}
           {player.error && <p role="alert" className="alert-error">{player.error}</p>}
-          <BandStagePanel guitarStrings={getGuitarTuning(song.guitar?.tuning).strings} />
+          <BandView song={song} />
+          <SongLanes
+            song={song}
+            section={selected ?? 0}
+            playStep={player.position && player.position.sectionIndex === (selected ?? 0) ? player.position.step : undefined}
+            onSection={setSelected}
+            onEdit={handEdit}
+            onSong={handSong}
+            onAsk={(text) => draftRef.current?.(text)}
+            onFixMix={() => void fixMix()}
+            mixing={mixing}
+            onAudition={(voice) => void player.audition(voice)}
+          />
+          <BandStagePanel guitarStrings={getGuitarTuning(song.guitar?.tuning).strings} chordsOn={partInstrument(song, 'chords') === 'keys' ? 'keys' : 'guitar'} leadOn={partInstrument(song, 'lead') === 'guitar' ? 'guitar' : 'keys'} storageKey="riffmancer.create.band3d" defaultOpen={false} />
           {song.songKit && <SongKitPanel song={song} busy={busy} exporting={exporting} onPiece={(piece) => kitEdit({ type: 'song_kit', piece })} onDials={(dials) => kitEdit({ type: 'song_kit', dials })} onBandlab={() => void sendToBandlab()} />}
         </>
       ) : (
@@ -842,21 +853,6 @@ export function CreateScreen() {
           draftRef,
         }}
       />
-      {song && drawerOpen && (
-        <UnderTheHood
-          key={drawerTab}
-          startTab={drawerTab}
-          song={song}
-          section={selected ?? 0}
-          playStep={player.position && player.position.sectionIndex === (selected ?? 0) ? player.position.step : undefined}
-          onSection={setSelected}
-          onEdit={handEdit}
-          onSong={handSong}
-          onFixMix={() => void fixMix()}
-          mixing={mixing}
-          onAudition={(voice) => void player.audition(voice)}
-        />
-      )}
     </div>
   )
 }

@@ -180,7 +180,7 @@ export function InstrumentsPage() {
               <button type="button" className={LINK} onClick={() => askFret('new drums')}>New beat</button>
               <button type="button" className={LINK} onClick={() => askFret('roomy live drums')}>Roomy live drums</button>
               <button type="button" className={LINK} onClick={() => startFretRecording('like')}>● Record a beat you like</button>
-              <a className={LINK} href={hrefFor('create')}>Edit the drum grid (Create, under the hood)</a>
+              <a className={LINK} href={hrefFor('create')}>Edit the drum grid (Create → Parts → Drums)</a>
             </div>
           </Block>
         </>

@@ -125,7 +125,7 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
     return { text: 'Opening the Studio to build your DAW export pack — mix, stems, lyrics and an import README for Ableton, FL Studio, Audacity, GarageBand, Reaper and every other DAW.', navigate: 'studio', studioActions: [{ type: 'export', what: 'dawPack' }] }
   }
   if (/\b(suno|udio)\b/.test(text)) {
-    return { text: 'You don\'t need Suno — Fret generates whole songs in Create, in 20+ genres. But if you already have a Suno song, bring it in: download it as WAV or MP3, then import it in Stem Lab to split it into stems — rehearse in Live Mode with your part muted, turn stems into MIDI, sing along in the Studio, and export a DAW pack for Ableton, FL Studio, Audacity, GarageBand, Reaper or any other DAW. Only import songs you have the rights to use; your Suno plan terms govern commercial use.', navigate: 'stems' }
+    return { text: 'Got a Suno song? Download it (WAV or MP3, vocals and all) and say "sing over my Suno song": Practice splits the AI singer out, mutes them, lines up the lyrics and records your own vocal over the band. You can also rehearse it in Live with your part muted or turn the stems into MIDI. No Suno song? Tell me a genre and I\'ll write one here. Only import songs you have the rights to use; your Suno plan terms govern commercial use.', navigate: 'practice' }
   }
   if (/\bsinging tips?\b|\bhow (do i|to) sing\b|\bvocal tips?\b/.test(text)) {
     return { text: `🎤 ${singingTip()} Ask again for another.`, navigate: onStudio ? undefined : 'studio' }
