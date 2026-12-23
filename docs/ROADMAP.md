@@ -27,7 +27,7 @@ Status: verified for backend-authoritative loops and markers, optimistic revisio
 
 ## Suno vocal replacement workflow
 
-Status: in progress. Riffmancer already links honestly to Suno, imports downloaded audio, separates a vocals stem locally, mutes/solos synchronized stems, extracts timed lyrics when the optional local model is installed, and records aligned vocal overdubs. The next product slice turns those pieces into one guided **Suno song → remove original vocal → karaoke → record my vocal** flow with readiness checks and a simpler handoff.
+Status: first guided workflow complete. Practice now presents **Suno song → import → isolate original vocal → set up karaoke → record my vocal** as one visible sequence. It links honestly to Suno, imports downloaded audio, starts local separation, switches to a vocal-muted synchronized stem mix, triggers timed lyric extraction, and launches aligned vocal overdubbing. Next improvements are a full-screen karaoke performance view, stronger word-level highlighting, take comping, and vocal-score feedback.
 
 ## Slice 3 — Bass transcription
 

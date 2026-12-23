@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { StemLoopRange } from '../audio/SharedStemTransport'
 import type { StemFocusPresetId } from '../practice/types'
 import { getSeparation, startSeparation } from '../services/api'
@@ -15,6 +15,8 @@ interface SeparationWorkspaceProps {
   seekRequest?: { time: number; seq: number }
   stemPresetRequest?: { presetId: StemFocusPresetId; seq: number }
   onTimeChange?: (seconds: number) => void
+  startTrigger?: number
+  onJobChange?: (job: SeparationJob | null) => void
 }
 
 export function SeparationWorkspace({
@@ -25,12 +27,26 @@ export function SeparationWorkspace({
   seekRequest,
   stemPresetRequest,
   onTimeChange,
+  startTrigger = 0,
+  onJobChange,
 }: SeparationWorkspaceProps) {
   const [job, setJob] = useState<SeparationJob | null>(null)
   const [checking, setChecking] = useState(true)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string>()
   const [mode, setMode] = useState<'original' | 'stems'>('original')
+
+  const start = useCallback(async () => {
+    setStarting(true)
+    setError(undefined)
+    try {
+      setJob(await startSeparation(project.id))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not start separation.')
+    } finally {
+      setStarting(false)
+    }
+  }, [project.id])
 
   useEffect(() => {
     let cancelled = false
@@ -64,17 +80,13 @@ export function SeparationWorkspace({
     }
   }, [stemPresetRequest?.seq, job?.status])
 
-  const start = async () => {
-    setStarting(true)
-    setError(undefined)
-    try {
-      setJob(await startSeparation(project.id))
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not start separation.')
-    } finally {
-      setStarting(false)
+  useEffect(() => onJobChange?.(job), [job, onJobChange])
+
+  useEffect(() => {
+    if (startTrigger > 0 && !starting && job?.status !== 'queued' && job?.status !== 'running' && job?.status !== 'completed') {
+      void start()
     }
-  }
+  }, [startTrigger])
 
   const active = job?.status === 'queued' || job?.status === 'running'
   const completed = job?.status === 'completed'

@@ -14,7 +14,7 @@ import {
 import type { LoopRegion, StemFocusPresetId } from '../../practice/types'
 import { usePracticeProject } from '../../practice/usePracticeProject'
 import type { VocalGuideRegister, VocalGuideStyle, VocalGuideVowel } from '../../practice/vocalGuide'
-import type { ChartTarget, Project } from '../../types'
+import type { ChartTarget, Project, SeparationJob } from '../../types'
 import { InstrumentTuner, type TunerMode, type VocalSongKey } from '../beatmaker/InstrumentTuner'
 import { ProjectLibrary } from '../ProjectLibrary'
 import { SeparationWorkspace } from '../SeparationWorkspace'
@@ -22,6 +22,7 @@ import { UploadPanel } from '../UploadPanel'
 import { ChartPanel } from './ChartPanel'
 import { PracticeControlsBar } from './PracticeControlsBar'
 import { SongMapPanel } from './SongMapPanel'
+import { SunoKaraokeGuide } from './SunoKaraokeGuide'
 import { TakeComparisonPanel } from './TakeComparisonPanel'
 import { VocalGuidePanel } from './VocalGuidePanel'
 import { VocalPrompterPanel } from './VocalPrompterPanel'
@@ -63,6 +64,8 @@ export function PracticeWorkspace({
   const [lyricsTrigger, setLyricsTrigger] = useState(0)
   const [overdubTrigger, setOverdubTrigger] = useState(0)
   const [analyzeTrigger, setAnalyzeTrigger] = useState(0)
+  const [separationTrigger, setSeparationTrigger] = useState(0)
+  const [separationJob, setSeparationJob] = useState<SeparationJob | null>(null)
   const [soundOutTrigger, setSoundOutTrigger] = useState<{
     seq: number
     style?: VocalGuideStyle
@@ -83,6 +86,7 @@ export function PracticeWorkspace({
     setCurrentTime(0)
     setSeekRequest(undefined)
     setDetectedKey(undefined)
+    setSeparationJob(null)
   }, [selected?.id, selected?.audio.duration_seconds])
 
   useEffect(() => {
@@ -192,6 +196,17 @@ export function PracticeWorkspace({
       <main className="min-w-0 space-y-6">
         <UploadPanel busy={uploading} progress={progress} onFile={onUpload} />
 
+        <SunoKaraokeGuide
+          project={selected}
+          separationJob={separationJob}
+          uploading={uploading}
+          onImport={onUpload}
+          onPrepare={() => setSeparationTrigger((value) => value + 1)}
+          onMuteVocals={() => setStemPresetRequest((previous) => ({ presetId: 'mute-vocals', seq: (previous?.seq ?? 0) + 1 }))}
+          onExtractLyrics={() => setLyricsTrigger((value) => value + 1)}
+          onRecord={() => setOverdubTrigger((value) => value + 1)}
+        />
+
         {error && (
           <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-4 text-sm text-red-200">
             <strong className="mr-2">Import failed.</strong>{error}
@@ -256,6 +271,8 @@ export function PracticeWorkspace({
               seekRequest={seekRequest}
               stemPresetRequest={stemPresetRequest}
               onTimeChange={setCurrentTime}
+              startTrigger={separationTrigger}
+              onJobChange={setSeparationJob}
             />
 
             <SongMapPanel

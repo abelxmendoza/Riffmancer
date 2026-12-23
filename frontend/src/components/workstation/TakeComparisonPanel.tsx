@@ -230,7 +230,14 @@ export function TakeComparisonPanel({
       setOverdubbing(true)
       if (project) {
         onSeekProject?.(currentTime)
-        projectTransport.play('project')
+        // The overdub flow already played its audible count-in above. Temporarily
+        // bypass the global transport count-in so recording and backing start once.
+        projectTransport.setCountInBars(0)
+        try {
+          await projectTransport.play('project')
+        } finally {
+          projectTransport.setCountInBars(countInBars)
+        }
       }
     } catch (reason) {
       setCountingIn(false)
