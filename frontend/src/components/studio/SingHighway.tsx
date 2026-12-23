@@ -160,7 +160,7 @@ export function SingHighway({ notes, lines, times, duration, playing, micOpen, l
 
   return (
     <div className="relative">
-      <canvas ref={canvasRef} className="block h-52 w-full sm:h-64" role="img" aria-label="Melody to sing, scrolling toward the line on the left" />
+      <canvas ref={canvasRef} className="block h-[clamp(8rem,20vh,16rem)] w-full" role="img" aria-label="Melody to sing, scrolling toward the line on the left" />
       {micOpen && playing && <p aria-live="off" className="absolute right-1 top-1 text-right text-sm font-bold text-foreground/70"><span className="block text-3xl font-black tabular-nums text-foreground">{score}%</span>{scoreWord(score)}</p>}
     </div>
   )
