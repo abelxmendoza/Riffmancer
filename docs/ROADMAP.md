@@ -21,6 +21,14 @@ Run Demucs as a cancellable background job, retain job progress, and mix four in
 
 Status: complete for persisted asynchronous jobs, restart interruption recovery, synchronized playback, controls, and downloads. Cancellation is deferred; closing the app records active work as interrupted on the next start.
 
+## Rehearsal practice loop
+
+Status: verified for backend-authoritative loops and markers, optimistic revision conflicts, queued local tempo/key/chord/section analysis, one coordinated project transport, `0.5x`–`1.5x` speed, linked experimental pitch, metronome/count-in, microphone tuner lifecycle, vocal overdubs, and take comparison.
+
+## Suno vocal replacement workflow
+
+Status: in progress. Riffmancer already links honestly to Suno, imports downloaded audio, separates a vocals stem locally, mutes/solos synchronized stems, extracts timed lyrics when the optional local model is installed, and records aligned vocal overdubs. The next product slice turns those pieces into one guided **Suno song → remove original vocal → karaoke → record my vocal** flow with readiness checks and a simpler handoff.
+
 ## Slice 3 — Bass transcription
 
 Transcribe isolated bass to time-linked, confidence-bearing notes and editable MIDI.

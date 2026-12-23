@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && tsc -p tsconfig.api.json && vite build",
+    "build:verify": "npm run build && node scripts/check-bundle-size.mjs dist/.vite/manifest.json",
     "test": "vitest",
     "preview": "vite preview"
   },

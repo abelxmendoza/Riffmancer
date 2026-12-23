@@ -1,6 +1,22 @@
 # Riffmancer
 
-Riffmancer is a local-first music workstation with two workspaces:
+Riffmancer is a desktop-local music workstation organized around Create, Practice, Mix, Tools, and Library. The browser UI talks to a FastAPI service bound to your own machine; projects, recordings, workspace settings, analysis, lyrics, and derived stems stay in the local data directory.
+
+## Suno to karaoke workflow
+
+Suno is an optional external service for generating complete songs, including vocal performances. Riffmancer does not pretend to generate or retrieve Suno songs itself: use the explicit **Open Suno** link, download audio you have the right to use, then import that file into Riffmancer.
+
+Inside Riffmancer you can:
+
+- queue local Demucs separation and isolate vocals, drums, bass, and the remaining instrumental;
+- mute the original vocal while keeping the synchronized instrumental playing;
+- extract timed lyrics locally when the optional transcription component is installed;
+- follow the vocal prompter and pitch guide while recording your own aligned overdub;
+- compare takes, adjust synchronization, apply non-destructive vocal effects, and keep the dry recording.
+
+Suno account, generation, credits, and downloads remain on Suno. Stem separation, rehearsal playback, karaoke guidance, and microphone recording happen locally after import.
+
+The original product foundations are:
 
 - **Beat Maker** lets you make beats and instrumentals with a MIDI keyboard, even if you don't know music theory. Pick a genre and press play, and a backing band starts. Then play chords and melodies on top. Every key you press fits the song.
 - **Stem Lab** turns AI-generated songs into stems that real musicians can rehearse with.
@@ -19,6 +35,8 @@ Riffmancer is a local-first music workstation with two workspaces:
 - Your work is saved in the browser automatically.
 
 MIDI uses the browser's Web MIDI API (Chrome, Edge, Opera, and Firefox after a permission prompt). Sound is built on [Tone.js](https://tonejs.github.io/) (MIT). All drums are synthesized, so no sample packs or sample licenses are needed. The Beat Maker runs entirely in the browser and doesn't need the Python backend. See [docs/BEAT_MAKER.md](docs/BEAT_MAKER.md) for how it works and how to add a genre.
+
+Chrome and Edge on current macOS, Windows, and Linux are the release targets. Safari and Firefox are best-effort because microphone, MIDI, and media behavior differs by browser. Microphone access is optional and requested only when you start a tuner or recording action.
 
 ## Fret, the in-app assistant
 
@@ -41,6 +59,11 @@ The site opens on a landing page (`#/`), with the Beat Maker at `#/beats` and th
 - Audition vocals, drums, bass, and other on one synchronized Web Audio transport
 - Mute, multi-solo, change volume, seek, and switch safely between original and stems
 - Download each WAV or all four stems as a ZIP
+- Persist practice loops, markers, speed, pitch, and metronome settings with revision conflict protection
+- Queue local tempo, key, chord, and section analysis without blocking the API
+- Practice at `0.5x` through `1.5x`, loop sections, use a metronome, tune through the microphone, and compare vocal takes
+
+Native browser pitch shifting is labeled **Linked speed/pitch · experimental** because it does not provide studio-quality independent time stretching.
 
 ## Prerequisites
 
@@ -89,7 +112,7 @@ Imported projects are stored under `data/projects` by default. Set `RIFFMANCER_D
 ```bash
 cd backend && .venv/bin/pytest
 cd frontend && npm test -- --run
-cd frontend && npm run build
+cd frontend && npm run build:verify
 ```
 
 ## API
