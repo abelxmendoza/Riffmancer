@@ -33,9 +33,9 @@ describe('respondSong', () => {
       expect(reply.unknown).toBe(false)
     }
     const suno = respondSong('I have a Suno song', song)
-    expect(suno.text).toMatch(/Stem Lab/)
+    expect(suno.text).toMatch(/Practice/)
     expect(suno.text).toMatch(/rights to use/)
-    expect(suno.text).toMatch(/don't need Suno/)
+    expect(suno.text).toMatch(/tell me a genre/i)
   })
 
   it('writes a new song in the asked genre, tempo and key', () => {

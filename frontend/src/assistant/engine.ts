@@ -341,6 +341,9 @@ export function respond(input: string, context: EngineContext): Reply {
     const player = playerCommand(text)
     if (player) return reply(player.said, { playerActions: player.actions, mood: player.actions.some((action) => action.type === 'play' || action.type === 'demo') ? 'rocking' : 'ready' })
   }
+  if (/\bsuno\b.*\b(sing|karaoke|vocals?|import|bring)\b|\b(sing over|swap|replace)\b.*\b(ai|suno)\b.*\b(singer|vocals?|song)\b/.test(text)) {
+    return reply('Opening Practice. "Sing over a song" walks you through it: import your Suno song, I split the singer out and mute them, paste the lyrics so they light up as it plays, then record your own vocal over the band.', { navigate: 'practice' })
+  }
   if (/\b(go|take me|open|show|switch)\b.*\bpractice\b/.test(text)) return reply('Opening Practice: loop the hard part, slow it down, tune up and sing over a real song.', { navigate: 'practice' })
   if (/\b(go|take me|open|show|switch)\b.*\b(live mode|rehearsal|garage|setlist)\b/.test(text)) return reply('Opening Live Mode. Mute your part and I will count you in.', { navigate: 'live' })
   // On the Live page, transport words drive the rehearsal, unless they ask for a beat or a genre.

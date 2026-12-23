@@ -11,7 +11,13 @@ export function practiceCommand(input: string): { actions: PracticeAction[]; sai
   const actions: PracticeAction[] = []
   const said: string[] = []
 
-  if (/\b(karaoke|mute (the )?vocals?|no vocals?|remove (the )?vocals?|instrumental( mix| mode)?)\b/.test(text)) {
+  const singOver = /\b(sing over|replace|swap( out)?|my own vocals?)\b.*\b(suno|song|vocals?|singer|ai)\b|\bsuno\b.*\b(karaoke|sing|vocals?)\b/.test(text)
+  if (singOver || /\b(split|separate|stem) (the |this |my )?(song|track|stems?)\b/.test(text)) {
+    actions.push({ type: 'splitSong' }); said.push('started splitting the singer from the band (a few minutes on your computer)')
+  }
+  if (singOver) {
+    actions.push({ type: 'stemPreset', presetId: 'mute-vocals' }); said.push('the original vocal gets muted when it is done. Paste the lyrics in "Get the words up" and hit record when you are ready')
+  } else if (/\b(karaoke|mute (the )?vocals?|no vocals?|remove (the )?vocals?|instrumental( mix| mode)?)\b/.test(text)) {
     actions.push({ type: 'stemPreset', presetId: 'mute-vocals' }); said.push('muted the vocals (karaoke)')
   } else if (/\b(guide vocals?|vocals? down|lower (the )?vocals?|quieter vocals?|turn (the )?vocals? down)\b/.test(text)) {
     actions.push({ type: 'stemPreset', presetId: 'vocals-down' }); said.push('turned the vocals down to a guide so you can sing over them')

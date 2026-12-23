@@ -230,6 +230,7 @@ export type PracticeAction =
   | { type: 'stemPreset'; presetId: import('../practice/types').StemFocusPresetId }
   | { type: 'pitchShift'; semitones?: number; delta?: number }
   | { type: 'speed'; rate?: number; delta?: number }
+  | { type: 'splitSong' }
   | { type: 'extractLyrics' }
   | { type: 'openVocalTuner' }
   | { type: 'startVocalOverdub' }

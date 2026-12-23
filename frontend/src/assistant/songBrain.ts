@@ -220,7 +220,7 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   if (/^redo\b/.test(text)) return reply('Redone.', { history: 'redo' })
 
   if (/\b(suno|udio)\b/.test(text)) {
-    return reply('You don\'t need Suno — I can generate a whole song for you right here, just tell me a genre. But if you already have a Suno song: download it as WAV or MP3 and import it in Stem Lab to split it into stems, rehearse in Live Mode with your part muted, turn stems into MIDI, then export a DAW pack for any DAW. Only import songs you have the rights to use; your Suno plan terms govern commercial use.')
+    return reply('Got a Suno song? Download it (WAV or MP3, vocals and all) and say "sing over my Suno song": Practice splits the AI singer out, mutes them, lines up the lyrics and records your own vocal over the band. You can also rehearse it in Live with your part muted or turn the stems into MIDI. No Suno song? Tell me a genre and I\'ll write one here. Only import songs you have the rights to use; your Suno plan terms govern commercial use.')
   }
   if (song && /\b(export|bounce|render|download|send|open|take|put)\b/.test(text) && /\bableton\b|\bfl studio\b|\bfruity ?loops\b|\baudacity\b|\bgarage ?band\b|\breaper\b|\blogic\b|\bcubase\b|\bstudio one\b|\bbitwig\b|\bcakewalk\b|\bdaw\b|\bstems?\b|\bmidi\b|\bwav\b|\bpack\b/.test(text)) {
     return reply('📦 Building your DAW export pack: mix WAV, per-part stems that line up at bar 1, MIDI for drums/bass/chords/lead, and a README with tempo, key, sections and import steps for Ableton, FL Studio, Audacity, GarageBand, Reaper and every other DAW.', { exportDawPack: true, mood: 'rocking' })

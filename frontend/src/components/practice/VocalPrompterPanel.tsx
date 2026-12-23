@@ -9,6 +9,8 @@ interface VocalPrompterPanelProps {
   project: Project
   currentTime: number
   extractTrigger?: number
+  /** Bump to read the lyrics again after something else saved them. */
+  reloadKey?: number
   onSeek: (seconds: number) => void
   onLoopPhrase: (loop: LoopRegion) => void
 }
@@ -17,6 +19,7 @@ export function VocalPrompterPanel({
   project,
   currentTime,
   extractTrigger = 0,
+  reloadKey = 0,
   onSeek,
   onLoopPhrase,
 }: VocalPrompterPanelProps) {
@@ -39,7 +42,7 @@ export function VocalPrompterPanel({
       .catch(() => { if (!cancelled) setLyrics(null) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [project.id])
+  }, [project.id, reloadKey])
 
   const handleExtract = async () => {
     setExtracting(true)
