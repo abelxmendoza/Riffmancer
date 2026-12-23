@@ -27,6 +27,13 @@ describe('Suno files', () => {
     expect(readSunoPage(page)).toEqual({ title: 'Night Bus', lyrics: "[Verse]\nI couldn't wait\n<3 & go" })
     expect(readSunoPage('<title>x</title>')).toBeUndefined()
   })
+  it('reads past the first verse, which is all the page shows', () => {
+    const whole = '[Intro – slow]\nThe city sleeps.\n\n[Verse 1]\nI built "machines"\nto understand'
+    const size = new TextEncoder().encode(whole).length.toString(16)
+    const push = (text: string) => `<script>self.__next_f.push([1,${JSON.stringify(text)}])</script>`
+    const page = `<title>Pit | Suno</title><h3>Lyrics</h3></div><p>[Intro – slow]\nThe city sleeps.</p>${push(`9f:T${size},`)}${push(whole)}${push('40:["$","$L9e"]')}`
+    expect(readSunoPage(page)?.lyrics).toBe(whole)
+  })
 })
 
 describe('sing session', () => {

@@ -47,11 +47,33 @@ const decode = (html: string) => html.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (whol
 
 export interface SunoSong { title: string; lyrics: string }
 
+/**
+ * The page shows only the first verse, behind a "More" button. The whole text is in the page's data
+ * stream, as a chunk that gives its own length in bytes ("9f:T782,<text>").
+ */
+function wholeText(html: string, shown: string): string {
+  let data = ''
+  for (const [, literal] of html.matchAll(/__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) {
+    try { data += JSON.parse(literal) as string } catch { /* not text */ }
+  }
+  const opening = shown.slice(0, 40)
+  if (!opening) return shown
+  for (const chunk of data.matchAll(/:T([0-9a-f]+),/g)) {
+    const from = chunk.index + chunk[0].length
+    if (!data.startsWith(opening, from)) continue
+    const bytes = new TextEncoder().encode(data.slice(from, from + parseInt(chunk[1], 16)))
+    const text = new TextDecoder().decode(bytes.slice(0, parseInt(chunk[1], 16))).trim()
+    if (text.length > shown.length) return text
+  }
+  return shown
+}
+
 /** The title and words from a Suno song page. */
 export function readSunoPage(html: string): SunoSong | undefined {
   const title = decode(html.match(/<title[^>]*>([^<]*)/i)?.[1] ?? '').replace(/\s*\|\s*Suno\s*$/i, '').replace(/\s+by\s+\S+\s*$/i, '').trim()
   const block = html.match(/>\s*Lyrics\s*<\/h[1-6]>[\s\S]{0,400}?<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1]
   if (block === undefined) return undefined
-  const lyrics = decode(block.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/\r/g, '').trim()
+  const shown = decode(block.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/\r/g, '').trim()
+  const lyrics = wholeText(html, shown).replace(/\r/g, '')
   return { title, lyrics: /^\[instrumental\]$/i.test(lyrics) ? '' : lyrics }
 }
