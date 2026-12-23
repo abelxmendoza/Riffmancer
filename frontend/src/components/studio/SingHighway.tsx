@@ -70,7 +70,8 @@ export function SingHighway({ notes, lines, times, duration, playing, micOpen, l
       const seconds = (now - last) / 1000
       last = now
       const line = Math.min(width * 0.22, 240)
-      const speed = (width - line) / AHEAD
+      // Show less of the song on a phone, so the words keep their distance.
+      const speed = (width - line) / (width < 600 ? AHEAD / 2.2 : AHEAD)
       const top = 16
       const bottom = height - WORDS - 12
       const y = (midi: number) => bottom - ((Math.min(chart.high, Math.max(chart.low, midi)) - chart.low) / (chart.high - chart.low)) * (bottom - top)
@@ -113,10 +114,13 @@ export function SingHighway({ notes, lines, times, duration, playing, micOpen, l
       ctx.font = `700 ${width < 600 ? 16 : 20}px Inter, system-ui, sans-serif`
       ctx.textBaseline = 'middle'
       let edge = -Infinity
+      let edgeLine = -1
       words.forEach((word, i) => {
         const wanted = x(word.at)
         if (wanted > width + 200 || wanted < -900) return
-        const left = Math.max(wanted, edge + 8)
+        // Crowded words push along, but every new line starts on time.
+        const left = word.line === edgeLine ? Math.max(wanted, edge + 8) : wanted
+        edgeLine = word.line
         edge = left + ctx.measureText(word.text).width
         const next = words[i + 1]
         const singing = at >= word.at && (!next || at < next.at) && at - word.at < 2
