@@ -1,4 +1,5 @@
 import { keepLyrics } from './songLyrics'
+import { playedNotes } from './handNotes'
 import type { KitPatch, SynthPatch } from '../beatmaker/genres'
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
 import { allPatches, DRUM_LABELS, DRUM_VOICES, getGenre, GENRES, type DrumPatternText, type DrumVoice } from '../beatmaker/genres'
@@ -26,7 +27,7 @@ import { bassRigPatch, defaultBassRigFor, getBassAmp, getBassModel, isBassAmpId,
 import { defaultAmpFor, getAmp, getGuitarTuning, guitarPatch, isAmpId, isGuitarTuning } from './guitar'
 import {
   MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, sectionProblems, SONG_PARTS,
-  riffProblems, type Energy, type Section, type SectionKind, type SectionParts, type SongRiff, type SongSpec,
+  riffProblems, type Energy, type HandNote, type LinePart, type Section, type SectionKind, type SectionParts, type SongRiff, type SongSpec,
 } from './spec'
 
 /**
@@ -69,6 +70,12 @@ export type SongEdit =
   | ({ type: 'set_bass'; pattern: string } & Target)
   | ({ type: 'set_chords'; pattern: string } & Target)
   | ({ type: 'set_lead'; pattern: string } & Target)
+  /** Writes a part note by note for target sections (steps count 16ths from the section start). */
+  | ({ type: 'set_notes'; part: LinePart; notes: HandNote[] } & Target)
+  /** Moves a part's notes up or down (12 = an octave), writing them out as notes first if needed. */
+  | ({ type: 'shift_notes'; part: LinePart; semitones: number } & Target)
+  /** Drops hand-written notes so the written pattern plays again. */
+  | ({ type: 'clear_notes'; part: LinePart } & Target)
   | { type: 'set_sound'; part: SynthPart; preset: string }
   | { type: 'set_level'; part: MixPart; level: number }
   | { type: 'design_sound'; part: SoundPart; description?: string; settings?: Record<string, unknown> }
@@ -150,6 +157,33 @@ function targetName(song: SongSpec, target: Target): string {
     return count > 1 ? `every ${label}` : `the ${label}`
   }
   return 'the whole song'
+}
+
+const PART_NAME: Record<LinePart, string> = { bass: 'bass', lead: 'melody' }
+
+function linePart(part: unknown): LinePart {
+  if (part !== 'bass' && part !== 'lead') fail('notes can be written for the bass or the lead')
+  return part as LinePart
+}
+
+/** The section's hand notes without one part (undefined when nothing is left). */
+function withoutHand(section: Section, part: LinePart): Section['notes'] {
+  if (!section.notes?.[part]) return section.notes
+  const rest = { ...section.notes }
+  delete rest[part]
+  return Object.keys(rest).length ? rest : undefined
+}
+
+/** Hand notes cut to a new section length. */
+function trimHand(notes: Section['notes'], bars: number): Section['notes'] {
+  if (!notes) return notes
+  const steps = bars * 16
+  const out: Section['notes'] = {}
+  for (const part of ['bass', 'lead'] as const) {
+    const list = notes[part]
+    if (list) out[part] = list.filter((note) => note.step < steps).map((note) => ({ ...note, length: Math.min(note.length, steps - note.step) }))
+  }
+  return out
 }
 
 function mapSections(song: SongSpec, target: Target, change: (section: Section, index: number) => Section): SongSpec {
@@ -285,9 +319,9 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const next = mapSections(seeded, edit, (section) => {
         const changed = { ...section }
         if (what === 'drums' || what === 'all') changed.drums = varyDrums(drumsForSection(genre, section.kind, section.energy, random), random, 0.22)
-        if (what === 'bass' || what === 'all') changed.bass = pick(random, bassVariantsFor(genre.id).filter((pattern) => pattern !== section.bass))
+        if (what === 'bass' || what === 'all') { changed.bass = pick(random, bassVariantsFor(genre.id).filter((pattern) => pattern !== section.bass)); changed.notes = withoutHand(changed, 'bass') }
         if (what === 'chords' || what === 'all') changed.chords = pick(random, CHORD_VARIANTS.filter((pattern) => pattern !== section.chords))
-        if (what === 'lead' || what === 'all') changed.lead = lead
+        if (what === 'lead' || what === 'all') { changed.lead = lead; changed.notes = withoutHand(changed, 'lead') }
         if (what === 'progression' || what === 'all') changed.progression = [...pick(random, pool.filter((option) => option.join() !== section.progression.join()))]
         return changed
       })
@@ -365,7 +399,7 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
     case 'set_bars': {
       const bars = Math.round(edit.bars)
       if (!(bars >= 1 && bars <= MAX_BARS)) fail(`bars must be 1–${MAX_BARS}`)
-      return { song: mapSections(song, edit, (section) => ({ ...section, bars })), summary: `made ${targetName(song, edit)} ${bars} bars long` }
+      return { song: mapSections(song, edit, (section) => ({ ...section, bars, notes: trimHand(section.notes, bars) })), summary: `made ${targetName(song, edit)} ${bars} bars long` }
     }
     case 'set_section': {
       if (edit.to === undefined && edit.level === undefined) fail('say what to change: the section kind or its energy')
@@ -417,11 +451,35 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       }
     }
     case 'set_bass':
-      return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, bass: String(edit.pattern) })), 'bass'), summary: `rewrote the bass line in ${targetName(song, edit)}` }
+      return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, bass: String(edit.pattern), notes: withoutHand(section, 'bass') })), 'bass'), summary: `rewrote the bass line in ${targetName(song, edit)}` }
     case 'set_chords':
       return { song: mapSections(song, edit, (section) => ({ ...section, chords: String(edit.pattern) })), summary: `changed the chord rhythm in ${targetName(song, edit)}` }
     case 'set_lead':
-      return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, lead: String(edit.pattern), parts: { ...section.parts, lead: true } })), 'lead'), summary: `wrote a melody for ${targetName(song, edit)}` }
+      return { song: dropLine(mapSections(song, edit, (section) => ({ ...section, lead: String(edit.pattern), notes: withoutHand(section, 'lead'), parts: { ...section.parts, lead: true } })), 'lead'), summary: `wrote a melody for ${targetName(song, edit)}` }
+    case 'set_notes': {
+      const part = linePart(edit.part)
+      if (!Array.isArray(edit.notes)) fail('notes must be a list')
+      const notes = edit.notes.map((note) => ({ step: Math.round(Number(note.step)), length: Math.max(1, Math.round(Number(note.length))), midi: Math.round(Number(note.midi)), velocity: Number(note.velocity ?? 0.8) }))
+      const changed = mapSections(song, edit, (section) => ({ ...section, notes: { ...section.notes, [part]: notes }, parts: { ...section.parts, [part]: true } }))
+      return { song: changed, summary: notes.length ? `wrote the ${PART_NAME[part]} in ${targetName(song, edit)} note by note (${notes.length} note${notes.length === 1 ? '' : 's'})` : `cleared every ${PART_NAME[part]} note in ${targetName(song, edit)}` }
+    }
+    case 'shift_notes': {
+      const part = linePart(edit.part)
+      const semitones = Math.round(Number(edit.semitones))
+      if (!semitones || Math.abs(semitones) > 24) fail('shift by 1–24 semitones, up or down')
+      const changed = mapSections(song, edit, (section, index) => {
+        const notes = playedNotes(song, index, part).map((note) => ({ ...note, midi: note.midi + semitones }))
+        if (notes.some((note) => note.midi < 12 || note.midi > 108)) fail(`that takes the ${PART_NAME[part]} out of range`)
+        return { ...section, notes: { ...section.notes, [part]: notes } }
+      })
+      const amount = Math.abs(semitones) % 12 === 0 ? `${Math.abs(semitones) / 12 === 1 ? 'an' : Math.abs(semitones) / 12} octave${Math.abs(semitones) === 12 ? '' : 's'}` : `${Math.abs(semitones)} semitone${Math.abs(semitones) === 1 ? '' : 's'}`
+      return { song: changed, summary: `moved the ${PART_NAME[part]} in ${targetName(song, edit)} ${semitones > 0 ? 'up' : 'down'} ${amount}` }
+    }
+    case 'clear_notes': {
+      const part = linePart(edit.part)
+      const changed = mapSections(song, edit, (section) => ({ ...section, notes: withoutHand(section, part) }))
+      return { song: changed, summary: `put the written ${PART_NAME[part]} back in ${targetName(song, edit)}` }
+    }
     case 'set_sound': {
       if (!SYNTH_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}"`)
       const wanted = String(edit.preset).toLowerCase()

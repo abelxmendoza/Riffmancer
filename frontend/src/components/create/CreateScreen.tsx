@@ -785,6 +785,7 @@ export function CreateScreen() {
             song={song}
             section={selected ?? 0}
             playStep={player.position && player.position.sectionIndex === (selected ?? 0) ? player.position.step : undefined}
+            playAt={player.position && player.position.sectionIndex === (selected ?? 0) ? player.position.barInSection * 16 + player.position.step : undefined}
             onSection={setSelected}
             onEdit={handEdit}
             onSong={handSong}

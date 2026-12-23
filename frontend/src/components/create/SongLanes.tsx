@@ -5,18 +5,21 @@ import { cycleVelocity, gridToPattern, parseDrumPattern } from '../../beatmaker/
 import { chordLabel, NOTE_NAMES, SCALE_LABELS, SCALES, type ScaleName } from '../../beatmaker/theory'
 import type { SongEdit } from '../../song/edit'
 import { DRUM_SETS } from '../../song/instruments'
-import { MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, type SectionKind, type SectionParts, type SongSpec } from '../../song/spec'
+import { MAX_BARS, MAX_SECTIONS, SECTION_KINDS, SECTION_LABELS, sectionName, type SectionKind, type LinePart, type SectionParts, type SongSpec } from '../../song/spec'
 import { partLabel } from '../../stage/instruments'
 import { hrefFor } from '../../lib/route'
 import { DrumGrid } from '../beatmaker/DrumGrid'
 import { Slider } from '../beatmaker/Slider'
 import { Menu } from '../ui/Menu'
 import { EvenSpread } from './EvenSpread'
+import { NoteEditor } from './NoteEditor'
 
 interface SongLanesProps {
   song: SongSpec
   section: number
   playStep: number | undefined
+  /** Where playback is in this section, in 16ths from its start (for the note editor). */
+  playAt?: number
   onSection: (index: number) => void
   /** Hand edits go through the same edits Fret uses. `note` groups repeated clicks into one version. */
   onEdit: (edit: SongEdit, note: string) => void
@@ -35,9 +38,10 @@ type Lane = keyof SectionParts
  * like (the chip), how loud (the fader), and the part itself (chords per bar, the drum grid).
  * Every control is an undoable step, the same as a Fret edit.
  */
-export function SongLanes({ song, section: index, playStep, onSection, onEdit, onSong, onAudition, onAsk, onFixMix, mixing }: SongLanesProps) {
+export function SongLanes({ song, section: index, playStep, playAt, onSection, onEdit, onSong, onAudition, onAsk, onFixMix, mixing }: SongLanesProps) {
   const [openDrums, setOpenDrums] = useState(false)
   const [showSong, setShowSong] = useState(false)
+  const [openNotes, setOpenNotes] = useState<LinePart>()
   const at = song.sections[index] ? index : 0
   const section = song.sections[at]
   const position = at + 1
@@ -179,9 +183,15 @@ export function SongLanes({ song, section: index, playStep, onSection, onEdit, o
               )}
 
               {(lane.id === 'bass' || lane.id === 'lead') && (
-                <p className="mt-1.5 text-[11px] text-foreground/45">
-                  {lane.id === 'bass' ? 'Follows the chords.' : 'The melody over the chords.'} Watch it in Follow along above; writing the notes by hand is coming next.
-                </p>
+                <div className="mt-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" aria-expanded={openNotes === lane.id} onClick={() => setOpenNotes((open) => (open === lane.id ? undefined : lane.id as LinePart))} className="text-[11px] font-bold text-foreground/55 hover:text-foreground">{openNotes === lane.id ? '▾ Hide the notes' : '▸ Edit the notes'}</button>
+                    <span className="text-[11px] text-foreground/45">
+                      {section.notes?.[lane.id] ? `Written by hand (${section.notes[lane.id]!.length} notes).` : lane.id === 'bass' ? 'Follows the chords.' : 'The melody over the chords.'}
+                    </span>
+                  </div>
+                  {openNotes === lane.id && <NoteEditor key={`${section.id}-${lane.id}`} song={song} index={at} part={lane.id} name={lower} playStep={playAt} onEdit={onEdit} />}
+                </div>
               )}
             </li>
           )

@@ -5,7 +5,7 @@ import { scaleStepToMidi } from '../beatmaker/theory'
 import { getAmp, getGuitarTuning, GUITAR_TUNINGS, onTheNeck, voiceGuitarChord } from './guitar'
 import type { Tuning } from '../riff/tab'
 import { riffHit, riffNotes, riffRoot } from './metalRiffs'
-import { sectionAtBar, sectionStarts, totalBars, type LinePart, type PartLine, type Section, type SongSpec } from './spec'
+import { sectionAtBar, sectionStarts, totalBars, type HandNote, type LinePart, type PartLine, type Section, type SongSpec } from './spec'
 
 export interface SongTick extends Tick {
   sectionIndex: number
@@ -16,7 +16,18 @@ export interface SongTick extends Tick {
   lift: boolean
 }
 
-const ENERGY_VELOCITY = { 1: 0.72, 2: 0.88, 3: 1 } as const
+export const ENERGY_VELOCITY = { 1: 0.72, 2: 0.88, 3: 1 } as const
+
+/** Hand-written notes that start on this step of the section, one event per length/loudness. */
+export function handEvents(part: LinePart, notes: HandNote[], stepInSection: number): BandEvent[] {
+  const starting = notes.filter((note) => note.step === stepInSection)
+  const groups = new Map<string, HandNote[]>()
+  for (const note of starting) {
+    const key = `${note.length}:${note.velocity}`
+    groups.set(key, [...(groups.get(key) ?? []), note])
+  }
+  return [...groups.values()].map((group) => ({ part, notes: group.map((note) => note.midi), steps: group[0].length, velocity: group[0].velocity }))
+}
 
 /** Melody note for one step, or undefined for a rest or hold. */
 export function leadEvent(section: Section, stepInSection: number, degree: number, root: number, scale: SongSpec['scale']): BandEvent | undefined {
@@ -206,6 +217,12 @@ export class SongConductor {
         for (const event of played) if (event.part === 'chords') events.push({ part: 'bass', notes: [event.notes[0] - 12], steps: event.muted ? 1 : event.steps, velocity: event.velocity })
       }
     }
+    // Notes written by hand for this section replace whatever else would play that part here.
+    const handBass = section.notes?.bass
+    if (handBass && section.parts.bass) {
+      events = events.filter((event) => event.part !== 'bass')
+      events.push(...handEvents('bass', handBass, step))
+    }
     if (song.practiceBass) {
       // Learn: the band plays the easier line you're practising instead of the full one.
       const at = this.bar * STEPS + this.step
@@ -224,6 +241,11 @@ export class SongConductor {
     if (section.parts.lead && !leadByLine && !(riffPlays && riff?.part === 'lead')) {
       const lead = leadEvent(section, barInSection * STEPS + this.step, degree, song.root, song.scale)
       if (lead) events.push(lead)
+    }
+    const handLead = section.notes?.lead
+    if (handLead && section.parts.lead) {
+      events = events.filter((event) => event.part !== 'lead')
+      events.push(...handEvents('lead', handLead, step))
     }
     const scale = ENERGY_VELOCITY[section.energy]
     const guitar = guitarVoicer(song, genre.voicing)
