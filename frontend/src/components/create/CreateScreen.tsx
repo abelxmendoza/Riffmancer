@@ -123,6 +123,8 @@ export function CreateScreen() {
   /** The genre asked for with "make one like a song" (e.g. "…as punk"), used when the audio arrives. */
   const listenGenre = useRef<string | undefined>(undefined)
   const [selected, setSelected] = useState<number>()
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
   const [exporting, setExporting] = useState<string>()
   const draftRef = useRef<((text: string) => void) | undefined>(undefined)
   /** A "Pick one" version playing in place of the song, until it's kept or dropped. */
@@ -153,6 +155,9 @@ export function CreateScreen() {
     if (!outcome.summaries.length) return { song: base, text: describeOutcome([], outcome.errors) }
     const note = outcome.summaries.join(', ')
     setHistory((current) => commit(current, outcome.song, note))
+    // Point the Parts lanes at the one section Fret just changed, so the change is in view.
+    const touched = editedSection(edits)
+    if (touched !== undefined && touched < outcome.song.sections.length) setSelected(touched)
     return { song: outcome.song, text: describeOutcome(outcome.summaries, outcome.errors) }
   }, [])
 
@@ -378,13 +383,13 @@ export function CreateScreen() {
       else addBot('There\'s no song to save yet. Pick a style or tell me what to make first.')
       return
     }
-    const reply = respondSong(text, base, { hasSound: Boolean(lastSound.current) })
+    const reply = respondSong(text, base, { hasSound: Boolean(lastSound.current), focus: selectedRef.current })
 
     if (reply.unknown && live === 'live') {
       const pendingId = addBot('Thinking…', { pending: true })
       setBusy(true)
       try {
-        const answer = await askSongLive(historyForLive(), base)
+        const answer = await askSongLive(historyForLive(), base, fetch, { section: selectedRef.current, playing: player.playing })
         const result = runEdits(answer.edits, base)
         const body = [answer.answer, answer.edits.length && !answer.answer ? result.text : ''].filter(Boolean).join(' ') || result.text || 'Done.'
         resolveMessage(pendingId, body, { live: true })
@@ -856,4 +861,12 @@ export function CreateScreen() {
       />
     </div>
   )
+}
+
+/** The one section a batch of edits changed (0-based), if they all point at the same one. */
+export function editedSection(edits: SongEdit[]): number | undefined {
+  const structural = new Set(['add_section', 'remove_section', 'move_section', 'new_song', 'next_song', 'change_genre'])
+  if (edits.some((edit) => structural.has(edit.type))) return undefined
+  const sections = new Set(edits.map((edit) => ('section' in edit && typeof edit.section === 'number' ? edit.section : undefined)).filter((value): value is number => value !== undefined))
+  return sections.size === 1 ? [...sections][0] - 1 : undefined
 }

@@ -22,6 +22,7 @@ import { COPY_VOCAL } from './studioBrain'
 import type { SectionKind, SectionParts, SongSpec } from '../song/spec'
 import { findGenre, findKey, findSynthTweak, findTempo, normalize, type Mood } from './engine'
 import { RIFF_LAB } from '../riff/riffBrain'
+import { DESCRIBE_ASK, describeSection, describeWholeSong } from './describeSong'
 import { ASSISTANT_NAME } from './persona'
 import { LEARN } from '../learn/words'
 import { INSTRUMENT_LIBRARY } from '../song/instruments'
@@ -109,7 +110,9 @@ const KIND_WORDS: [RegExp, SectionKind][] = [
 const ORDINALS: Record<string, number> = { first: 1, '1st': 1, second: 2, '2nd': 2, third: 3, '3rd': 3, fourth: 4, '4th': 4, last: -1, final: -1 }
 
 /** "the chorus" → every chorus; "verse 2", "second verse", "last chorus" → one section. */
-export function findTarget(text: string, song: SongSpec | undefined): Target | undefined {
+export function findTarget(text: string, song: SongSpec | undefined, focus?: number): Target | undefined {
+  // "this section", "here": the section open on screen.
+  if (focus !== undefined && song && focus < song.sections.length && /\b(this|the current|the selected) (section|part|bit|one)\b|\b(in |right )here\b|\bthese chords\b/.test(text)) return { section: focus + 1 }
   for (const [pattern, kind] of KIND_WORDS) {
     const match = text.match(pattern)
     if (!match) continue
@@ -189,7 +192,7 @@ function capitalize(sentence: string) {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 
-export function respondSong(input: string, song: SongSpec | undefined, options?: { hasSound?: boolean }): SongReply {
+export function respondSong(input: string, song: SongSpec | undefined, options?: { hasSound?: boolean; focus?: number }): SongReply {
   const text = normalize(input)
   const reply = (body: string, extra: Partial<SongReply> = {}): SongReply => ({ text: body, edits: [], unknown: false, mood: 'ready', ...extra })
 
@@ -293,7 +296,17 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
 
   const genreAsked = findGenre(text)
   const styleAsked = findStyle(soundText(text))
-  const target = findTarget(text, song)
+  const target = findTarget(text, song, options?.focus)
+  // Reading the song back: "what's in the chorus?", "describe this section", "walk me through the song".
+  if (song && DESCRIBE_ASK.test(text) && !/\b(make|change|add|write|turn|give|put)\b/.test(text)) {
+    if (target?.section !== undefined) return reply(describeSection(song, target.section - 1))
+    if (target?.kind) {
+      const indexes = song.sections.flatMap((section, index) => (section.kind === target.kind ? [index] : []))
+      if (indexes.length) return reply(indexes.slice(0, 3).map((index) => describeSection(song, index)).join('\n\n'))
+    }
+    if (/\b(song|track|it all|everything|whole thing)\b/.test(text) || options?.focus === undefined) return reply(describeWholeSong(song))
+    return reply(describeSection(song, options.focus))
+  }
   // "The guitar" is the chords part, unless the song's guitar plays the lead (the song kit's answer).
   const leadGuitar = song && /guitar/i.test(song.sounds.lead.name) && !/guitar/i.test(song.sounds.chords.name)
   const soundRequests = parseSoundRequests(soundText(text)).map((request) =>
@@ -416,6 +429,13 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     edits.push({ type: 'euclid', voice: spread.voice, hits: spread.hits, rotate: spread.rotate, cycle: spread.cycle, ...target })
     said.push(spread.name ? `${spread.name.toLowerCase()} on the ${DRUM_LABELS[spread.voice].toLowerCase()}` : `${spread.hits} ${DRUM_LABELS[spread.voice].toLowerCase()} hits spread evenly${spread.rotate ? `, shifted ${spread.rotate}` : ''}`)
   }
+
+  // Swing: "more swing", "swing it 30%", "straight groove", "less shuffle".
+  const swingTo = text.match(/\b(?:swing|shuffle)(?: it)?(?: to| at| of)? (\d{1,2})\b(?! bars?)|\b(\d{1,2}) ?(?:percent )?(?:swing|shuffle)\b/)
+  if (swingTo) edits.push({ type: 'set_swing', swing: Number(swingTo[1] ?? swingTo[2]) / 100 })
+  else if (/\b(no swing|straight (groove|feel|beat|it)|make it straight|unswing|quantize it straight)\b/.test(text)) edits.push({ type: 'set_swing', swing: 0 })
+  else if (/\b(more|add|add some|add a little|give it|heavier) (swing|shuffle)\b|\bswing it\b|\bmake it swing\b|\bswingier\b/.test(text)) edits.push({ type: 'set_swing', delta: 0.1 })
+  else if (/\b(less|lose the|lighter) (swing|shuffle)\b/.test(text)) edits.push({ type: 'set_swing', delta: -0.1 })
 
   // Notes written by hand: "move the bass in the chorus up an octave", "put the written melody back".
   const notePart = (word: string): 'bass' | 'lead' => (/bass/.test(word) ? 'bass' : 'lead')
