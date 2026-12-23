@@ -718,6 +718,8 @@ export function Studio() {
     const guides = guideSong(report, times, { genreId: project.genre, root: guide.root, scale: guide.scale, voice: guide.voice, beatsPerBar: project.beatsPerBar, dict: lyricsDict, map: guide.map ? { ...guide.map, bpm: project.bpm } : undefined })
     return { report, times, guides, lines: report.lines.map((line) => line.text) }
   }, [lyrics, guide, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+  const tappedLines = lyricsView.lines.filter((_, index) => typeof lyrics.times[index] === 'number').length
+  const lyricsTiming = !tappedLines ? 'estimated' : tappedLines === lyricsView.lines.length ? 'tapped' : 'partly'
   const karaoke = lyrics.karaoke && lyricsView.lines.length ? lyricsView : undefined
   useGuideNotes(guide.notes, lyricsView.guides, lyricsView.times, project.bpm, getPosition, playing)
   // The first instrumental clip's audio, and where its first sample sits in the song.
@@ -852,6 +854,8 @@ export function Studio() {
         lyrics={project.lyrics?.text ?? ''}
         genre={project.genre}
         durationSeconds={length}
+        times={lyricsView.times}
+        timing={lyricsTiming}
         getSeconds={() => (engineRef.current && (engineRef.current.playing || engineRef.current.isRecording) ? engineRef.current.position : playheadRef.current)}
       />
       {project.tracks.some((track) => track.kind === 'instrumental' && track.clips.length) && (
