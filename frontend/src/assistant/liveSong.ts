@@ -22,11 +22,11 @@ export interface LiveSongAnswer {
   edits: SongEdit[]
 }
 
-export async function askSongLive(history: LiveTurn[], song: SongSpec | undefined, fetcher: typeof fetch = fetch): Promise<LiveSongAnswer> {
+export async function askSongLive(history: LiveTurn[], song: SongSpec | undefined, fetcher: typeof fetch = fetch, focus?: { section?: number; playing?: boolean }): Promise<LiveSongAnswer> {
   const response = await fetcher(ENDPOINT, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ messages: history.slice(-10), song: songForModel(song) }),
+    body: JSON.stringify({ messages: history.slice(-10), song: songForModel(song, focus) }),
   })
   if (!response.ok) throw new Error(`Live AI answered ${response.status}`)
   const body = (await response.json()) as Partial<LiveSongAnswer>

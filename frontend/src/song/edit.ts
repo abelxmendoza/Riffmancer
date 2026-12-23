@@ -76,6 +76,10 @@ export type SongEdit =
   | ({ type: 'shift_notes'; part: LinePart; semitones: number } & Target)
   /** Drops hand-written notes so the written pattern plays again. */
   | ({ type: 'clear_notes'; part: LinePart } & Target)
+  /** A guitar riff on the chords part for target sections (song/metalRiffs.ts notation); no riff goes back to chords. */
+  | ({ type: 'set_guitar_riff'; riff?: string } & Target)
+  /** How much the off-beat 16ths lag (0 straight, 0.6 heavy shuffle), exactly or nudged. */
+  | { type: 'set_swing'; swing?: number; delta?: number }
   | { type: 'set_sound'; part: SynthPart; preset: string }
   | { type: 'set_level'; part: MixPart; level: number }
   | { type: 'design_sound'; part: SoundPart; description?: string; settings?: Record<string, unknown> }
@@ -479,6 +483,20 @@ export function applyEdit(song: SongSpec, edit: SongEdit): EditResult {
       const part = linePart(edit.part)
       const changed = mapSections(song, edit, (section) => ({ ...section, notes: withoutHand(section, part) }))
       return { song: changed, summary: `put the written ${PART_NAME[part]} back in ${targetName(song, edit)}` }
+    }
+    case 'set_guitar_riff': {
+      const riff = edit.riff ? String(edit.riff) : undefined
+      const changed = mapSections(song, edit, (section) => {
+        if (!riff) { const { riff: _gone, ...rest } = section; return rest }
+        return { ...section, riff, parts: { ...section.parts, chords: true } }
+      })
+      return { song: changed, summary: riff ? `wrote a guitar riff for ${targetName(song, edit)}` : `put the chords back in place of the riff in ${targetName(song, edit)}` }
+    }
+    case 'set_swing': {
+      const raw = edit.swing !== undefined ? Number(edit.swing) : song.swing + Number(edit.delta ?? 0)
+      if (!Number.isFinite(raw)) fail('say how much swing, from 0 (straight) to 0.6')
+      const swing = Math.round(Math.max(0, Math.min(0.6, raw)) * 100) / 100
+      return { song: { ...song, swing }, summary: swing === 0 ? 'made the groove straight (no swing)' : `set the swing to ${Math.round(swing * 100)}%` }
     }
     case 'set_sound': {
       if (!SYNTH_PARTS.includes(edit.part)) fail(`unknown part "${edit.part}"`)

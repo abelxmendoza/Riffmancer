@@ -1,6 +1,7 @@
 import { DRIVE_TYPES } from '../audio/drive'
-import { DRUM_VOICES, GENRES } from '../beatmaker/genres'
-import { SCALES } from '../beatmaker/theory'
+import { DRUM_VOICES, GENRES, getGenre } from '../beatmaker/genres'
+import { chordLabel, NOTE_NAMES, SCALES } from '../beatmaker/theory'
+import { partLabel } from '../stage/instruments'
 import { SYNTH_TWEAKS } from '../beatmaker/tweak'
 import type { SongEdit } from './edit'
 import { instrumentNames, KIT_RANGES, PATCH_RANGES, SOUND_PARTS, soundWords } from './sound'
@@ -91,6 +92,8 @@ export const SONG_TOOLS: ToolDefinition[] = [
     description: 'Write the bass or the lead (melody) note by note for target sections, replacing what plays there. step counts 16th notes from the start of the section (bar 2 starts at 16), length is in 16ths, midi is the MIDI note (bass usually 28-52, lead 55-84), velocity 0-1. The notes do not follow chord changes, so pick pitches that fit the chords. An empty list makes the part silent there.',
     input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['bass', 'lead'] }, notes: { type: 'array', maxItems: 512, items: { type: 'object', properties: { step: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1 }, midi: { type: 'integer', minimum: 12, maximum: 108 }, velocity: { type: 'number', minimum: 0.05, maximum: 1 } }, required: ['step', 'length', 'midi'] } }, ...target }, required: ['part', 'notes'] },
   },
+  { name: 'set_guitar_riff', description: 'A guitar riff played on the chords part of target sections instead of chord hits (the bass doubles it). One character per 16th, 16-64 characters, counted from each bar\'s chord root on the low string: m palm-muted chug (M accented), 0-9 a-c a single note that many semitones up, P Q R S T U V W a ringing power chord on 0 1 3 5 6 7 8 10 semitones up (lowercase softer), Y/Z two-note boogie shapes, O the full chord strummed down (o up), - hold, . rest. Leave riff out to go back to chords.', input_schema: { type: 'object', properties: { riff: { type: 'string', minLength: 16, maxLength: 64 }, ...target } } },
+  { name: 'set_swing', description: 'Swing: how late the off-beat 16ths land. swing sets it exactly (0 straight, 0.15 light, 0.3 shuffle, 0.6 heavy); delta nudges it.', input_schema: { type: 'object', properties: { swing: { type: 'number', minimum: 0, maximum: 0.6 }, delta: { type: 'number', minimum: -0.6, maximum: 0.6 } } } },
   { name: 'shift_notes', description: 'Move the bass or the lead up or down in target sections (12 = an octave), keeping the rhythm. Writes the part out as notes, so it can be edited by hand afterwards.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['bass', 'lead'] }, semitones: { type: 'integer', minimum: -24, maximum: 24 }, ...target }, required: ['part', 'semitones'] } },
   { name: 'clear_notes', description: 'Drop notes written by hand for the bass or the lead in target sections, so the written pattern plays again.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['bass', 'lead'] }, ...target }, required: ['part'] } },
   { name: 'set_sound', description: 'Switch an instrument to a named preset sound.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['bass', 'chords', 'lead'] }, preset: { type: 'string' } }, required: ['part', 'preset'] } },
@@ -163,30 +166,48 @@ export function editFromToolCall(name: string, input: unknown): SongEdit | undef
 }
 
 /** A compact copy of the song for the model to read (drops sound-design numbers it doesn't need). */
-export function songForModel(song: SongSpec | undefined) {
+export function songForModel(song: SongSpec | undefined, focus?: { section?: number; playing?: boolean }) {
   if (!song) return null
+  const genre = getGenre(song.genreId)
+  const chordName = (degree: number) => chordLabel(degree, song.root, song.scale, genre.voicing).name
   return {
     title: song.title,
     genre: song.genreId,
     style: song.style,
     bpm: song.bpm,
+    swing: song.swing,
+    key: `${NOTE_NAMES[song.root]} ${song.scale}`,
     root: song.root,
     scale: song.scale,
+    /** What each part is played on, the way the player sees it. */
+    instruments: { drums: DRUM_SETS.find((set) => set.id === song.kit.set)?.name ?? 'synth kit', bass: 'Bass', chords: partLabel(song, 'chords'), lead: partLabel(song, 'lead') },
     sounds: { bass: song.sounds.bass.name, chords: song.sounds.chords.name, lead: song.sounds.lead.name, drums: song.kit },
+    levels: song.levels,
+    mixed: song.mix ? { lufs: song.mix.lufs } : undefined,
     guitar: song.guitar,
     bassRig: song.bassRig,
+    playersRiff: song.riff ? { part: song.riff.part, bars: song.riff.steps / 16, notes: song.riff.notes.length } : undefined,
+    lyrics: song.sections.some((section) => section.lyrics?.trim()) ? 'written (edit them on the Lyrics tab)' : 'none yet',
+    /** The section open on the player's screen: "this section", "here" and "this part" mean it. */
+    focus: focus?.section !== undefined ? { section: focus.section + 1, kind: song.sections[focus.section]?.kind, playing: Boolean(focus.playing) } : undefined,
     sections: song.sections.map((section, index) => ({
       position: index + 1,
       kind: section.kind,
       bars: section.bars,
       energy: section.energy,
       progression: section.progression,
+      chords: section.progression.map(chordName).join(' '),
       parts: section.parts,
       fill: section.fill,
+      lift: section.lift || undefined,
       drums: section.drums,
-      bass: section.bass,
-      chords: section.chords,
+      bassPattern: section.bass,
+      chordRhythm: section.chords,
       lead: section.lead,
+      guitarRiff: section.riff,
+      lyricLines: section.lyrics?.trim() ? section.lyrics.trim().split('\n').length : undefined,
+      /** Notes written by hand (set_notes), as [step, length, midi]; they replace that part's pattern here. */
+      handNotes: section.notes ? Object.fromEntries(Object.entries(section.notes).map(([part, notes]) => [part, notes!.slice(0, 64).map((note) => [note.step, note.length, note.midi])])) : undefined,
     })),
   }
 }
