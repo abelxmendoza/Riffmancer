@@ -417,6 +417,18 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
     said.push(spread.name ? `${spread.name.toLowerCase()} on the ${DRUM_LABELS[spread.voice].toLowerCase()}` : `${spread.hits} ${DRUM_LABELS[spread.voice].toLowerCase()} hits spread evenly${spread.rotate ? `, shifted ${spread.rotate}` : ''}`)
   }
 
+  // Notes written by hand: "move the bass in the chorus up an octave", "put the written melody back".
+  const notePart = (word: string): 'bass' | 'lead' => (/bass/.test(word) ? 'bass' : 'lead')
+  const shift = text.match(/\b(bass(?: ?line)?|lead|melody)\b.*?\b(up|down|higher|lower)\b(?: by)? ?(an?|one|two|three|\d{1,2})? ?(octaves?|semitones?|half[ -]?steps?|steps?)\b/)
+  if (shift) {
+    const count = { a: 1, an: 1, one: 1, two: 2, three: 3 }[shift[3] as 'a'] ?? (shift[3] ? Number(shift[3]) : 1)
+    const size = /octave/.test(shift[4]) ? 12 : 1
+    const semitones = Math.min(24, count * size) * (/up|higher/.test(shift[2]) ? 1 : -1)
+    edits.push({ type: 'shift_notes', part: notePart(shift[1]), semitones, ...target })
+  }
+  const back = text.match(/\b(?:back to|put back|bring back|restore|reset)\b.*\b(?:written|original|old|generated)\b.*\b(bass|melody|lead)\b|\b(?:put|bring)\b.*\b(?:written|original|old)\b.*\b(bass|melody|lead)\b.*\bback\b|\b(?:clear|drop|undo|forget)\b.*\bmy\b.*\b(bass|melody|lead)\b.*\bnotes\b/)
+  if (back) edits.push({ type: 'clear_notes', part: notePart(back[1] ?? back[2] ?? back[3]), ...target })
+
   // Arrangement.
   if (/\b(shred(ding)?|guitar solo)\b/.test(text) && !song.sections.some((section) => section.kind === 'solo')) {
     edits.push({ type: 'add_section', kind: 'solo', bars: 8 })

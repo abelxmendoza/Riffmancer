@@ -72,6 +72,26 @@ export interface Section {
    * palm-muted chugs, single notes and power chords on the low string. The bass doubles it.
    */
   riff?: string
+  /**
+   * Notes written by hand (or by Fret) for this section, in place of the written part. Steps count
+   * 16ths from the section's first beat; the notes do not follow chord changes.
+   */
+  notes?: Partial<Record<LinePart, HandNote[]>>
+}
+
+/** One note written by hand: where it starts in the section (16ths), how long, which key, how hard. */
+export interface HandNote { step: number; length: number; midi: number; velocity: number }
+export const MAX_HAND_NOTES = 512
+
+export function handNoteProblems(notes: HandNote[], bars: number): string[] {
+  if (!Array.isArray(notes)) return ['notes must be a list']
+  if (notes.length > MAX_HAND_NOTES) return [`a section holds at most ${MAX_HAND_NOTES} notes per part`]
+  const steps = bars * STEPS_PER_BAR
+  const bad = notes.some((note) => !note || !Number.isInteger(note.step) || note.step < 0 || note.step >= steps
+    || !Number.isInteger(note.length) || note.length < 1 || note.length > steps
+    || !Number.isInteger(note.midi) || note.midi < 12 || note.midi > 108
+    || !(typeof note.velocity === 'number' && note.velocity > 0 && note.velocity <= 1))
+  return bad ? [`notes must start inside the section's ${bars} bars, last 1–${steps} sixteenths, use MIDI 12–108 and velocity above 0 up to 1`] : []
 }
 
 /**
@@ -240,6 +260,10 @@ export function sectionProblems(section: Section): string[] {
   if (!CHORD_PATTERN.test(section.chords)) problems.push('chords must be 16 characters of X x m - .')
   if (!LEAD_PATTERN.test(section.lead)) problems.push('lead must be 16, 32, 48 or 64 characters of 0-9 - .')
   if (section.riff !== undefined && !RIFF_PATTERN.test(section.riff)) problems.push('a riff is 16–64 characters of m M 0-9 a-c P-W p-w - .')
+  for (const part of ['bass', 'lead'] as const) {
+    const notes = section.notes?.[part]
+    if (notes !== undefined) handNoteProblems(notes, section.bars).forEach((problem) => problems.push(`${part}: ${problem}`))
+  }
   for (const [voice, line] of Object.entries(section.drums)) {
     if (!DRUM_VOICES.includes(voice as never)) problems.push(`unknown drum "${voice}"`)
     else if (typeof line !== 'string' || !DRUM_LINE.test(line)) problems.push(`drum line for ${voice} must be 16 characters of X x o .`)
