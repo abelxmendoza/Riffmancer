@@ -15,4 +15,17 @@ describe('Fret on the Practice page', () => {
     expect(practiceCommand('make a punk song')).toBeUndefined()
     expect(practiceCommand('different drums')).toBeUndefined()
   })
+
+  it('checks your latest take', () => {
+    for (const text of ['how did I do?', 'how did i sound', 'check my take', 'analyze my vocals', 'vocal coach']) {
+      expect(practiceCommand(text)?.actions, text).toEqual([{ type: 'analyzeVocalTake' }])
+    }
+    expect(practiceCommand('check my pitch')?.actions).toEqual([{ type: 'openVocalTuner' }])
+  })
+
+  it('writes out bass or guitar tab', () => {
+    expect(practiceCommand('tab out the bass')?.actions).toEqual([{ type: 'transcribeChart', target: 'bass' }])
+    expect(practiceCommand('give me the guitar tab')?.actions).toEqual([{ type: 'transcribeChart', target: 'guitar' }])
+    expect(practiceCommand('transcribe the lyrics')?.actions).toEqual([{ type: 'extractLyrics' }])
+  })
 })

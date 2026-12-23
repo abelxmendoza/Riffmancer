@@ -6,6 +6,7 @@ import { LIFT_GAIN, SynthChannel } from './SynthChannel'
 
 import type { MixPart, SynthPart } from './types'
 import { PartEqStage } from './PartEqStage'
+import { makeGuideVoice, type GuideVoice, type GuideVoiceKind } from '../../audio/guideVoice'
 import type { SongMix } from '../../mix/plan'
 import { publishStage, stageWatched, type StageEvent } from '../../stage/bus'
 
@@ -40,7 +41,7 @@ export class AudioEngine<T extends Ticker = Conductor> {
   private repeatId?: number
   private recording = false
   /** A plain voice-like tone that sings lyric guide notes ("Hear it"), and the loop that plays them. */
-  private guideVoice?: Tone.Synth
+  private guideVoice?: GuideVoice
   private guidePart?: Tone.Part<{ time: number; midi: number; duration: number }>
 
   private constructor(readonly conductor: T, patches: Record<SynthPart, SynthPatch>, private readonly onTick: (tick: TickOf<T>) => void) {
@@ -115,14 +116,14 @@ export class AudioEngine<T extends Ticker = Conductor> {
    * Sings guide notes over the band from the transport's start (the section that is playing),
    * looping every `loopBeats`. Times are in beats; null pitches are skipped.
    */
-  setGuide(notes: { beat: number; beats: number; midi: number | null }[], bpm: number, loopBeats: number) {
+  setGuide(notes: { beat: number; beats: number; midi: number | null }[], bpm: number, loopBeats: number, kind: GuideVoiceKind = 'ooh') {
     this.clearGuide()
     const beat = 60 / bpm
-    this.guideVoice ??= new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.02, decay: 0.1, sustain: 0.7, release: 0.12 }, volume: -8 }).connect(this.masterTrim)
+    if (this.guideVoice?.kind !== kind) { this.guideVoice?.dispose(); this.guideVoice = makeGuideVoice(Tone, kind, this.masterTrim) }
     const voice = this.guideVoice
     const events = notes.filter((note): note is { beat: number; beats: number; midi: number } => note.midi !== null)
       .map((note) => ({ time: note.beat * beat, midi: note.midi, duration: Math.max(0.08, note.beats * beat * 0.9) }))
-    this.guidePart = new Tone.Part((time, event) => voice.triggerAttackRelease(Tone.Frequency(event.midi, 'midi').toFrequency(), event.duration, time), events)
+    this.guidePart = new Tone.Part((time, event) => voice.sing(Tone.Frequency(event.midi, 'midi').toFrequency(), event.duration, time), events)
     this.guidePart.loop = true
     this.guidePart.loopEnd = loopBeats * beat
     this.guidePart.start(0)

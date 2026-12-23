@@ -4,6 +4,7 @@ import { PracticeMetronome } from '../../audio/Metronome'
 import type { StemLoopRange } from '../../audio/SharedStemTransport'
 import { getTuning, TUNINGS, type TuningId } from '../../beatmaker/fretboard'
 import { isFeatureEnabled } from '../../lib/features'
+import { getCurrentGenre } from '../../lib/currentGenre'
 import {
   addPracticeMarker,
   clampLoopRegion,
@@ -15,14 +16,14 @@ import {
   savePracticeState,
 } from '../../practice/store'
 import type { LoopRegion, PracticeProjectState, StemFocusPresetId } from '../../practice/types'
-import type { Project } from '../../types'
+import type { ChartTarget, Project } from '../../types'
 import { InstrumentTuner, type TunerMode, type VocalSongKey } from '../beatmaker/InstrumentTuner'
 import { ProjectLibrary } from '../ProjectLibrary'
 import { SeparationWorkspace } from '../SeparationWorkspace'
 import { UploadPanel } from '../UploadPanel'
 import { PracticeControlsBar } from './PracticeControlsBar'
 import { SongMapPanel } from './SongMapPanel'
-import { StatusBadge } from './StatusBadge'
+import { ChartPanel } from './ChartPanel'
 import { TakeComparisonPanel } from './TakeComparisonPanel'
 import { VocalPrompterPanel } from './VocalPrompterPanel'
 
@@ -36,6 +37,9 @@ interface PracticeWorkspaceProps {
   onSelect: (project: Project) => void
   onUpload: (file: File) => void
 }
+
+type PracticeView = 'play' | 'tab'
+const VIEW_KEY = 'riffmancer.practice.view'
 
 const ROOT_INDEX: Record<string, number> = {
   C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
@@ -61,6 +65,15 @@ export function PracticeWorkspace({
   const [stemPresetRequest, setStemPresetRequest] = useState<{ presetId: StemFocusPresetId; seq: number } | undefined>(undefined)
   const [lyricsTrigger, setLyricsTrigger] = useState(0)
   const [overdubTrigger, setOverdubTrigger] = useState(0)
+  const [analyzeTrigger, setAnalyzeTrigger] = useState(0)
+  const [chartTrigger, setChartTrigger] = useState<{ seq: number; target?: ChartTarget }>({ seq: 0 })
+  const [view, setViewState] = useState<PracticeView>(() => {
+    try { return window.localStorage.getItem(VIEW_KEY) === 'tab' ? 'tab' : 'play' } catch { return 'play' }
+  })
+  const setView = (next: PracticeView) => {
+    setViewState(next)
+    try { window.localStorage.setItem(VIEW_KEY, next) } catch { /* private mode */ }
+  }
   const [practice, setPractice] = useState<PracticeProjectState>(() =>
     selected ? loadPracticeState(selected.id, selected.audio.duration_seconds) : defaultPracticeState('none'),
   )
@@ -121,6 +134,14 @@ export function PracticeWorkspace({
         break
       case 'startVocalOverdub':
         setOverdubTrigger((n) => n + 1)
+        break
+      case 'analyzeVocalTake':
+        setView('play')
+        setAnalyzeTrigger((n) => n + 1)
+        break
+      case 'transcribeChart':
+        setView('tab')
+        setChartTrigger((prev) => ({ seq: prev.seq + 1, target: action.target }))
         break
     }
   }), [])
@@ -209,28 +230,52 @@ export function PracticeWorkspace({
               onTimeChange={setCurrentTime}
             />
 
-            <SongMapPanel
-              project={selected}
-              currentTime={currentTime}
-              practiceState={practice}
-              onSeek={seekTo}
-              onSelectLoop={selectLoop}
-              onAddMarker={(timeSeconds, label) => setPractice((cur) => ({ ...cur, markers: addPracticeMarker(cur.markers, timeSeconds, label) }))}
-              onRemoveMarker={(id) => setPractice((cur) => ({ ...cur, markers: removePracticeMarker(cur.markers, id) }))}
-              onSyncBpm={(bpm) => setPractice((cur) => ({ ...cur, metronomeBpm: Math.round(bpm) }))}
-              onKeyDetected={(root, mode) => {
-                const index = ROOT_INDEX[root]
-                if (index !== undefined) setDetectedKey({ root: index, scale: mode })
-              }}
-            />
+            {chartsEnabled && (
+              <div role="tablist" aria-label="Practice view" className="inline-flex rounded-full border border-foreground/10 bg-surface p-1">
+                {([['play', 'Play along'], ['tab', 'Tab']] as const).map(([id, label]) => (
+                  <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}
+                    className={`rounded-full px-4 py-1.5 text-xs font-black uppercase tracking-wider ${view === id ? 'bg-primary text-background' : 'text-foreground/55 hover:text-foreground'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
 
-            <VocalPrompterPanel
-              project={selected}
-              currentTime={currentTime}
-              extractTrigger={lyricsTrigger}
-              onSeek={seekTo}
-              onLoopPhrase={selectLoop}
-            />
+            {chartsEnabled && view === 'tab' ? (
+              <ChartPanel
+                project={selected}
+                currentTime={currentTime}
+                bpm={practice.metronomeBpm}
+                transcribeTrigger={chartTrigger}
+                onSeek={seekTo}
+                onLoopSelection={selectLoop}
+              />
+            ) : (
+              <>
+                <SongMapPanel
+                  project={selected}
+                  currentTime={currentTime}
+                  practiceState={practice}
+                  onSeek={seekTo}
+                  onSelectLoop={selectLoop}
+                  onAddMarker={(timeSeconds, label) => setPractice((cur) => ({ ...cur, markers: addPracticeMarker(cur.markers, timeSeconds, label) }))}
+                  onRemoveMarker={(id) => setPractice((cur) => ({ ...cur, markers: removePracticeMarker(cur.markers, id) }))}
+                  onSyncBpm={(bpm) => setPractice((cur) => ({ ...cur, metronomeBpm: Math.round(bpm) }))}
+                  onKeyDetected={(root, mode) => {
+                    const index = ROOT_INDEX[root]
+                    if (index !== undefined) setDetectedKey({ root: index, scale: mode })
+                  }}
+                />
+
+                <VocalPrompterPanel
+                  project={selected}
+                  currentTime={currentTime}
+                  extractTrigger={lyricsTrigger}
+                  onSeek={seekTo}
+                  onLoopPhrase={selectLoop}
+                />
+              </>
+            )}
           </>
         )}
 
@@ -247,7 +292,7 @@ export function PracticeWorkspace({
         )}
 
         {/* Instrument & Vocal Setup (Tuner + Pitch Guide) & Take Overdub / Comparison */}
-        <div className="grid gap-5 xl:grid-cols-2">
+        {(view === 'play' || !chartsEnabled || !selected) && <div className="grid gap-5 xl:grid-cols-2">
           <section aria-label="Instrument and vocal setup" className="space-y-3 rounded-2xl border border-foreground/10 bg-surface p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-black text-foreground">Instrument &amp; vocal setup</h3>
@@ -284,20 +329,14 @@ export function PracticeWorkspace({
               currentTime={currentTime}
               metronomeBpm={practice.metronomeBpm}
               overdubTrigger={overdubTrigger}
+              analyzeTrigger={analyzeTrigger}
+              songKey={detectedKey}
+              genreId={getCurrentGenre()}
               onSeekProject={seekTo}
             />
 
-            <section className="rounded-2xl border border-foreground/10 bg-surface p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-foreground">Charts &amp; Tab</h3>
-                <StatusBadge status={chartsEnabled ? 'experimental' : 'optional-not-installed'} />
-              </div>
-              <p className="mt-2 text-xs leading-5 text-foreground/55">
-                Synchronized note transcription, fretboard mapping, MIDI export, and editable bass/guitar tablature arrive in Slice 3 (Basic Pitch optional component).
-              </p>
-            </section>
           </div>
-        </div>
+        </div>}
       </main>
     </div>
   )

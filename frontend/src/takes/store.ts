@@ -1,6 +1,9 @@
+import { decodeAudioBlobToMono } from '../audio/decodeBlob'
 import type { VocalTonePreset } from '../audio/VocalChain'
 import { getGenre } from '../beatmaker/genres'
 import { hrefFor } from '../lib/route'
+import { analyzeVocalTake, type AnalyzeVocalOptions, type VocalTakeReport } from '../practice/vocalAnalyzer'
+import { findVocalFxPreset, type VocalFxRecipe } from '../practice/vocalFx'
 import { getSeparation, startSeparation, uploadProject } from '../services/api'
 import type { Project, SeparationJob } from '../types'
 
@@ -32,6 +35,8 @@ export interface RecordedTake {
   startOffsetSeconds?: number
   latencyOffsetMs?: number
   vocalTone?: VocalTonePreset
+  vocalFx?: VocalFxRecipe
+  vocalReport?: VocalTakeReport
   ingest: IngestState
 }
 
@@ -171,15 +176,39 @@ export function addTake(input: AddTakeInput): RecordedTake {
 
 export function updateTakeSettings(
   id: string,
-  settings: { latencyOffsetMs?: number; vocalTone?: VocalTonePreset },
+  settings: {
+    latencyOffsetMs?: number
+    vocalTone?: VocalTonePreset
+    vocalFx?: VocalFxRecipe | null
+    vocalReport?: VocalTakeReport
+  },
 ): void {
   updateTake(id, (take) => ({
     ...take,
     ...(settings.latencyOffsetMs !== undefined
       ? { latencyOffsetMs: Math.max(-200, Math.min(200, Math.round(settings.latencyOffsetMs))) }
       : {}),
-    ...(settings.vocalTone !== undefined ? { vocalTone: settings.vocalTone } : {}),
+    ...(settings.vocalTone !== undefined
+      ? { vocalTone: settings.vocalTone, vocalFx: findVocalFxPreset(settings.vocalTone) }
+      : {}),
+    ...(settings.vocalFx !== undefined
+      ? { vocalFx: settings.vocalFx ?? undefined }
+      : {}),
+    ...(settings.vocalReport !== undefined ? { vocalReport: settings.vocalReport } : {}),
   }))
+}
+
+export async function analyzeStoredTake(
+  id: string,
+  options: AnalyzeVocalOptions = {},
+  decode: (blob: Blob) => Promise<{ samples: Float32Array; sampleRate: number }> = decodeAudioBlobToMono,
+): Promise<VocalTakeReport> {
+  const take = takes.find((item) => item.id === id)
+  if (!take) throw new Error('Take not found.')
+  const { samples, sampleRate } = await decode(take.blob)
+  const report = analyzeVocalTake(samples, sampleRate, options)
+  updateTakeSettings(id, { vocalReport: report })
+  return report
 }
 
 export function renameTake(id: string, nextName: string): void {

@@ -1,3 +1,4 @@
+import type { GuideVoiceKind } from '../../audio/guideVoice'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AudioEngine } from '../../beatmaker/engine/AudioEngine'
 import type { MixPart, SynthPart } from '../../beatmaker/engine/types'
@@ -188,12 +189,12 @@ export function useSongPlayer(song: SongSpec | undefined) {
   }, [ensureEngine])
 
   /** Loops one section with a sung guide melody on top ("Hear it" on the lyric lane). */
-  const playGuide = useCallback(async (sectionIndex: number, notes: { beat: number; beats: number; midi: number | null }[], beats: number) => {
+  const playGuide = useCallback(async (sectionIndex: number, notes: { beat: number; beats: number; midi: number | null }[], beats: number, voice?: GuideVoiceKind) => {
     setLoopSection(sectionIndex)
     await play(sectionIndex)
     const engine = engineRef.current
     const current = songRef.current
-    if (engine && current) engine.setGuide(notes, current.bpm, beats)
+    if (engine && current) engine.setGuide(notes, current.bpm, beats, voice)
   }, [play, setLoopSection])
 
   /** Starts the song from a section and resolves with the audio-clock time its first beat lands. */
