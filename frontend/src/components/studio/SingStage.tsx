@@ -24,6 +24,8 @@ interface SingStageProps {
   micLevel: number
   micOpen: boolean
   canUndo: boolean
+  /** The last change was one of Fret's edits, not a recording. */
+  undoIsFix?: boolean
   exported: boolean
   getPosition: () => number
   getPitch: () => number | undefined
@@ -221,26 +223,25 @@ export function SingStage(props: SingStageProps) {
           })}
           <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(seconds, duration || 1)} disabled={recording} onChange={(event) => onSeek(Number(event.target.value))} aria-label="Song position" aria-valuetext={clock(seconds)} className="absolute inset-0 h-8 w-full cursor-pointer opacity-0 focus-visible:opacity-60" />
         </div>
-        <div className="flex justify-between font-mono text-xs text-foreground/55"><span>{clock(seconds)}</span><span>{takes.length ? 'Your voice is marked above the line' : ''}</span><span>{clock(duration)}</span></div>
+        <div className="flex justify-between font-mono text-xs text-foreground/55"><span>{clock(seconds)}</span><span>{takes.length ? 'Your voice is marked above the line' : project.sing?.timesEstimated ? 'Line times are estimated' : ''}</span><span>{clock(duration)}</span></div>
       </div>
 
       {/* Transport */}
-      <div className="z-30 mt-4 rounded-3xl border border-foreground/10 bg-surface p-4 shadow-2xl sm:sticky sm:bottom-3">
+      <div className="z-30 mt-4 rounded-3xl border border-foreground/10 bg-surface px-4 py-3 shadow-2xl sm:sticky sm:bottom-[5.75rem]">
         <div className="flex flex-wrap items-center gap-4">
           <button type="button" onClick={props.onToggleRecord} disabled={Boolean(busy)} aria-label={recording ? 'Stop recording' : 'Record'} aria-pressed={recording}
-            className={`flex h-16 items-center gap-3 rounded-full px-7 text-base font-black transition-colors disabled:opacity-40 ${recording ? 'bg-foreground text-background' : 'bg-red-600 text-white hover:bg-red-500'}`}>
+            className={`flex h-14 items-center gap-3 rounded-full px-6 text-base font-black transition-colors disabled:opacity-40 ${recording ? 'bg-foreground text-background' : 'bg-red-600 text-white hover:bg-red-500'}`}>
             <span aria-hidden className={recording ? 'h-4 w-4 rounded-sm bg-red-600' : 'h-4 w-4 rounded-full bg-white'} />{recording ? 'Stop' : 'Record'}
           </button>
           <PlayButton playing={playing && !recording} onClick={props.onTogglePlay} label="Play" size="lg" disabled={recording} />
           <button type="button" onClick={() => onSeek(0)} disabled={recording} className={small}>From the top</button>
-          <div className="min-w-52 flex-1"><GuideFader label="AI singer" hint="Turn it up to learn the line, off to record" track={guide} onTrack={props.onTrack} /></div>
-          {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>Undo last take</button>}
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-foreground/10 pt-3">
-          <button type="button" aria-expanded={panel === 'mic'} onClick={() => { if (panel !== 'mic' && !micOpen) props.onMicCheck(); toggle('mic') }} className={tabClass('mic')}>Check my mic</button>
-          <button type="button" aria-expanded={panel === 'timing'} onClick={() => toggle('timing')} className={tabClass('timing')}>Fix the timing</button>
-          <button type="button" aria-expanded={panel === 'sound'} onClick={() => toggle('sound')} className={tabClass('sound')}>My sound</button>
-          {project.sing?.timesEstimated && panel !== 'timing' && <span className="ml-auto text-sm text-foreground/55">Line times are estimated</span>}
+          <div className="min-w-44 flex-1"><GuideFader label="AI singer" hint="Turn it up to learn the line, off to record" track={guide} onTrack={props.onTrack} /></div>
+          {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>{props.undoIsFix ? 'Undo last fix' : 'Undo last take'}</button>}
+          <div className="flex flex-wrap items-center gap-1">
+            <button type="button" aria-expanded={panel === 'mic'} onClick={() => { if (panel !== 'mic' && !micOpen) props.onMicCheck(); toggle('mic') }} className={tabClass('mic')}>Check my mic</button>
+            <button type="button" aria-expanded={panel === 'timing'} onClick={() => toggle('timing')} className={tabClass('timing')}>Fix the timing</button>
+            <button type="button" aria-expanded={panel === 'sound'} onClick={() => toggle('sound')} className={tabClass('sound')}>My sound</button>
+          </div>
         </div>
 
         {panel === 'mic' && (

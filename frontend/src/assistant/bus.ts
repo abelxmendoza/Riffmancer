@@ -1,3 +1,4 @@
+import type { VocalAsk } from '../studio/vocalCheck'
 import type { AutomationAsk } from '../studio/automation'
 import type { VocalChain } from '../studio/presets'
 import type { KeyboardMode } from '../beatmaker/input/keymap'
@@ -101,6 +102,12 @@ export type StudioAction =
   | { type: 'setLyrics'; text: string }
   /** Edits the selected clip (or the one under the playhead): split for comping, trim to the playhead, fades. */
   | { type: 'edit'; op: 'split' | 'trimStart' | 'trimEnd' | 'fadeIn' | 'fadeOut'; seconds?: number }
+  /** Listen to, fix or change the voice recorded in sing mode. Fret answers in the chat. */
+  | { type: 'vocal'; ask: VocalAsk }
+  /** Your own vocal, recorded somewhere else, onto the vocal track. */
+  | { type: 'myVocal'; audio: Blob; name: string }
+  /** Files for a new song to sing. */
+  | { type: 'singFiles'; files: File[] }
   /** Volume automation from words: fade the song out, duck the beat, push the vocal up for a part. */
   | { type: 'automate'; ask: AutomationAsk }
 
@@ -112,6 +119,10 @@ export interface StudioStatus {
   bpm: number
   tracks: number
   armedTrack?: string
+  /** Singing over a song in sing mode. */
+  singing?: boolean
+  /** There's a take to listen to. */
+  hasTake?: boolean
 }
 
 type StudioHandler = (action: StudioAction) => void
