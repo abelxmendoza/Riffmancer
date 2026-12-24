@@ -4,6 +4,7 @@ import { claudePrompt, loadDraft, readSongReply, saveDraft, songPrompt, SUNO_LIM
 import { fetchSunoSong } from '../../studio/sunoImport'
 import { stemKind, sunoIdFrom, sunoShareCode } from '../../studio/sunoSong'
 import { PAGE_TITLE } from '../ui/PlayButton'
+import { SUNO_STUDIO_URL, SUNO_URL, SunoLinks } from '../ui/SunoLinks'
 import { SingSteps, type SingStep } from './SingSteps'
 
 export interface SingRequest { files: File[]; text: string; title?: string; genre: string }
@@ -163,6 +164,7 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
             </button>
           ))}
         </div>
+        <SunoLinks className="mt-6" />
       </section>
     )
   }
@@ -215,7 +217,7 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
           </div>
           <div>
             <h2 className="text-lg font-black text-foreground">Or do it yourself</h2>
-            <p className="mt-1 text-sm leading-6 text-foreground/65"><a href="https://suno.com/create" target="_blank" rel="noreferrer" className={link2}>Open Suno</a>, choose Advanced, and paste each one in.</p>
+            <p className="mt-1 text-sm leading-6 text-foreground/65"><a href={SUNO_URL} target="_blank" rel="noreferrer" className={link2}>Open Suno</a>, choose Advanced, and paste each one in.</p>
             <ul className="mt-4">
               <SunoField label="Lyrics" hint="Into the Lyrics box" value={draft.lyrics} limit={SUNO_LIMITS.lyrics} />
               <SunoField label="Style" hint="Into the Styles box" value={draft.style} limit={SUNO_LIMITS.style} />
@@ -225,7 +227,7 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
             <ol className="list-decimal space-y-2 border-t border-foreground/10 pl-5 pt-4 text-sm leading-6 text-foreground/75 marker:text-foreground/50">
               <li>Press Create, listen to both versions and pick one.</li>
               <li>Open that song’s menu, choose <strong className="text-foreground">Download</strong>, and get it as <strong className="text-foreground">WAV</strong>.</li>
-              <li>In the same place, open <strong className="text-foreground">Stems</strong>. Download them as <strong className="text-foreground">WAV</strong> with <strong className="text-foreground">Follow tempo changes</strong>.</li>
+              <li>In the same place, open <strong className="text-foreground">Stems</strong>. Download them as <strong className="text-foreground">WAV</strong> with <strong className="text-foreground">Follow tempo changes</strong>. You can also export stems from <a href={SUNO_STUDIO_URL} target="_blank" rel="noreferrer" className={link2}>Suno Studio</a>.</li>
             </ol>
             <p className="mt-3 text-sm text-foreground/55">Making a song and splitting its stems use your Suno credits.</p>
           </div>
@@ -267,6 +269,10 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
                 ))}
               </ul>
             )}
+          </div>
+          <div>
+            <p className="text-sm text-foreground/65">Still need to download them?</p>
+            <SunoLinks />
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm text-foreground/70">Vocal sound for {genrePick}</div>
           <details open={words.state === 'error' || undefined}>

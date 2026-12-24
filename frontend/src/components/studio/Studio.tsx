@@ -902,6 +902,7 @@ export function Studio() {
     switch (action.type) {
       case 'vocal': handleVocal(action.ask); break
       case 'myVocal': void addMyVocal(action.audio, action.name); break
+      case 'sing': setView('sing'); break
       case 'singFiles': setHanded(action.files); setView('sing'); setSettingUp(true); break
       case 'play': void play(); break
       case 'stop': void stop(); break

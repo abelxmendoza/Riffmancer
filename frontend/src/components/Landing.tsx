@@ -1,5 +1,6 @@
 import { SECTION_LABEL } from './ui/PlayButton'
-import { dispatchSongPrompt, openAssistant } from '../assistant/bus'
+import { SunoLinks } from './ui/SunoLinks'
+import { dispatchSongPrompt, dispatchStudio, openAssistant } from '../assistant/bus'
 import { GENRES } from '../beatmaker/genres'
 import { hrefFor, type Route } from '../lib/route'
 import { FretBot } from './assistant/FretBot'
@@ -110,6 +111,15 @@ export function Landing() {
           ))}
         </ul>
         <a href={hrefFor('create')} className="btn-primary mt-5 inline-block">Start writing →</a>
+      </section>
+
+      <section aria-labelledby="suno-title" className="grid items-center gap-6 rounded-[2rem] border border-primary/20 bg-surface px-6 py-8 sm:px-10 md:grid-cols-[minmax(0,1fr)_auto]">
+        <div>
+          <h2 id="suno-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">Sing your Suno songs yourself</h2>
+          <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Drop in the stems and the AI singer steps aside. The words and melody scroll by, you sing, and Fret listens and helps you clean it up.</p>
+          <SunoLinks className="mt-3" />
+        </div>
+        <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className="btn-primary justify-self-start px-8 py-4 md:justify-self-end">Sing a Suno song</a>
       </section>
 
       <section aria-labelledby="demo-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">

@@ -106,6 +106,8 @@ export type StudioAction =
   | { type: 'vocal'; ask: VocalAsk }
   /** Your own vocal, recorded somewhere else, onto the vocal track. */
   | { type: 'myVocal'; audio: Blob; name: string }
+  /** Shows sing mode. */
+  | { type: 'sing' }
   /** Files for a new song to sing. */
   | { type: 'singFiles'; files: File[] }
   /** Volume automation from words: fade the song out, duck the beat, push the vocal up for a part. */
