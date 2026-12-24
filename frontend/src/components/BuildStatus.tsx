@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { probeLive } from '../assistant/live'
 import { hrefFor } from '../lib/route'
-import { SERVICE_LABELS, STATUS_SECTIONS, STATUS_UPDATED, type ServiceCheck, type StatusSection } from '../lib/buildStatus'
+import { SERVICE_LABELS, STATUS_SECTIONS, STATUS_UPDATED, type ServiceCheck } from '../lib/buildStatus'
 import { probeInspiration } from '../lyrics/inspiration'
+import { PAGE_TITLE } from './ui/PlayButton'
 import { serverAvailable } from '../studio/vocalSplit'
 
 type CheckState = 'checking' | 'on' | 'off'
@@ -25,19 +26,12 @@ const PROBES: Record<ServiceCheck, () => Promise<boolean>> = {
   stemServer: serverAvailable,
 }
 
-const TONE: Record<StatusSection['tone'], { badge: string; label: string }> = {
-  warn: { badge: 'border-amber-400/40 bg-amber-400/10 text-amber-300', label: 'Untested' },
-  off: { badge: 'border-foreground/20 bg-foreground/5 text-foreground/70', label: 'Needs setup' },
-  info: { badge: 'border-sky-400/40 bg-sky-400/10 text-sky-300', label: 'Good to know' },
-  todo: { badge: 'border-rose-400/40 bg-rose-400/10 text-rose-300', label: 'Missing' },
-}
-
-function CheckBadge({ check, state }: { check: ServiceCheck; state: CheckState }) {
-  const style = state === 'on' ? 'border-secondary/50 bg-secondary/15 text-secondary' : state === 'off' ? 'border-foreground/20 text-foreground/55' : 'border-foreground/10 text-foreground/40'
-  const text = state === 'checking' ? 'checking…' : state === 'on' ? 'on' : 'off here'
+/** Whether a service is on right now, in words as well as colour. */
+function CheckState({ check, state }: { check: ServiceCheck; state: CheckState }) {
   return (
-    <span data-testid={`check-${check}`} className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${style}`}>
-      {SERVICE_LABELS[check]}: {text}
+    <span data-testid={`check-${check}`} className="mt-1 flex items-center gap-2 text-sm text-foreground/60">
+      <span aria-hidden className={`h-2 w-2 rounded-full ${state === 'on' ? 'bg-secondary' : 'border border-foreground/50'}`} />
+      <span className="sr-only">{SERVICE_LABELS[check]}: </span>{state === 'checking' ? 'Checking' : state === 'on' ? 'On' : 'Off here'}
     </span>
   )
 }
@@ -57,54 +51,30 @@ export function BuildStatus() {
   const updated = new Date(`${STATUS_UPDATED}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 pb-16" data-testid="build-status">
-      <section className="rounded-[2rem] border border-amber-400/30 bg-surface px-6 py-8 sm:px-10">
-        <p className="text-xs font-black uppercase tracking-[0.22em] text-amber-300">Work in progress</p>
-        <h1 className="mt-2 font-display text-3xl font-black uppercase leading-tight text-foreground sm:text-5xl">Riffmancer is still being built</h1>
-        <p className="mt-4 text-base leading-7 text-foreground/70">
-          This is an early version. A lot of it works in testing, but much of it has not been used with real MIDI keyboards, mics, instruments or songs yet, and some features are missing or need setup.
-          We would rather tell you up front than have you find out mid-session. Here is exactly where things stand.
-        </p>
-        <p className="mt-3 text-sm text-foreground/45">Last updated {updated}.</p>
-        <nav aria-label="On this page" className="mt-5 flex flex-wrap gap-2">
-          {STATUS_SECTIONS.map((section) => (
-            <a key={section.id} href={`#/status`} onClick={(event) => { event.preventDefault(); document.getElementById(`status-${section.id}`)?.scrollIntoView({ behavior: 'smooth' }) }} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-black text-foreground/70 transition hover:border-primary hover:text-primary">
-              {section.heading}
-            </a>
-          ))}
-        </nav>
-      </section>
+    <div className="mx-auto max-w-4xl pb-28" data-testid="build-status">
+      <h1 className={PAGE_TITLE}>Still being built</h1>
+      <p className="mt-4 max-w-2xl text-lg leading-8 text-foreground/75">Riffmancer works, but it’s early. Most of it hasn’t met real gear or real songs yet. Here’s the short version.</p>
 
-      {STATUS_SECTIONS.map((section) => (
-        <section key={section.id} id={`status-${section.id}`} aria-labelledby={`status-${section.id}-title`} className="scroll-mt-24 rounded-3xl border border-foreground/10 bg-surface p-5 sm:p-7">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 id={`status-${section.id}-title`} className="font-display text-xl font-black uppercase text-foreground sm:text-2xl">{section.heading}</h2>
-            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${TONE[section.tone].badge}`}>{TONE[section.tone].label}</span>
-          </div>
-          <p className="mt-2 text-sm leading-6 text-foreground/60">{section.intro}</p>
-          <ul className="mt-4 divide-y divide-foreground/10">
-            {section.items.map((item) => (
-              <li key={item.title} className="py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-black text-foreground">{item.title}</span>
-                  {item.check && <CheckBadge check={item.check} state={checks[item.check]} />}
+      <div className="mt-10 space-y-12">
+        {STATUS_SECTIONS.map((section) => (
+          <section key={section.id} id={`status-${section.id}`} aria-labelledby={`status-${section.id}-title`}>
+            <h2 id={`status-${section.id}-title`} className="text-xl font-black text-foreground">{section.heading}</h2>
+            <dl className="mt-3 border-b border-foreground/10">
+              {section.items.map((item) => (
+                <div key={item.title} className="grid gap-x-8 gap-y-1 border-t border-foreground/10 py-3.5 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
+                  <dt className="font-bold leading-6 text-foreground">{item.title}{item.check && <CheckState check={item.check} state={checks[item.check]} />}</dt>
+                  <dd className="leading-6 text-foreground/70">{item.detail}</dd>
                 </div>
-                <p className="mt-1 text-sm leading-6 text-foreground/65">{item.detail}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
 
-      <section className="rounded-3xl border border-primary/30 bg-primary/5 p-5 sm:p-7">
-        <h2 className="font-display text-xl font-black uppercase text-foreground">Found something broken?</h2>
-        <p className="mt-2 text-sm leading-6 text-foreground/65">
-          That helps a lot. Tell us what you did, which browser you used and what happened, on the{' '}
-          <a className="font-black text-primary underline underline-offset-4" href="https://github.com/abelxmendoza/Riffmancer/issues" target="_blank" rel="noreferrer">GitHub issues page</a>.
-          You can also ask Fret "what's not done yet?" any time.
-        </p>
-        <a href={hrefFor('home')} className="mt-4 inline-block text-sm font-black text-primary">← Back home</a>
-      </section>
+      <p className="mt-10 max-w-2xl leading-7 text-foreground/70">
+        Found something broken? <a className="font-bold text-primary underline underline-offset-4" href="https://github.com/abelxmendoza/Riffmancer/issues" target="_blank" rel="noreferrer">Report it on GitHub</a> with what you did and which browser you used.
+      </p>
+      <p className="mt-4 text-sm text-foreground/60">Updated {updated}. <a href={hrefFor('home')} className="font-bold text-primary underline underline-offset-4">Back home</a></p>
     </div>
   )
 }

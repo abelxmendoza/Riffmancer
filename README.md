@@ -46,33 +46,15 @@ Riffmancer is a local-first music workstation with seven pages, and Fret, a chat
 
 ## What's not done yet
 
-Riffmancer is still being built. To be upfront about where it stands
-(as of December 13, 2026):
+Riffmancer works, but it's early (as of December 23, 2026).
 
-**Not tried with real gear or real songs yet.** Everything below was
-tested only in automated tests with simulated input.
-
-- MIDI keyboards: simulated key presses only. Needs Chrome or Edge.
-- Microphones: Studio and Riff Lab recording were tested with a fake mic only.
-- Real instruments: Riff Lab note and tab detection was tested on computer-made audio.
-- Sing a Suno song (Studio): tried with one real Suno song and a fake mic. Line times, the melody lane and the copied vocal sound are estimates. Fetching lyrics reads the song's public Suno page (`frontend/api/suno.ts`), so it breaks if Suno changes that page.
-- Real songs: "make one like a song you love", copying a song's vocal or
-  instrument sound, muting vocals and stems to MIDI were tested on
-  computer-made audio. Tempo, key and sound are estimates.
-- Pitch correction (autotune) in the Studio: tested on computer-made tones, not a real voice.
-- Take editing (split to comp, trims, fades): tested with a fake mic only.
-- Jam with Fret (Riff Lab: play bass, guitar or keys into the mic and Fret finds your tempo, key and riff, then drums and a second part play along and follow your energy and riff changes; or tell Fret "jam with me on bass"): tested only with a recorded test riff through a fake mic.
-- 3D band view (drums, bass, guitar and keys on Create and Keys that move with every note; lights only with reduced motion): checked in a headless browser only.
-- Volume automation (the A lane on each Studio track, Fret "fade the song out at the end" or "duck the beat 6 dB from 0:40 to 0:55"): tested with a fake mic only.
-- Electric guitar tunings and amps: checked in tests, not by ear.
-- Attachments in Fret's chat (audio, video, lyric sheets, links): tested with small test files;
-  link audio (YouTube, SoundCloud, Bandcamp) needs the local server with `pip install -e '.[links]'` and was tested against a stand-in.
-- Phones and tablets: layouts fit, but sound, recording and MIDI are unchecked.
-
-**Sound and mixing.** Instrument levels have not been balanced by ear.
-30 recorded instruments are bundled; others load from a free online
-library on demand and are unchecked. Songs are notes played by built-in
-instruments, not AI-generated audio.
+- **Real gear:** MIDI keyboards, instruments and phones have only been tested with simulated input. Real mics have barely been tried.
+- **Real songs:** one real Suno song has been through sing mode. Everything else was tested on computer-made audio.
+- **Estimates:** tempo, key, notes, tabs, lyric timing, pitch and copied sounds are worked out from audio. Trust your ears over them.
+- **Sound:** instruments, amps, drums and effects haven't been balanced by ear. Songs are notes played by built-in instruments, not AI audio.
+- **Exports:** the DAW pack hasn't been opened in a real DAW yet.
+- **Links:** audio from YouTube, SoundCloud and Bandcamp needs the local server with `pip install -e '.[links]'`, and was tested against a stand-in.
+- **Suno lyrics:** sing mode reads the song's public Suno page (`frontend/api/suno.ts`), so it breaks if Suno changes it. Pasting them always works.
 
 **Needs setup.** These are off until someone adds them:
 
