@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NATURAL } from './presets'
-import { chainFix, checkVocal, describeReport, parseVocalAsk, soundChange } from './vocalCheck'
+import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, parseVocalAsk, soundChange } from './vocalCheck'
 import type { VoiceNote } from './voiceNotes'
 
 const RATE = 16000
@@ -47,6 +47,21 @@ describe('checkVocal', () => {
     const report = check({ gain: 2 })
     expect(report.clips).toBeGreaterThan(0)
     expect(describeReport(report).list[0]).toMatch(/can't undo/)
+  })
+  it('does not make the same fix twice', () => {
+    const report = check({ gain: 0.03, noise: 0.003 })
+    expect(report.fixes).toEqual(expect.arrayContaining(['quiet', 'noise']))
+    const track = { chain: { ...NATURAL, gate: false }, volume: 0 }
+    expect(fixesLeft(report, track)).toEqual(report.fixes)
+    const boost = boostFor(report, 0)
+    const after = { chain: { ...track.chain, ...chainFix(track.chain, report, 'noise') }, volume: boost, tune: {} }
+    expect(fixesLeft(report, after)).not.toContain('noise')
+    expect(boostFor(report, boost)).toBeLessThanOrEqual(boost)
+    expect(boostFor(report, -9 - report.peakDb)).toBe(0)
+  })
+  it('calls timing and pitch estimates', () => {
+    const { list } = describeReport(check())
+    expect(list.filter((item) => /^(Timing|Pitch) \(estimate\)/.test(item))).toHaveLength(2)
   })
   it('says when the mic gave it nothing', () => {
     const report = checkVocal({ samples: new Float32Array(RATE * 3), sampleRate: RATE, start: 0, notes: MELODY })

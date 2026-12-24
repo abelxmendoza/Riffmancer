@@ -35,7 +35,7 @@ import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
-import { boostFor, chainFix, checkVocal, describeReport, fixLabel, soundChange, tuneFor, type VocalAsk, type VocalFix, type VocalReport } from '../../studio/vocalCheck'
+import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, soundChange, tuneFor, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
 import { fetchLocalSong } from '../../studio/localSong'
 import { clearRegion, createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
@@ -781,7 +781,6 @@ export function Studio() {
   // ---- Fret ----
   // ---- Fret's ears: sing mode ----
   const [handed, setHanded] = useState<File[]>()
-  const reports = useRef(new Map<string, VocalReport>())
   /** Measures the clip covering `at` (or the newest one) against the song. */
   const listenTo = useCallback((at?: number) => {
     const current = projectRef.current
@@ -793,8 +792,8 @@ export function Studio() {
     if (!track || !clip || !buffer) return undefined
     const from = Math.floor(clip.offset * buffer.sampleRate)
     const samples = buffer.getChannelData(0).subarray(from, from + Math.floor(clipLength(clip) * buffer.sampleRate))
-    const report = checkVocal({ samples, sampleRate: buffer.sampleRate, start: clip.start, notes: current.sing?.notes, lineTimes: lyricsViewRef.current.times })
-    reports.current.set(clip.id, report)
+    const heard = checkVocal({ samples, sampleRate: buffer.sampleRate, start: clip.start, notes: current.sing?.notes, lineTimes: lyricsViewRef.current.times })
+    const report = { ...heard, fixes: fixesLeft(heard, track) }
     return { track, clip, report }
   }, [])
   const hearTake = useCallback((at?: number, asked = false) => {
@@ -857,7 +856,7 @@ export function Studio() {
         next = updateTrack(next, track.id, { clips: track.clips.map((other) => (other.id === clip.id ? { ...other, start: Math.max(0, start), offset: other.offset + Math.max(0, -start) } : other)) })
         did.push(`moved it ${Math.round(Math.abs(report.late) * 1000)} ms ${report.late > 0 ? 'earlier' : 'later'}`)
       } else if (fix === 'quiet') {
-        const boost = boostFor(report)
+        const boost = boostFor(report, track.volume)
         next = updateTrack(next, track.id, { volume: Math.min(12, track.volume + boost) })
         did.push(`turned you up ${boost} dB`)
       } else if (fix === 'noise' || fix === 'harsh') {
@@ -886,7 +885,9 @@ export function Studio() {
       addBuffer(audioId, buffer)
       const start = buffer.duration > projectDuration(projectRef.current) * 0.8 ? 0 : playheadRef.current
       setUndoTakes((list) => [...list, { trackId: track.id, clips: track.clips }].slice(-20))
-      const next = addTakes(clearRegion(projectRef.current, track.id, start, start + buffer.duration), track.id, start, [{ id: newId('take'), audioId, duration: buffer.duration, name: name.slice(0, 40), createdAt: Date.now() }])
+      const added = addTakes(clearRegion(projectRef.current, track.id, start, start + buffer.duration), track.id, start, [{ id: newId('take'), audioId, duration: buffer.duration, name: name.slice(0, 40), createdAt: Date.now() }])
+      const guideId = projectRef.current.sing?.guideId
+      const next = guideId && !track.clips.length ? updateTrack(added, guideId, { mute: true }) : added
       projectRef.current = next
       update(() => next)
       window.setTimeout(() => hearTakeRef.current(start), 60)

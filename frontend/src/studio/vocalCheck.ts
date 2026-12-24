@@ -194,8 +194,19 @@ export function chainFix(chain: VocalChain, report: VocalReport, fix: VocalFix):
   return {}
 }
 
-/** Decibels to turn a quiet take up by. */
-export const boostFor = (report: VocalReport) => Math.max(0, Math.min(9, Math.round(-9 - report.peakDb)))
+/** Decibels to turn a quiet take up by, on top of where its fader already sits. */
+export const boostFor = (report: VocalReport, volume = 0) => Math.max(0, Math.min(9, Math.round(-9 - report.peakDb - volume)))
+
+/** The fixes a take still needs. The recording never changes, so one already made must not be made twice. */
+export function fixesLeft(report: VocalReport, track: { chain?: VocalChain | null; volume: number; tune?: unknown }): VocalFix[] {
+  return report.fixes.filter((fix) => {
+    if (fix === 'quiet') return report.peakDb + track.volume < -15
+    if (fix === 'tune') return !track.tune
+    if (fix === 'noise') return !(track.chain?.gate && track.chain.gateThreshold >= (chainFix(track.chain, report, 'noise').gateThreshold ?? 0) - 3)
+    if (fix === 'harsh') return (track.chain?.deess ?? 0) < 0.6
+    return true
+  })
+}
 
 const FIX_LABELS: Record<VocalFix, string> = { timing: 'Fix the timing', tune: 'Tune it', noise: 'Cut the noise', harsh: 'Soften the S sounds', quiet: 'Turn me up' }
 export const fixLabel = (fix: VocalFix) => FIX_LABELS[fix]
@@ -212,13 +223,13 @@ export function describeReport(report: VocalReport, lines: readonly string[] = [
   else if (report.peakDb < -15) list.push('Level: a bit quiet. Turn the mic gain up for the next take.')
   else list.push('Level: good.')
   if (report.clearance !== undefined) list.push(report.clearance < 32 ? 'Background: I can hear the room or the headphones between lines.' : 'Background: clean.')
-  if (report.late === undefined) list.push('Timing: I couldn’t tell on this one.')
-  else if (Math.abs(report.late) < 0.05) list.push('Timing: right on it.')
-  else list.push(`Timing: about ${Math.round(Math.abs(report.late) * 1000)} ms ${report.late > 0 ? 'late' : 'early'}.`)
-  if (report.inTune === undefined) list.push('Pitch: I couldn’t match it to the melody. That’s normal for screams, spoken lines and harmonies.')
-  else list.push(`Pitch: ${report.inTune >= 0.85 ? 'in tune' : report.inTune >= 0.6 ? 'mostly in tune' : 'wandering off the melody'}${(report.lean ?? 0) <= -0.2 ? ', leaning flat' : (report.lean ?? 0) >= 0.2 ? ', leaning sharp' : ''}.`)
+  if (report.late === undefined) list.push('Timing (estimate): I couldn’t tell on this one.')
+  else if (Math.abs(report.late) < 0.05) list.push('Timing (estimate): right on it.')
+  else list.push(`Timing (estimate): about ${Math.round(Math.abs(report.late) * 1000)} ms ${report.late > 0 ? 'late' : 'early'}.`)
+  if (report.inTune === undefined) list.push('Pitch (estimate): I couldn’t match it to the melody. That’s normal for screams, spoken lines and harmonies.')
+  else list.push(`Pitch (estimate): ${report.inTune >= 0.85 ? 'in tune' : report.inTune >= 0.6 ? 'mostly in tune' : 'wandering off the melody'}${(report.lean ?? 0) <= -0.2 ? ', leaning flat' : (report.lean ?? 0) >= 0.2 ? ', leaning sharp' : ''}.`)
   if (report.fixes.includes('harsh')) list.push('The S sounds are sharp.')
-  if (report.weakLine !== undefined && lines[report.weakLine]) list.push(`Weakest line: “${lines[report.weakLine]}”`)
+  if (report.weakLine !== undefined && lines[report.weakLine]) list.push(`Weakest line (estimate): “${lines[report.weakLine]}”`)
   const text = report.clips ? 'That one distorted going in. Worth another take with less gain.'
     : report.late === undefined && report.inTune === undefined ? 'I heard you, but couldn’t follow the melody well enough to judge it. Listen back and trust your ears.'
     : !report.fixes.length ? 'That’s a keeper. I wouldn’t change anything.'
