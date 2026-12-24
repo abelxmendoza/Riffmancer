@@ -272,6 +272,23 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
         <p className="min-h-7 px-1 pt-2 text-center text-lg font-semibold text-foreground/75">{line >= 0 ? song.lines[line]?.text : ''}</p>
       </div>
 
+      <div className="sticky bottom-[5.75rem] z-30 rounded-3xl border border-foreground/10 bg-surface px-4 py-3 shadow-2xl">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+          <PlayButton playing={playing} onClick={toggle} label="Play" size="lg" disabled={Boolean(busy) || !part} />
+          <div role="group" aria-label="Speed" className="flex gap-1">
+            {SPEEDS.map((value) => <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)} className={`min-h-11 rounded-full px-4 text-sm font-bold ${speed === value ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>{value === 1 ? 'Full speed' : `${value * 100}%`}</button>)}
+          </div>
+          {sections.length > 1 && <button type="button" aria-pressed={looping !== undefined} onClick={() => setLooping((now) => (now === undefined ? Math.max(0, here) : undefined))} className={looping !== undefined ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}>{looping !== undefined ? `Looping ${sections[looping]?.name ?? ''}` : 'Loop this part'}</button>}
+          {onStrings && (
+            <label className="ml-auto flex items-center gap-2 text-sm text-foreground/70">Tuning
+              <select value={tuning.id} onChange={(event) => saved && update({ ...saved, tuning: event.target.value })} disabled={!saved} className="min-h-11 rounded-full border border-foreground/20 bg-background px-4 text-sm font-semibold text-foreground">
+                {TUNINGS.filter((item) => item.instrument === part?.kind).map((item) => <option key={item.id} value={item.id}>{item.name.replace(/^(Guitar|Bass), /, '')}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+
       {picked && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-primary/10 px-4 py-3">
           <span className="mr-2 font-bold text-foreground">{noteName(picked.midi)}</span>
@@ -294,22 +311,8 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
         <div className="flex justify-between text-sm tabular-nums text-foreground/60"><span>{clock(seconds)}</span><span>{clock(duration)}</span></div>
       </div>
 
-      <div className="rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-          <PlayButton playing={playing} onClick={toggle} label="Play" size="lg" disabled={Boolean(busy) || !part} />
-          <div role="group" aria-label="Speed" className="flex gap-1">
-            {SPEEDS.map((value) => <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)} className={`min-h-11 rounded-full px-4 text-sm font-bold ${speed === value ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>{value === 1 ? 'Full speed' : `${value * 100}%`}</button>)}
-          </div>
-          {sections.length > 1 && <button type="button" aria-pressed={looping !== undefined} onClick={() => setLooping((now) => (now === undefined ? Math.max(0, here) : undefined))} className={looping !== undefined ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}>{looping !== undefined ? `Looping ${sections[looping]?.name ?? ''}` : 'Loop this part'}</button>}
-          {onStrings && (
-            <label className="ml-auto flex items-center gap-2 text-sm text-foreground/70">Tuning
-              <select value={tuning.id} onChange={(event) => saved && update({ ...saved, tuning: event.target.value })} disabled={!saved} className="min-h-11 rounded-full border border-foreground/20 bg-background px-4 text-sm font-semibold text-foreground">
-                {TUNINGS.filter((item) => item.instrument === part?.kind).map((item) => <option key={item.id} value={item.id}>{item.name.replace(/^(Guitar|Bass), /, '')}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-        <div className="mt-5 grid gap-5 sm:grid-cols-3">
+      <div className="rounded-3xl border border-foreground/10 p-4 sm:p-5">
+        <div className="grid gap-5 sm:grid-cols-3">
           {([['part', `Recorded ${part?.name.toLowerCase() ?? 'part'}`, 'Turn it down as you learn, off to take its place'], ['band', 'The band', 'Everyone else'], ['singer', 'Singer', 'Helps you keep your place']] as const).map(([fader, label, hint]) => (
             <Slider key={fader} label={label} value={levels[fader]} min={0} max={100} step={1} display={levels[fader] ? `${levels[fader]}%` : 'Off'} hint={hint} onChange={(value) => setLevels((now) => ({ ...now, [fader]: value }))} />
           ))}

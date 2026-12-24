@@ -49,7 +49,7 @@ Riffmancer is a local-first music workstation with seven pages, and Fret, a chat
 Riffmancer works, but it's early (as of December 23, 2026).
 
 - **Real gear:** MIDI keyboards, instruments and phones have only been tested with simulated input. Real mics have barely been tried.
-- **Real songs:** one real Suno song has been through sing mode. Everything else was tested on computer-made audio.
+- **Real songs:** one real Suno song has been through Sing and Learn. Everything else was tested on computer-made audio.
 - **Estimates:** tempo, key, notes, tabs, lyric timing, pitch and copied sounds are worked out from audio. Trust your ears over them.
 - **Sound:** instruments, amps, drums and effects haven't been balanced by ear. Songs are notes played by built-in instruments, not AI audio.
 - **Exports:** the DAW pack hasn't been opened in a real DAW yet.
@@ -125,11 +125,17 @@ Import an instrumental, arm a vocal track, put on headphones and hit Record (or 
 
 **Or bring songs from elsewhere (optional):** if you already have a song from Suno (or Udio, or any AI song generator), download it as WAV or MP3, import it into the Player for stem separation, rehearse in Live Mode with your part muted, turn stems into MIDI, sing along with lyrics in the Studio, then export the DAW pack. Only import songs you have the rights to use; your Suno plan terms govern commercial use of songs you generate there.
 
+### Learn a Suno song with your band
+
+**Learn → Your part** turns a song's stems into parts people can play. Drop in the stems zip (songs you set up to sing are already there), pick Bass, Guitar, Drums, Keys or Synth, and the tab, notes or drum grid scrolls with the real track. Turn the recorded player down or off, slow it to 50% at the same pitch, loop a section, and use your own recorded vocal in place of the AI singer. Tap a note to fix it. Print the part, or save it as text or MIDI.
+
+It all runs in the browser. Notes come from Spotify's Basic Pitch (Apache-2.0), beats, drums and fingering from our own code in `frontend/src/rehearse/`. Everything it works out is an estimate.
+
 ### Sing a Suno song
 
 The page walks you through six steps: write, make it in Suno, add the files, check your mic, sing, export. **Start from an idea** gives you a prompt for any AI chatbot, then sorts its reply into the title, style and lyrics Suno asks for. You paste those into Suno, or copy the instructions for a Claude that can use your browser. **I have a Suno song** skips to the files. Setup starts by itself once the stems and lyrics are in, and one bar always shows the next thing to do.
 
-Fret sits at the bottom and listens to each take: level, background noise, timing, pitch and harsh S sounds, all measured in your browser. Tap a fix, or type "clean up my vocals", "fix my timing", "less reverb" or "undo". You can also attach a vocal you recorded somewhere else. Your original recording is never changed.
+Fret sits at the bottom and listens to each take: level, background noise, timing, pitch and harsh S sounds, all measured in your browser. **Match the original singer** plays your take through the effects, compares it with the same lines on the AI vocal, and adjusts tone, compression, reverb and level until they're close (the idea is from ST-ITO, Steinmetz et al., 2024; the code is ours). Noise removal learns the room from the quiet parts of your take. Tap a fix, or type "clean up my vocals", "fix my timing", "less reverb" or "undo". You can also attach a vocal you recorded somewhere else. Your original recording is never changed.
 
 Running Riffmancer on your own computer, a `song/song.json` next to the app (`title`, `genre`, `files`, `lyrics`) loads that song by itself. Only looked for on localhost.
 

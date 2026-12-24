@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { dispatchStudio } from '../assistant/bus'
 import { hrefFor, type Route } from '../lib/route'
 import { groupOf, NAV_GROUPS, type NavGroup } from '../lib/navGroups'
 import { BrandMark } from './BrandMark'
@@ -15,7 +16,7 @@ export function NavBar({ route }: { route: Route }) {
         key={group.id}
         href={hrefFor(group.pages[0].route)}
         aria-current={active ? 'page' : undefined}
-        onClick={() => setOpen(false)}
+        onClick={() => { setOpen(false); if (group.id === 'sing') dispatchStudio({ type: 'sing' }) }}
         className={mobile
           ? `block rounded-xl px-4 py-3 text-sm font-black uppercase tracking-wider ${active ? 'bg-primary text-background' : 'text-foreground/70 hover:bg-foreground/5'}`
           : `rounded-full px-5 py-2 text-xs font-black uppercase tracking-wider transition ${active ? 'bg-primary text-background' : 'text-foreground/55 hover:text-foreground'}`}

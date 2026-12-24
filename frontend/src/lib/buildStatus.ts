@@ -7,7 +7,7 @@
 
 export const STATUS_UPDATED = '2026-12-23'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-23h'
+export const STATUS_VERSION = '2026-12-23i'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -31,7 +31,8 @@ export const STATUS_SECTIONS: StatusSection[] = [
     heading: 'Just added',
     items: [
       { title: 'Sing a Suno song', detail: 'Drop in a Suno song and sing it yourself, with the words and melody on screen.' },
-      { title: 'Fret listens to your takes', detail: 'He checks level, noise, timing and pitch, then fixes what you tap. A take that distorted while recording can\'t be repaired.' },
+      { title: 'Learn your part', detail: 'Tab, notes and drums from a Suno song\'s stems, following the real track at any speed.' },
+      { title: 'Fret works on your voice', detail: 'He matches the original singer\'s sound, takes out noise, and fixes timing and pitch. He can\'t repair distortion.' },
     ],
   },
   {
@@ -39,7 +40,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     heading: 'Expect rough edges',
     items: [
       { title: 'Real gear', detail: 'MIDI keyboards, instruments and phones have only been tested with simulated input. Real mics have barely been tried.' },
-      { title: 'Real songs', detail: 'One real Suno song has been through sing mode. Everything else was tested on computer-made audio.' },
+      { title: 'Real songs', detail: 'One real Suno song has been through Sing and Learn. Everything else was tested on computer-made audio.' },
       { title: 'Anything Fret works out by ear', detail: 'Tempo, key, notes, tabs, lyric timing, pitch and copied sounds are estimates. Trust your ears over his.' },
       { title: 'How it sounds', detail: 'Instruments, amps, drums and effects haven\'t been balanced by ear yet.' },
       { title: 'Exports', detail: 'The DAW pack (WAV, MIDI and lyrics) hasn\'t been opened in a real DAW yet.' },

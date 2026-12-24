@@ -110,6 +110,7 @@ export function sanitizeChain(input: Partial<VocalChain>, base: VocalChain = NAT
     reverbPreDelay: num(c.reverbPreDelay, base.reverbPreDelay, 0, 0.2),
     reverbMix: num(c.reverbMix, base.reverbMix, 0, 1),
     output: num(c.output, base.output, -24, 12),
+    ...(Array.isArray(c.match) && c.match.length === 8 ? { match: c.match.map((gain) => num(gain, 0, -14, 12)) } : {}),
   }
 }
 

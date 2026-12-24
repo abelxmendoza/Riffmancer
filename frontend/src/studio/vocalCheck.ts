@@ -187,9 +187,8 @@ export function checkVocal({ samples, sampleRate, start, notes = [], lineTimes =
 
 export const tuneFor = (report: VocalReport): TuneAmount => ((report.inTune ?? 1) < 0.6 ? 'natural' : 'subtle')
 
-/** The effect changes a fix makes. Timing, tuning and level change the track instead. */
-export function chainFix(chain: VocalChain, report: VocalReport, fix: VocalFix): Partial<VocalChain> {
-  if (fix === 'noise') return { gate: true, gateThreshold: Math.round(Math.max(-70, Math.min(-25, Math.min(report.noiseDb + 8, report.voiceDb - 12)))), lowCut: Math.max(chain.lowCut, 90) }
+/** The effect changes a fix makes. Timing, tuning, noise and level change the track or the take instead. */
+export function chainFix(chain: VocalChain, fix: VocalFix): Partial<VocalChain> {
   if (fix === 'harsh') return { deess: Math.min(1, Math.round((chain.deess + 0.3) * 100) / 100) }
   return {}
 }
@@ -198,11 +197,11 @@ export function chainFix(chain: VocalChain, report: VocalReport, fix: VocalFix):
 export const boostFor = (report: VocalReport, volume = 0) => Math.max(0, Math.min(9, Math.round(-9 - report.peakDb - volume)))
 
 /** The fixes a take still needs. The recording never changes, so one already made must not be made twice. */
-export function fixesLeft(report: VocalReport, track: { chain?: VocalChain | null; volume: number; tune?: unknown }): VocalFix[] {
+export function fixesLeft(report: VocalReport, track: { chain?: VocalChain | null; volume: number; tune?: unknown }, cleaned = false): VocalFix[] {
   return report.fixes.filter((fix) => {
     if (fix === 'quiet') return report.peakDb + track.volume < -15
     if (fix === 'tune') return !track.tune
-    if (fix === 'noise') return !(track.chain?.gate && track.chain.gateThreshold >= (chainFix(track.chain, report, 'noise').gateThreshold ?? 0) - 3)
+    if (fix === 'noise') return !cleaned
     if (fix === 'harsh') return (track.chain?.deess ?? 0) < 0.6
     return true
   })
@@ -241,6 +240,7 @@ export type VocalAsk =
   | { kind: 'listen' }
   | { kind: 'fix'; fix: VocalFix | 'all' }
   | { kind: 'sound'; what: 'reverb' | 'echo' | 'grit' | 'width' | 'bright' | 'level'; up: boolean; off?: boolean }
+  | { kind: 'match' }
   | { kind: 'undo' }
   | { kind: 'redo'; line: number }
 
@@ -261,6 +261,7 @@ export function parseVocalAsk(input: string): VocalAsk | undefined {
   if (/^(how|what|why|where|when|which)\b/.test(text)) return undefined
   if (/\b(listen to|check|review|analy[sz]e|rate|judge|critique|feedback)\b/.test(text) && !/\bmy mic\b/.test(text)) return { kind: 'listen' }
   if (/\blisten\b/.test(text) && !/\blisten back\b|\blet me\b/.test(text)) return { kind: 'listen' }
+  if (/\b(match|mimic|copy|imitate|clone)\b.*\b(singer|original|vocals?|voice|effects?|sound|preset|ai)\b|\b(sound|make me sound) (more )?like\b.*\b(singer|original|ai|song)\b|\bsame (effects?|sound|preset)s?\b/.test(text)) return { kind: 'match' }
   const quieter = /\b(quieter|softer|turn (me|my \w+) down|lower my (voice|vocals?))\b/.test(text)
   if (quieter) return { kind: 'sound', what: 'level', up: false }
   const off = /\b(no|remove|without|kill|turn off)\b/.test(text)

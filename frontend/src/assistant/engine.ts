@@ -318,7 +318,7 @@ export function respond(input: string, context: EngineContext): Reply {
   const look = themeReply(text)
   if (look) return reply(look.text, { theme: look.theme })
 
-  if (LEARN.test(text) && !/\b(my|recorded) (riff|recording|playing)\b/.test(text)) return reply('🎸 Opening Learn: the bass part of your latest song on a fretboard, tab and notes. Slow it down or loop a section.', { navigate: 'learn' })
+  if (LEARN.test(text) && !/\b(my|recorded) (riff|recording|playing)\b/.test(text)) return reply('🎸 Opening Learn. Drop in a Suno song’s stems and pick your instrument, or learn the bass of the last song I wrote. Slow it down or loop a section.', { navigate: 'learn' })
 
   if (!isQuestion(text) && /\b(live band|rock ?band|play (it |this |my song )?live|band mode)\b/.test(text)) {
     const sing = /\b(sing|vocals?|karaoke)\b/.test(text)

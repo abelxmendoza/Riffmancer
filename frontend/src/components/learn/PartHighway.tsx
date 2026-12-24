@@ -50,7 +50,7 @@ export function PartHighway(props: PartHighwayProps) {
       ctx.clearRect(0, 0, width, height)
       const at = getPosition()
       const line = Math.min(width * 0.24, 230)
-      const speed = (width - line) / (width < 600 ? 2.4 : 4.4)
+      const speed = (width - line) / (width < 600 ? 1.5 : 3.4)
       const x = (time: number) => line + (time - at) * speed
       const top = 34, bottom = height - 14
 
@@ -83,8 +83,9 @@ export function PartHighway(props: PartHighwayProps) {
         ctx.font = '700 15px Inter, system-ui, sans-serif'
         ctx.fillText(label, 6, rowY(row))
       }
-      const block = (index: number, row: number, start: number, end: number, label: string, size: number) => {
-        const left = x(start), right = Math.max(left + size * 1.25, x(end) - 2)
+      const block = (index: number, row: number, start: number, end: number, label: string, size: number, until = Infinity) => {
+        // Never over the next note on the same string.
+        const left = x(start), right = Math.max(left + 6, Math.min(x(until) - 3, Math.max(left + size * 1.25, x(end) - 3)))
         if (right < LABELS || left > width) return
         const now = at >= start - 0.02 && at < Math.max(end, start + 0.09)
         const picked = index === selected
@@ -97,14 +98,19 @@ export function PartHighway(props: PartHighwayProps) {
           ctx.globalAlpha = 1
           ctx.fillStyle = theme.paper
           ctx.font = `800 ${Math.min(17, size - 5)}px Inter, system-ui, sans-serif`
-          ctx.fillText(label, left + 6, rowY(row) + 1)
+          ctx.fillText(label, left + Math.min(6, Math.max(2, (right - left - ctx.measureText(label).width) / 2)), rowY(row) + 1)
         }
         targets.current.push({ index, left, right, top: rowY(row) - 16, bottom: rowY(row) + 16 })
       }
 
       if (frets && tuning) {
         tuning.strings.forEach((open, string) => lane(string, NOTE_NAMES[open % 12]))
-        frets.forEach((note, index) => block(index, note.string, note.start, note.end, String(note.fret), Math.min(26, gap * 0.8)))
+        const nextOn = new Map<number, number>()
+        for (let index = frets.length - 1; index >= 0; index--) {
+          const note = frets[index]
+          block(index, note.string, note.start, note.end, String(note.fret), Math.min(26, gap * 0.8), nextOn.get(note.string))
+          nextOn.set(note.string, note.start)
+        }
       } else if (hits) {
         DRUMS.forEach(({ label }, index) => lane(DRUMS.length - 1 - index, label))
         hits.forEach((hit, index) => block(index, DRUMS.length - 1 - DRUMS.findIndex((drum) => drum.id === hit.drum), hit.time, hit.time, '', 20))
@@ -134,7 +140,7 @@ export function PartHighway(props: PartHighwayProps) {
 
   const label = props.frets ? 'Tab' : props.hits ? 'Drum part' : 'Notes'
   return (
-    <canvas ref={canvasRef} role="img" aria-label={`${label}, scrolling toward the line on the left`} className={`block h-[clamp(15rem,38vh,24rem)] w-full ${props.onPick ? 'cursor-pointer' : ''}`}
+    <canvas ref={canvasRef} role="img" aria-label={`${label}, scrolling toward the line on the left`} className={`block h-[clamp(13rem,34vh,24rem)] w-full ${props.onPick ? 'cursor-pointer' : ''}`}
       onClick={(event) => {
         if (!props.onPick) return
         const box = event.currentTarget.getBoundingClientRect()

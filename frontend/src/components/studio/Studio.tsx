@@ -35,6 +35,8 @@ import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
+import { denoise } from '../../studio/denoise'
+import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
 import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, soundChange, tuneFor, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
 import { rehearse } from '../../rehearse/open'
 import { fetchLocalSong } from '../../studio/localSong'
@@ -796,7 +798,7 @@ export function Studio() {
     const from = Math.floor(clip.offset * buffer.sampleRate)
     const samples = buffer.getChannelData(0).subarray(from, from + Math.floor(clipLength(clip) * buffer.sampleRate))
     const heard = checkVocal({ samples, sampleRate: buffer.sampleRate, start: clip.start, notes: current.sing?.notes, lineTimes: lyricsViewRef.current.times })
-    const report = { ...heard, fixes: fixesLeft(heard, track) }
+    const report = { ...heard, fixes: fixesLeft(heard, track, Boolean(activeTake(clip).original)) }
     return { track, clip, report }
   }, [])
   const hearTake = useCallback((at?: number, asked = false) => {
@@ -810,13 +812,67 @@ export function Studio() {
       actions: report.silent ? undefined : [
         ...(report.fixes.length > 1 ? [{ kind: 'vocal' as const, label: 'Clean it all up', ask: { kind: 'fix' as const, fix: 'all' as const } }] : []),
         ...report.fixes.map((fix) => ({ kind: 'vocal' as const, label: fixLabel(fix), ask: { kind: 'fix' as const, fix } })),
+        ...(projectRef.current.sing?.guideId && !heard.track.chain?.match ? [{ kind: 'vocal' as const, label: 'Match the original singer', ask: { kind: 'match' as const } }] : []),
         ...(report.weakLine !== undefined ? [{ kind: 'vocal' as const, label: 'Redo the weakest line', ask: { kind: 'redo' as const, line: report.weakLine } }] : []),
       ],
     })
   }, [listenTo])
   const hearTakeRef = useRef(hearTake)
   hearTakeRef.current = hearTake
-  const handleVocal = useCallback((ask: VocalAsk) => {
+  /** A copy of the take with the background noise taken out. The recording itself stays as `original`. */
+  const cleanTake = useCallback(async (track: Track, clipId: string): Promise<boolean> => {
+    const take = track.clips.map((clip) => (clip.id === clipId ? activeTake(clip) : undefined)).find(Boolean)
+    const buffer = take && buffers.current.get(take.audioId)
+    if (!take || !buffer) return false
+    setBusy('Taking the noise out…')
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) => denoise(buffer.getChannelData(index), buffer.sampleRate))
+      const audioId = newId('audio')
+      await saveAudio(audioId, { kind: 'pcm', sampleRate: buffer.sampleRate, channels }).catch(() => setError('The cleaned take plays, but this browser could not save it (storage full?).'))
+      const clean = new AudioBuffer({ length: buffer.length, numberOfChannels: channels.length, sampleRate: buffer.sampleRate })
+      channels.forEach((channel, index) => clean.copyToChannel(channel, index))
+      addBuffer(audioId, clean)
+      update((current) => updateTrack(current, track.id, { clips: current.tracks.find((other) => other.id === track.id)!.clips.map((clip) => ({ ...clip, takes: clip.takes.map((other) => (other.id === take.id ? { ...other, audioId, original: other.original ?? other.audioId, tuned: undefined } : other)) })) }))
+      return true
+    } finally {
+      setBusy(undefined)
+    }
+  }, [addBuffer, update])
+
+  /** Works your effects toward the original singer's on the same lines. Returns how far apart they were and are. */
+  const matchOriginal = useCallback(async (track: Track) => {
+    const current = projectRef.current
+    const guide = current.tracks.find((other) => other.id === current.sing?.guideId)?.clips[0]
+    const theirs = guide && buffers.current.get(activeTake(guide).audioId)
+    const clip = [...track.clips].sort((a, b) => clipLength(b) - clipLength(a))[0]
+    const mine = clip && (buffers.current.get(activeTake(clip).audioId))
+    if (!guide || !theirs || !clip || !mine || !track.chain) return undefined
+    // The ten seconds of the take with the most singing in the original.
+    const length = Math.min(10, clipLength(clip))
+    const sungIn = (from: number) => (current.sing?.notes ?? []).reduce((sum, [start, end]) => sum + Math.max(0, Math.min(end, from + length) - Math.max(start, from)), 0)
+    let from = clip.start
+    for (let at = clip.start; at + length <= clipEnd(clip) + 0.01; at += 1) if (sungIn(at) > sungIn(from)) from = at
+    if (length < 3 || sungIn(from) < 1.5) return undefined
+    const mono = (buffer: AudioBuffer | { getChannelData: (channel: number) => Float32Array; numberOfChannels: number; sampleRate: number }, at: number) => {
+      const start = Math.max(0, Math.round(at * buffer.sampleRate))
+      const out = new Float32Array(Math.round(length * buffer.sampleRate))
+      for (let c = 0; c < buffer.numberOfChannels; c++) { const channel = buffer.getChannelData(c); for (let i = 0; i < out.length; i++) out[i] += (channel[start + i] ?? 0) / buffer.numberOfChannels }
+      return out
+    }
+    setBusy('Matching the original singer…')
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      const { renderThrough } = await (mixModule.current ??= import('../../studio/engine/mixdown'))
+      const voice = mono(mine, from - clip.start + clip.offset)
+      const target = voicePrint(mono(theirs, from - guide.start + guide.offset), theirs.sampleRate)
+      return await matchSinger(target, track.chain, mine.sampleRate, async (chain) => (await renderThrough(chain, voice, mine.sampleRate, current.bpm)).samples)
+    } finally {
+      setBusy(undefined)
+    }
+  }, [])
+
+  const handleVocal = useCallback(async (ask: VocalAsk) => {
     const say = (text: string, undo = false) => addBot(text, { peek: true, actions: undo ? [{ kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] : undefined })
     if (ask.kind === 'listen') { hearTake(undefined, true); return }
     if (ask.kind === 'undo') {
@@ -844,6 +900,17 @@ export function Studio() {
       say(ask.what === 'level' ? `Turned you ${ask.up ? 'up' : 'down'} a bit.` : ask.off ? `Took the ${names[ask.what]} off.` : `${ask.up ? 'More' : 'Less'} ${names[ask.what]}. Have a listen, and ask again for another step.`, true)
       return
     }
+    if (ask.kind === 'match') {
+      if (!track.clips.length) { say('Record a line first, then I can match it to the original singer.'); return }
+      const match = await matchOriginal(track).catch(() => undefined)
+      if (!match) { say('I need at least a few seconds of you singing the same lines as the original to match it.'); return }
+      if (match.after > match.before - 0.3) { say('You’re already as close to the original singer’s sound as I can get you.'); return }
+      remember()
+      // The level is matched too, so the fader goes back to the middle.
+      update((current) => updateTrack(updateChain(current, track.id, match.chain), track.id, { volume: 0 }))
+      say(`Matched. Your sound was ${match.before.toFixed(1)} dB away from the original singer’s, and it’s ${match.after.toFixed(1)} dB now. It’s still your voice: I matched the tone, punch, reverb and level.`, true)
+      return
+    }
     const heard = listenTo()
     if (!heard || heard.report.silent) { hearTake(undefined, true); return }
     const { clip, report } = heard
@@ -862,18 +929,19 @@ export function Studio() {
         const boost = boostFor(report, track.volume)
         next = updateTrack(next, track.id, { volume: Math.min(12, track.volume + boost) })
         did.push(`turned you up ${boost} dB`)
-      } else if (fix === 'noise' || fix === 'harsh') {
+      } else if (fix === 'harsh') {
         const chain = next.tracks.find((other) => other.id === track.id)!.chain!
-        next = updateChain(next, track.id, chainFix(chain, report, fix))
-        did.push(fix === 'noise' ? 'muted the noise between lines' : 'softened the S sounds')
+        next = updateChain(next, track.id, chainFix(chain, fix))
+        did.push('softened the S sounds')
       } else if (fix === 'tune') did.push(`tuned it ${tuneFor(report) === 'subtle' ? 'lightly' : 'to the key'}`)
     }
     remember()
     projectRef.current = next
     update(() => next)
+    if (wanted.includes('noise') && await cleanTake(next.tracks.find((other) => other.id === track.id)!, clip.id)) did.push('took out the background noise')
     if (wanted.includes('tune')) setTune(track.id, tuneFor(report))
     say(`Done: ${did.join(', ')}. Your original recording is safe.`, true)
-  }, [hearTake, listenTo, record, seek, setTune, undoTake, undoTakes.length, update])
+  }, [cleanTake, hearTake, listenTo, matchOriginal, record, seek, setTune, undoTake, undoTakes.length, update])
   /** A vocal recorded somewhere else, lined up with the song when it's about as long, else at the playhead. */
   const addMyVocal = useCallback(async (audio: Blob, name: string) => {
     const track = voiceTrack(projectRef.current)
@@ -903,7 +971,7 @@ export function Studio() {
 
   const handleAction = useCallback((action: StudioAction) => {
     switch (action.type) {
-      case 'vocal': handleVocal(action.ask); break
+      case 'vocal': void handleVocal(action.ask); break
       case 'myVocal': void addMyVocal(action.audio, action.name); break
       case 'sing': setView('sing'); break
       case 'singFiles': setHanded(action.files); setView('sing'); setSettingUp(true); break

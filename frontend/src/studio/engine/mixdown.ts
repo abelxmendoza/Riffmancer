@@ -2,7 +2,8 @@ import * as Tone from 'tone'
 import audioBufferToWav from 'audiobuffer-to-wav'
 import { zipSync } from 'fflate'
 import { activeTake, playableAudioId, audibleTrackIds, projectDuration, type StudioProject } from '../project'
-import { MasterBus } from './chain'
+import type { VocalChain } from '../presets'
+import { MasterBus, VocalChainNode } from './chain'
 import { clipPlayer, playLength, TrackGraph } from './StudioEngine'
 
 /** Seconds added after the last clip so reverb and delay tails ring out. */
@@ -43,6 +44,20 @@ export async function renderProject(project: StudioProject, buffers: Map<string,
   const buffer = rendered.get()
   if (!buffer) throw new Error('The export came back empty.')
   return buffer
+}
+
+/** Some singing through a vocal chain, for comparing sounds. Mono in, mono out. */
+export async function renderThrough(chain: VocalChain, samples: Float32Array<ArrayBuffer>, sampleRate: number, bpm: number): Promise<{ samples: Float32Array; sampleRate: number }> {
+  const buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate })
+  buffer.copyToChannel(samples, 0)
+  const rendered = await Tone.Offline(async () => {
+    const node = new VocalChainNode(chain, bpm)
+    node.output.toDestination()
+    new Tone.ToneBufferSource(buffer).connect(node.input).start(0)
+    await node.ready
+  }, buffer.duration, 2, sampleRate)
+  const [left, right] = [rendered.getChannelData(0), rendered.getChannelData(1)]
+  return { samples: left.map((value, i) => (value + right[i]) / 2), sampleRate: rendered.sampleRate }
 }
 
 export function wavBlob(buffer: AudioBuffer, float = false): Blob {
