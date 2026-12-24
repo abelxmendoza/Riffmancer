@@ -13,7 +13,9 @@ import { dispatchPlayer } from '../../player/bus'
 import { dispatchLive } from '../../live/bus'
 import { showLiveTab } from '../../live/tabs'
 import { dispatchWorkstation } from '../../workstation/bus'
-import { askLive, probeLive, type LiveState } from '../../assistant/live'
+import { askLive } from '../../assistant/live'
+import { ABOUT_AI, asksAboutAi } from '../../assistant/aboutAi'
+import { AiNotice, useFretLive } from './AiNotice'
 import { ASSISTANT_NAME, GREETING } from '../../assistant/persona'
 import { getGenre } from '../../beatmaker/genres'
 import { NOTE_NAMES } from '../../beatmaker/theory'
@@ -220,7 +222,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const [studio, setStudio] = useState(getStudioStatus)
   useEffect(() => subscribeStudioStatus(setStudio), [])
   const singing = route === 'studio' && Boolean(studio.singing)
-  const [live, setLive] = useState<LiveState>('checking')
+  const live = useFretLive()
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -233,7 +235,6 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen)
   }, [])
-  useEffect(() => { if (!docked) void probeLive().then((ok) => setLive(ok ? 'live' : 'offline')) }, [docked])
   // On pages that host Fret (Create, Riff Lab), their own buttons talk to Fret too: show the reply.
   const seen = useRef(messages.length)
   useEffect(() => {
@@ -326,6 +327,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     addUser(text)
     const links = findLinks(text)
     if (links.length) { await attachLinks(links); return }
+    if (live !== 'live' && asksAboutAi(text)) { addBot(ABOUT_AI); return }
     if (startPilot(text)) return
     const vocalAsk = singing ? parseVocalAsk(text) : undefined
     if (vocalAsk) { dispatchStudio({ type: 'vocal', ask: vocalAsk }); return }
@@ -465,6 +467,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       {open && (
         <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="mb-3 flex max-h-[min(56dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
           {header}
+          <AiNotice live={live} className="border-b border-amber-400/25 bg-amber-400/10 px-4 py-2" />
           <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runAction(id, action, (text) => void sendRef.current(text))} />
           {page?.children}
           {chips.length > 0 && chipRow}

@@ -9,6 +9,7 @@ import { dispatchSongPrompt, dispatchStudio, openAssistant } from '../assistant/
 import { GENRES } from '../beatmaker/genres'
 import { tilt } from '../lib/motion'
 import { hrefFor, type Route } from '../lib/route'
+import { AiNotice, useFretLive } from './assistant/AiNotice'
 import { FretBot } from './assistant/FretBot'
 
 const STARTS: { route: Route; title: string; body: string; Art: ComponentType; sing?: boolean }[] = [
@@ -68,6 +69,7 @@ function GenreLinks({ genres }: { genres: typeof GENRES }) {
 
 /** Home: what Riffmancer is, three ways to start, and what else it does. */
 export function Landing() {
+  const fretLive = useFretLive()
   return (
     <div className="space-y-12 pb-16">
       <section className="relative">
@@ -122,6 +124,7 @@ export function Landing() {
         <div>
           <h2 id="meet-fret" className="font-display text-2xl font-black uppercase text-foreground">Fret does the knob-turning</h2>
           <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Ask in plain words, on any page: “how did that sound?”, “match the original singer”, “teach me the bass”, “make a dark post punk song”.</p>
+          <AiNotice live={fretLive} className="mt-4 max-w-xl rounded-2xl bg-amber-400/10 px-4 py-3" />
           <button type="button" onClick={openAssistant} className="btn-outline mt-4">Ask Fret</button>
         </div>
         <FretBot pose="full" mood="rocking" size={200} title="Fret, Riffmancer's skull-bot roadie, headbanging and throwing the horns" className="mx-auto drop-shadow-[0_24px_40px_rgba(0,0,0,0.55)]" />
