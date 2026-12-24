@@ -12,6 +12,7 @@ import { fetchLocalSong } from '../../studio/localSong'
 import { rehearse } from '../../rehearse/open'
 import { loadRehearsal, type RehearsalSong } from '../../rehearse/store'
 import { SunoLinks } from '../ui/SunoLinks'
+import { LearnArt } from '../art/Scenes'
 import { SongLearn } from './SongLearn'
 import { Fretboard } from './Fretboard'
 import { TabStrip } from './TabStrip'
@@ -58,7 +59,8 @@ export function LearnScreen() {
   if (song && !other) return <SongLearn key={song.id} song={song} onOther={() => setOther(true)} />
   if (song === undefined) return <p role="status" className="py-20 text-center text-foreground/65">Opening your song…</p>
   return (
-    <section aria-label="Learn a song" className="mx-auto max-w-3xl space-y-7 py-6 sm:py-12">
+    <section aria-label="Learn a song" className="mx-auto max-w-3xl space-y-7 py-6">
+      <div className="h-48 overflow-hidden rounded-3xl bg-surface sm:h-64"><LearnArt /></div>
       <div>
         <h1 className={PAGE_TITLE}>Learn it with your band</h1>
         <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Drop in a Suno song’s stems and pick your instrument. You get tab or notes that follow the real track, slow it down, loop the hard part, then turn the recorded player off and take over.</p>

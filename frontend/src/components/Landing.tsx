@@ -1,13 +1,19 @@
+import type { ComponentType } from 'react'
+import { BandShow } from './art/BandShow'
+import { GenrePoster, hasPoster } from './art/GenrePoster'
+import { Logo3D } from './art/Logo3D'
+import { CrowdArt, LearnArt, MakeArt, SingArt } from './art/Scenes'
 import { SunoLinks } from './ui/SunoLinks'
 import { dispatchSongPrompt, dispatchStudio, openAssistant } from '../assistant/bus'
 import { GENRES } from '../beatmaker/genres'
+import { tilt } from '../lib/motion'
 import { hrefFor, type Route } from '../lib/route'
 import { FretBot } from './assistant/FretBot'
 
-const STARTS: { route: Route; title: string; body: string; sing?: boolean }[] = [
-  { route: 'studio', title: 'Sing it', body: 'Your voice instead of the AI singer, with the words and melody on screen. Fret matches the original sound and cleans you up.', sing: true },
-  { route: 'learn', title: 'Learn it', body: 'Tab, notes and drums for each of you, following the real track. Slow it down, loop it, then take the player’s place.' },
-  { route: 'create', title: 'Make one', body: 'No song yet? Tell Fret a genre and a feeling, and he writes one your band can play.' },
+const STARTS: { route: Route; title: string; body: string; Art: ComponentType; sing?: boolean }[] = [
+  { route: 'studio', title: 'Sing it', body: 'Your voice instead of the AI singer, with the words and melody on screen. Fret matches the original sound and cleans you up.', Art: SingArt, sing: true },
+  { route: 'learn', title: 'Learn it', body: 'Tab, notes and drums for each of you, following the real track. Slow it down, loop it, then take the player’s place.', Art: LearnArt },
+  { route: 'create', title: 'Make one', body: 'No song yet? Tell Fret a genre and a feeling, and he writes one your band can play.', Art: MakeArt },
 ]
 
 interface Tool { name: string; does: string; route: Route; prompt?: string; sing?: boolean }
@@ -37,8 +43,8 @@ const TOOLS: { verb: string; tools: Tool[] }[] = [
   ] },
 ]
 
-const MAIN_GENRES = GENRES.filter((genre) => genre.primary)
-const MORE_GENRES = GENRES.filter((genre) => !genre.primary)
+const MAIN_GENRES = GENRES.filter((genre) => hasPoster(genre.id))
+const MORE_GENRES = GENRES.filter((genre) => !MAIN_GENRES.includes(genre))
 
 function GenreLinks({ genres }: { genres: typeof GENRES }) {
   return (
@@ -56,26 +62,37 @@ function GenreLinks({ genres }: { genres: typeof GENRES }) {
 export function Landing() {
   return (
     <div className="space-y-12 pb-16">
-      <section className="relative overflow-hidden rounded-[2rem] border border-primary/20 bg-surface px-6 py-10 sm:px-12 sm:py-14">
-        <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
-        <div className="relative grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)]">
-          <div>
-            <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl">
+      <section className="relative">
+        <div className="grid items-center gap-x-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)]">
+          <div className="lg:py-10">
+            <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl xl:text-7xl">
               Raise riffs<br />from the <span className="text-primary">dead.</span>
             </h1>
             <p className="mt-6 max-w-xl text-xl leading-8 text-foreground/80">Take a song from Suno and make it yours. Sing it in your own voice, then teach it to your band.</p>
-            <SunoLinks className="mt-4" />
+            <SunoLinks className="mt-7" />
           </div>
-          <img src="/riffmancer-emblem.webp" width={480} height={480} alt="Riffmancer skull emblem made of musical notation" className="emblem order-first mx-auto w-full max-w-[480px] rounded-3xl lg:order-none shadow-[0_0_80px_color-mix(in_oklab,var(--color-primary)_18%,transparent)]" />
+          <Logo3D className="order-first mx-auto max-w-[min(600px,92vw)] lg:order-none" />
         </div>
-        <div className="relative mt-8 grid gap-3 md:grid-cols-3">
-          {STARTS.map((start, index) => (
-            <a key={start.route} href={hrefFor(start.route)} onClick={start.sing ? () => dispatchStudio({ type: 'sing' }) : undefined} className={`rounded-3xl border p-6 ${index === 0 ? 'border-primary bg-primary text-background hover:border-secondary hover:bg-secondary' : 'border-foreground/20 bg-background/60 text-foreground hover:border-primary'}`}>
-              <span className="block font-display text-2xl font-black uppercase">{start.title}</span>
-              <span className={`mt-2 block leading-7 ${index === 0 ? 'text-background/80' : 'text-foreground/70'}`}>{start.body}</span>
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
+          {STARTS.map(({ route, title, body, Art, sing }, index) => (
+            <a key={route} href={hrefFor(route)} onClick={sing ? () => dispatchStudio({ type: 'sing' }) : undefined} {...tilt} className={`tilt flex flex-col overflow-hidden rounded-3xl ${index === 0 ? 'on-ink bg-primary text-background hover:bg-secondary' : 'border border-foreground/20 bg-surface text-foreground hover:border-primary'}`}>
+              <span className="block h-52 overflow-hidden lg:h-60"><Art /></span>
+              <span className="tilt-up block p-6">
+                <span className="block font-display text-3xl font-black uppercase">{title}</span>
+                <span className={`mt-2 block leading-7 ${index === 0 ? 'text-background/85' : 'text-foreground/70'}`}>{body}</span>
+              </span>
             </a>
           ))}
         </div>
+      </section>
+
+      <section aria-labelledby="band-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+        <div>
+          <h2 id="band-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">Everyone gets a part</h2>
+          <p className="mt-3 text-base leading-7 text-foreground/70">Bass, guitar, drums and keys, each written out from the song’s own stems. Turn yours down and take its place.</p>
+          <a href={hrefFor('learn')} className="btn-primary mt-5">Learn a song</a>
+        </div>
+        <BandShow />
       </section>
 
       <section aria-labelledby="meet-fret" className="grid items-center gap-6 rounded-[2rem] border border-foreground/10 bg-surface px-6 py-8 sm:px-10 md:grid-cols-[minmax(0,1fr)_220px]">
@@ -122,18 +139,24 @@ export function Landing() {
 
       <section aria-labelledby="genres-title">
         <h2 id="genres-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">Pick a genre, get a song</h2>
-        <div className="mt-5"><GenreLinks genres={MAIN_GENRES} /></div>
+        <ul className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          {MAIN_GENRES.map((genre) => (
+            <li key={genre.id}>
+              <a href={hrefFor('create')} onClick={() => dispatchSongPrompt(`Make a ${genre.name.toLowerCase()} song`)} title={genre.tagline} {...tilt} className="tilt block rounded-lg"><GenrePoster id={genre.id} name={genre.name} /></a>
+            </li>
+          ))}
+        </ul>
         <details className="mt-4">
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-bold text-primary underline underline-offset-4">{MORE_GENRES.length} more kinds of metal, rock and beats</summary>
           <div className="mt-3"><GenreLinks genres={MORE_GENRES} /></div>
         </details>
       </section>
 
-      <section className="rounded-[2rem] border border-primary/25 bg-primary/10 px-6 py-12 text-center">
-        <img src="/riffmancer-emblem.webp" width={220} height={220} alt="" className="emblem mx-auto mb-6 w-44 rounded-2xl sm:w-56" />
-        <p className="font-display text-3xl font-black uppercase text-foreground">Plug in. Press play. Riff.</p>
-        <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className="btn-primary mt-6 inline-block">Sing a Suno song</a>
-        <p className="mx-auto mt-6 max-w-xl text-sm text-foreground/60">Only use songs you have the rights to.</p>
+      <section className="relative overflow-hidden rounded-[2rem] bg-primary/10 px-6 pt-14 text-center">
+        <p className="font-display text-3xl font-black uppercase text-foreground sm:text-5xl">Plug in. Press play. Riff.</p>
+        <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className="btn-primary mt-6">Sing a Suno song</a>
+        <p className="mx-auto mt-5 max-w-xl text-sm text-foreground/70">Only use songs you have the rights to.</p>
+        <div className="-mx-6 mt-6 h-44 sm:h-60"><CrowdArt /></div>
       </section>
 
       <footer className="flex flex-col items-center gap-3 border-t border-foreground/10 pt-8 text-center text-xs text-foreground/40">
