@@ -57,6 +57,7 @@ Riffmancer works, but it's early (as of December 23, 2026).
 - **Suno lyrics:** sing mode reads the song's public Suno page (`frontend/api/suno.ts`), so it breaks if Suno changes it. Pasting them always works.
 - **Best takes:** the pick for each line is an estimate from pitch, timing, noise and missing words, measured against the AI singer. You can swap any line. Takes are uncompressed, so many long ones fill the browser's storage; unused ones can be deleted.
 - **Finish my vocal:** follows the AI singer, so it's only as good as that vocal's timing and melody. The numbers it shows are estimates. It has been tested on computer-altered singing, not yet on a real person's takes. It can't repair distortion. The time and pitch method follows the MIT-licensed [audiotsm](https://github.com/Muges/audiotsm).
+- **Use your own AI:** Claude, ChatGPT, Muse or a coding agent can run the app for you. Paste `Read https://riffmancer.vercel.app/llms.txt, then help me make a song in Suno and sing it myself in Riffmancer.` In Claude Code: `/plugin install riffmancer --marketplace abelxmendoza/riffmancer`. Other agents: `npx skills add abelxmendoza/riffmancer`. MCP server: `https://riffmancer.vercel.app/api/mcp`. The page's own tools need a browser that supports WebMCP, or an assistant that can run a script on the page. They can't start a recording.
 - **Changing words:** you can change any line, but the AI singer still sings the old one. Without live AI, Fret only suggests word swaps and rhymes.
 
 **Needs setup.** These are off until someone adds them:

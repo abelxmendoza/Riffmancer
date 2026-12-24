@@ -5,9 +5,9 @@
  * something gets tested or built, change or remove its line, and drop "Just added" items once they're old.
  */
 
-export const STATUS_UPDATED = '2026-12-23'
+export const STATUS_UPDATED = '2026-12-24'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-23i'
+export const STATUS_VERSION = '2026-12-24a'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -31,8 +31,8 @@ export const STATUS_SECTIONS: StatusSection[] = [
     heading: 'Just added',
     items: [
       { title: 'Sing a Suno song', detail: 'Drop in a Suno song and sing it yourself, with the words and melody on screen.' },
-      { title: 'Finish my vocal', detail: 'One button cleans your voice, blends your takes and moves timing and pitch toward the original singer. Not tried on real singers yet.' },
-      { title: 'Best take of every line', detail: 'Every take is kept and the best one plays on each line. Swap any line, sing just one again, or change its words.' },
+      { title: 'Use your own AI', detail: 'Claude, ChatGPT, Muse and coding agents can help run the app. New, and not tested with those apps yet.' },
+      { title: 'Finish my vocal', detail: 'Blends your best takes and moves them toward the original singer’s timing and melody. Not tried on real singers yet.' },
       { title: 'Learn your part', detail: 'Tab, notes and drums from a Suno song\'s stems, following the real track at any speed.' },
       { title: 'Fret works on your voice', detail: 'He matches the original singer\'s sound, takes out noise, and fixes timing and pitch. He can\'t repair distortion.' },
     ],

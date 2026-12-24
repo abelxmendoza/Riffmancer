@@ -3,6 +3,7 @@ import { BandShow } from './art/BandShow'
 import { GenrePoster, hasPoster } from './art/GenrePoster'
 import { Logo3D } from './art/Logo3D'
 import { CrowdArt, LearnArt, MakeArt, RecordArt, SingArt, StemsArt } from './art/Scenes'
+import { UseYourAi } from './ui/AskAi'
 import { DawCards } from './ui/Daws'
 import { SUNO_PRICING_URL, SunoLinks } from './ui/SunoLinks'
 import { dispatchSongPrompt, dispatchStudio, openAssistant } from '../assistant/bus'
@@ -111,6 +112,8 @@ export function Landing() {
         </ol>
         <p className="mt-8 max-w-3xl leading-7 text-foreground/70">Suno is free to try, but downloading songs and stems takes one of its paid plans. <a href={SUNO_PRICING_URL} target="_blank" rel="noreferrer" className="font-bold text-primary underline underline-offset-4">See Suno’s plans<span className="sr-only"> (new tab)</span></a>. Don’t want Suno? <a href={hrefFor('create')} className="font-bold text-primary underline underline-offset-4">Fret can write you a song</a> for free, without a singer.</p>
       </section>
+
+      <UseYourAi />
 
       <section aria-labelledby="band-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <div>

@@ -4,12 +4,12 @@ import { openDaws } from '../../lib/daws'
 import { getCurrentGenre, setCurrentGenre } from '../../lib/currentGenre'
 import { Menu } from '../ui/Menu'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { publishStudioStatus, registerStudioHandler, type StudioAction } from '../../assistant/bus'
+import { publishStudioStatus, registerStudioHandler, registerStudioView, type StudioAction, type StudioView } from '../../assistant/bus'
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
   activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
-  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole,
+  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
@@ -1312,6 +1312,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       case 'vocal': void handleVocal(action.ask); break
       case 'myVocal': void addMyVocal(action.audio, action.name); break
       case 'sing': setView('sing'); break
+      case 'newSong': void stopRef.current(); setView('sing'); setHanded(undefined); setSettingUp(true); break
       case 'singFiles': setHanded(action.files); setView('sing'); setSettingUp(true); break
       case 'play': void play(); break
       case 'stop': void stop(); break
@@ -1423,6 +1424,21 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
   useEffect(() => {
     publishStudioStatus({ ready: audioReady, playing, recording, genre: project.genre, bpm: project.bpm, tracks: project.tracks.length, armedTrack: armedTrack(project)?.name, singing: view === 'sing' && Boolean(project.sing) && !settingUp, hasTake: Boolean(project.sing && voiceTrack(project)?.clips.length) })
   }, [audioReady, playing, recording, project, view, settingUp])
+
+  // What an AI assistant on this page can read. Always the latest render.
+  const viewForAgents = useRef<() => StudioView>(null!)
+  viewForAgents.current = () => {
+    const track = project.sing ? voiceTrack(project) : undefined
+    const { lines, times } = lyricsViewRef.current
+    return {
+      loaded, song: project.sing ? project.name : undefined, settingUp: !project.sing || settingUp,
+      lines: project.sing ? lines.map((words, index) => ({ words, ...(times[index] !== undefined && { at: Math.round(times[index] * 10) / 10 }) })) : [],
+      takes: track ? passesOf(track).length : 0,
+      finish: track?.finish ? (finishFits(track) ? track.finish.amount : 'out of date') : undefined,
+      playing, recording, busy, error, notice,
+    }
+  }
+  useEffect(() => registerStudioView(() => viewForAgents.current()), [])
 
   // Keyboard: Space plays/stops, R records.
   useEffect(() => {

@@ -76,7 +76,7 @@ export type StudioAction =
   | { type: 'genre'; id: string }
   | { type: 'preset'; id: string }
   | { type: 'addTrack'; role: 'lead' | 'double' | 'ad-lib' | 'scream' | 'gang' | 'harmony' | 'fx' }
-  | { type: 'export'; what: 'mix' | 'stems' | 'dawPack' }
+  | { type: 'export'; what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal' }
   | { type: 'metronome'; on: boolean }
   | { type: 'countIn'; bars: number }
   | { type: 'loop'; on: boolean }
@@ -108,6 +108,8 @@ export type StudioAction =
   | { type: 'myVocal'; audio: Blob; name: string }
   /** Shows sing mode. */
   | { type: 'sing' }
+  /** Shows the way in to a new song. The session you had stays until a new one is set up. */
+  | { type: 'newSong' }
   /** Files for a new song to sing. */
   | { type: 'singFiles'; files: File[] }
   /** Volume automation from words: fade the song out, duck the beat, push the vocal up for a part. */
@@ -127,6 +129,43 @@ export interface StudioStatus {
   hasTake?: boolean
 }
 
+/** The sing page as an AI assistant reads it (agent/pageTools.ts). Asked for when needed, never published. */
+export interface StudioView {
+  loaded: boolean
+  song?: string
+  settingUp: boolean
+  lines: { words: string; at?: number }[]
+  takes: number
+  finish?: 'light' | 'medium' | 'tight' | 'out of date'
+  playing: boolean
+  recording: boolean
+  busy?: string
+  error?: string
+  notice?: string
+}
+
+let studioView: (() => StudioView) | undefined
+export const readStudioView = () => studioView?.()
+export function registerStudioView(read: () => StudioView): () => void {
+  studioView = read
+  return () => { if (studioView === read) studioView = undefined }
+}
+
+let micHolds = 0
+let micRefused = false
+
+/**
+ * While an outside AI's request runs, nothing sent through this bus can start a recording, however it was
+ * worded. Returns a function that lets go, and says whether something was stopped.
+ */
+export function holdMic(): () => boolean {
+  if (!micHolds) micRefused = false
+  micHolds += 1
+  let held = true
+  return () => { if (held) { held = false; micHolds -= 1 } return micRefused }
+}
+const refuseMic = () => { if (!micHolds) return false; micRefused = true; return true }
+
 type StudioHandler = (action: StudioAction) => void
 
 let studioHandler: StudioHandler | undefined
@@ -134,6 +173,7 @@ const studioQueue: StudioAction[] = []
 
 /** Sends an action to the Studio, or holds it until the Studio is on screen. */
 export function dispatchStudio(action: StudioAction) {
+  if (((action.type === 'record' && action.on) || (action.type === 'vocal' && action.ask.kind === 'redo')) && refuseMic()) return
   if (studioHandler) studioHandler(action)
   else studioQueue.push(action)
 }
@@ -235,6 +275,7 @@ export const START_RECORDING_EVENT = 'riffmancer:start-recording'
 
 /** Starts Fret's recorder (the red button in the chat bar), from a page's own Record button. */
 export function startFretRecording(purpose?: string) {
+  if (refuseMic()) return
   window.dispatchEvent(new CustomEvent<string | undefined>(START_RECORDING_EVENT, { detail: purpose }))
 }
 
@@ -255,6 +296,7 @@ const practiceQueue: PracticeAction[] = []
 
 /** Sends an action to the Practice page, or holds it until the page is on screen. */
 export function dispatchPractice(action: PracticeAction) {
+  if ((action.type === 'startVocalOverdub' || action.type === 'openVocalTuner') && refuseMic()) return
   if (practiceHandler) practiceHandler(action)
   else practiceQueue.push(action)
 }

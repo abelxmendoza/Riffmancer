@@ -7,7 +7,9 @@ const ROUTES: Record<string, Route> = { '': 'home', '#/': 'home', '#/create': 'c
 /** Pages that were merged into others: the Jam keyboard lives in Create, stem splitting in the Player, the Keys workstation in Instruments. */
 const MOVED: Partial<Record<Route, Route>> = { beats: 'create', stems: 'player', workstation: 'instruments', drums: 'instruments' }
 
-export function routeFromHash(hash: string): Route {
+export function routeFromHash(full: string): Route {
+  // A song link carries its song after a ? (agent/songLink.ts).
+  const hash = full.replace(/\?.*$/, '')
   const named = hash.replace(/^#\//, '') as Route
   return ROUTES[hash] ?? MOVED[named] ?? 'home'
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { claudePrompt, emptyDraft, loadDraft, readSongReply, saveDraft, songPrompt } from './songDraft'
+import { assistantPrompt, emptyDraft, loadDraft, readSongReply, saveDraft, songPrompt } from './songDraft'
 
 describe('readSongReply', () => {
   it('reads the layout the prompt asks for', () => {
@@ -41,7 +41,7 @@ describe('the draft', () => {
     expect(loadDraft('ska')).toEqual(emptyDraft('ska'))
   })
   it('makes the Claude instructions stop before spending credits', () => {
-    const text = claudePrompt({ ...emptyDraft('ska'), lyrics: '[Verse 1]\nla' })
+    const text = assistantPrompt({ ...emptyDraft('ska'), lyrics: '[Verse 1]\nla' })
     expect(text).toMatch(/ask me before you press Create/)
     expect(text).toContain('[Verse 1]\nla')
   })
