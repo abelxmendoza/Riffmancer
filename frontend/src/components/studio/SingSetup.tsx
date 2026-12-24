@@ -66,10 +66,17 @@ export function SingSetup({ genre: startGenre, busy, failed, onStart, onStop }: 
   const picker = useRef<HTMLInputElement>(null)
   const asked = useRef('')
   const started = useRef('')
+  const fromDraft = useRef('')
 
   const goTo = (next: SingStep) => {
     // Coming from your own draft, its words go along. A song from elsewhere brings its own.
-    if (next === 2 && step !== undefined && !text && draft.lyrics) { setText(draft.lyrics); setTitle(draft.title || undefined); setWords({ state: 'done', note: 'The lyrics you wrote' }) }
+    // Words that came from the draft follow later edits to it; words from Suno, a file or the box below stay.
+    if (next === 2 && step !== undefined && draft.lyrics && (!text || text === fromDraft.current)) {
+      fromDraft.current = draft.lyrics
+      setText(draft.lyrics)
+      setTitle(draft.title || undefined)
+      if (words.state !== 'busy') setWords({ state: 'done', note: 'The lyrics you wrote' })
+    }
     setStep(next)
     window.scrollTo({ top: 0 })
   }

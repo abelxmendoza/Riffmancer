@@ -35,7 +35,7 @@ import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
-import { clearRegion, createSingProject, easeCopiedChain, voiceTrack } from '../../studio/singMode'
+import { clearRegion, createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
 import { readTimedLyrics } from '../../studio/lyrics'
 import { notesFromVoice } from '../../studio/voiceNotes'
@@ -91,7 +91,7 @@ export function Studio() {
   const [settingUp, setSettingUp] = useState(false)
   const [undoTakes, setUndoTakes] = useState<{ trackId: string; clips: Track['clips'] }[]>([])
   const [micOpen, setMicOpen] = useState(false)
-  const [exported, setExported] = useState(false)
+  const [exportedMix, setExportedMix] = useState<unknown[]>()
   const [matching, setMatching] = useState(false)
   const [matchAudio, setMatchAudio] = useState<AudioHandOff>()
   const buffers = useRef(new Map<string, AudioBuffer>())
@@ -474,6 +474,7 @@ export function Studio() {
       setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'vocal' || what === 'dryVocal' ? 'Rendering your vocal…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
       // In sing mode the AI singer is only a guide, so it never ends up in the finished song.
       const guideId = viewRef.current === 'sing' ? projectRef.current.sing?.guideId : undefined
+      const parts = mixParts(projectRef.current)
       const result = what === 'mix'
         ? await mix.exportMix(guideId ? updateTrack(projectRef.current, guideId, { mute: true }) : projectRef.current, engine.buffers)
         : what === 'vocal' || what === 'dryVocal'
@@ -482,7 +483,7 @@ export function Studio() {
           ? await (await import('../../export/engine/dawPackAudio')).exportStudioDawPack(projectRef.current, engine.buffers, (done, total) => setBusy(`Building DAW export pack… ${done}/${total}`))
           : await mix.exportStems(projectRef.current, engine.buffers, (done, total) => setBusy(`Rendering stems… ${done}/${total}`))
       mix.download(result.blob, result.name)
-      if (viewRef.current === 'sing') setExported(true)
+      if (viewRef.current === 'sing' && what === 'mix') setExportedMix(parts)
       setNotice(`Exported ${result.name}.`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Export failed.')
@@ -609,7 +610,7 @@ export function Studio() {
       projectRef.current = next
       setProject(next)
       setUndoTakes([])
-      setExported(false)
+      setExportedMix(undefined)
       setSelectedTrackId(voice?.id)
       setSelectedClip(undefined)
       setPlayhead(0)
@@ -942,7 +943,7 @@ export function Studio() {
             micLevel={levels.mic}
             micOpen={micOpen}
             canUndo={undoTakes.length > 0}
-            exported={exported}
+            exported={sameParts(exportedMix, mixParts(project))}
             getPosition={getPosition}
             getPitch={getPitch}
             onTogglePlay={togglePlay}
