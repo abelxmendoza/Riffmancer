@@ -205,11 +205,13 @@ export class BandScene {
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, width * 1.4, 0.05), new THREE.MeshStandardMaterial({ color: wood, roughness: 0.8 }))
     head.position.set(-0.16, 0, -0.04)
     group.add(head)
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 40), this.material(new THREE.Color(this.options.colors.primary).lerp(new THREE.Color('#200a0a'), 0.45), 0.35, 0.35))
-    body.rotation.x = Math.PI / 2
-    body.scale.set(1.3, 1, 1)
-    body.position.set(length * 0.9, 0, -0.1)
-    group.add(body)
+    group.add(this.guitarBody(tuning.length > 4, length * 0.9, width))
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 0.9, roughness: 0.25 })
+    tuning.forEach((_, index) => {
+      const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.09, 10), chrome)
+      peg.position.set(-0.28 + (index % 3) * 0.1, (index < tuning.length / 2 ? 1 : -1) * width * 0.78, -0.02)
+      group.add(peg)
+    })
     const fretMaterial = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, metalness: 0.9, roughness: 0.25 })
     for (let fret = 1; fret <= FRETS; fret++) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.012, width, 0.015), fretMaterial)
@@ -236,6 +238,30 @@ export class BandScene {
       return { line, positions, material, finger, open, plucked: -10, velocity: 0, fret: 0, releasedAt: Infinity, endsAt: Infinity, muted: false }
     })
     return { group, strings, length, tuning }
+  }
+
+  /** A pointed V for the guitar, a horned body for the bass, with pickups, a bridge and knobs. */
+  private guitarBody(guitar: boolean, at: number, width: number) {
+    const shape = new THREE.Shape()
+    if (guitar) {
+      shape.moveTo(-0.42, 0.08); shape.lineTo(-0.2, 0.2); shape.lineTo(0.62, 0.62); shape.lineTo(0.52, 0.26); shape.lineTo(0.26, 0)
+      shape.lineTo(0.52, -0.26); shape.lineTo(0.62, -0.62); shape.lineTo(-0.2, -0.2); shape.lineTo(-0.42, -0.08)
+    } else {
+      shape.moveTo(-0.3, 0.1); shape.quadraticCurveTo(-0.34, 0.24, -0.52, 0.34); shape.quadraticCurveTo(-0.2, 0.46, 0, 0.3); shape.quadraticCurveTo(0.3, 0.5, 0.5, 0.3)
+      shape.quadraticCurveTo(0.62, 0, 0.48, -0.32); shape.quadraticCurveTo(0.24, -0.48, 0, -0.3); shape.quadraticCurveTo(-0.16, -0.4, -0.36, -0.32); shape.quadraticCurveTo(-0.28, -0.2, -0.3, -0.1)
+    }
+    shape.closePath()
+    const body = new THREE.Group()
+    const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 3, curveSegments: 20 }), this.material(new THREE.Color(this.options.colors.primary).lerp(new THREE.Color('#1a0808'), 0.25), 0.35, 0.3))
+    slab.position.z = -0.17
+    body.add(slab)
+    const black = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.5 })
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 0.9, roughness: 0.25 })
+    const part = (x: number, y: number, w: number, h: number, finish: THREE.Material) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), finish); mesh.position.set(x, y, -0.04); body.add(mesh) }
+    part(-0.16, 0, 0.08, width * 1.1, black); part(0.02, 0, 0.08, width * 1.1, black); part(0.19, 0, 0.05, width * 1.2, chrome)
+    for (const [x, y] of [[0.3, -0.24], [0.42, -0.34]]) { const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 16), chrome); knob.rotation.x = Math.PI / 2; knob.position.set(x, y, -0.03); body.add(knob) }
+    body.position.set(at, 0, 0)
+    return body
   }
 
   private buildKeys() {

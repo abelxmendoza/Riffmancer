@@ -5,6 +5,8 @@ import { fetchSunoSong } from '../../studio/sunoImport'
 import { stemKind, sunoIdFrom, sunoShareCode } from '../../studio/sunoSong'
 import { PAGE_TITLE } from '../ui/PlayButton'
 import { SUNO_STUDIO_URL, SUNO_URL, SunoLinks } from '../ui/SunoLinks'
+import { MakeArt, SingArt } from '../art/Scenes'
+import { tilt } from '../../lib/motion'
 import { SingSteps, type SingStep } from './SingSteps'
 
 export interface SingRequest { files: File[]; text: string; title?: string; genre: string }
@@ -158,7 +160,8 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
         {onStop}
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
           {doors.map((door, index) => (
-            <button key={door.title} type="button" onClick={() => goTo(door.go === 0 && ready ? 1 : door.go)} className={`flex flex-col items-start justify-start rounded-3xl p-7 text-left transition-colors ${index === 0 ? 'bg-primary text-background hover:bg-secondary' : 'border border-foreground/20 text-foreground hover:border-primary'}`}>
+            <button key={door.title} type="button" onClick={() => goTo(door.go === 0 && ready ? 1 : door.go)} {...tilt} className={`tilt flex flex-col items-start justify-start overflow-hidden rounded-3xl p-7 text-left ${index === 0 ? 'on-ink bg-primary text-background hover:bg-secondary' : 'border border-foreground/20 text-foreground hover:border-primary'}`}>
+              <span className="-mx-7 -mt-7 mb-6 block h-44 self-stretch overflow-hidden sm:h-52">{door.go === 0 ? <MakeArt /> : <SingArt />}</span>
               <span className="block text-2xl font-black leading-tight">{door.title}</span>
               <span className={`mt-3 block text-base leading-7 ${index === 0 ? 'text-background/80' : 'text-foreground/65'}`}>{door.body}</span>
             </button>

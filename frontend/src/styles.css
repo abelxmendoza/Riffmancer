@@ -125,3 +125,50 @@ button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible
   padding: .5rem .75rem; font-size: .875rem; line-height: 1.25rem; color: rgb(254 202 202);
 }
 
+
+/* Original artwork (components/art). Every drawing takes its inks from the theme. */
+.art { --art-one: var(--color-primary); --art-two: var(--color-secondary); --art-bone: var(--color-foreground); --art-dark: color-mix(in oklab, var(--color-background) 88%, black); --art-ground: color-mix(in oklab, var(--color-background) 88%, black); display: block; width: 100%; height: 100%; overflow: visible; }
+.on-ink .art { --art-one: var(--color-background); --art-two: color-mix(in oklab, var(--color-background) 62%, var(--color-primary)); --art-bone: var(--color-background); --art-dark: color-mix(in oklab, var(--color-primary) 88%, white); --art-ground: color-mix(in oklab, var(--color-background) 80%, var(--color-primary)); }
+.emblem-cutout { mix-blend-mode: lighten; }
+/* The blocks fly past the edges, so fade them out instead of cutting them off. */
+.logo-fade { mask-image: linear-gradient(#000 86%, transparent), linear-gradient(90deg, transparent, #000 7% 93%, transparent); mask-composite: intersect; }
+
+.art-wave { animation: art-wave 1.6s ease-out infinite; }
+.art-sway > g { transform-origin: 50% 100%; transform-box: fill-box; animation: art-sway 2.6s ease-in-out infinite; }
+.art-thump { transform-origin: 200px 199px; animation: art-thump .8s ease-out infinite; }
+.art-escape { animation: art-escape 3.6s ease-in infinite backwards; }
+.art-pump { animation: art-pump 1.1s ease-in-out infinite; }
+.art-spin { transform-origin: 80px 80px; }
+.group:hover .art-spin { animation: art-turn 1.8s linear infinite; }
+.art-layer { transition: transform .35s cubic-bezier(.2, .8, .2, 1); transform: translateY(calc(var(--from) * .55)); }
+.group:hover .art-layer { transform: none; }
+
+.art-learn { position: relative; overflow: hidden; perspective: 420px; perspective-origin: 50% 12%; }
+.art-sun { position: absolute; left: 50%; top: 6%; width: 11rem; aspect-ratio: 1; translate: -50% 0; border-radius: 50%; background: var(--art-two); opacity: .25; }
+.art-neck { position: absolute; left: 50%; bottom: -8%; width: 74%; height: 210%; margin-left: -37%; transform-origin: 50% 100%; transform: rotateX(66deg); background: var(--art-dark); border-inline: 5px solid var(--art-two); }
+.art-frets { position: absolute; inset: 0; background: repeating-linear-gradient(to top, var(--art-two) 0 4px, transparent 4px 76px); opacity: .55; animation: art-run 1.1s linear infinite; }
+.art-string { position: absolute; inset-block: 0; translate: -50% 0; background: var(--art-bone); opacity: .7; }
+.art-line { position: absolute; inset-inline: 0; bottom: 13%; height: 9px; background: var(--art-one); }
+.art-note { position: absolute; z-index: 1; top: 0; display: grid; place-items: center; width: 21%; height: 58px; margin-left: -10.5%; border-radius: 10px; background: var(--art-one); color: var(--art-dark); font: 900 40px/1 Inter, system-ui, sans-serif; animation: art-come 3.85s linear infinite; }
+
+/* A card that leans toward the mouse. The parts marked .tilt-up float above it. */
+.tilt { transform: perspective(900px) rotateX(var(--lean-x, 0deg)) rotateY(var(--lean-y, 0deg)); transform-style: preserve-3d; transition: transform .18s ease-out, border-color .15s ease, background-color .15s ease; }
+.tilt-up { transform: translateZ(34px); }
+
+.poster { position: relative; display: flex; flex-direction: column; height: 100%; aspect-ratio: 3 / 4; overflow: hidden; border-radius: .5rem; }
+.poster svg { flex: 1; min-height: 0; width: 100%; }
+.poster-name { padding: .5rem .75rem; font: 900 1.05rem/1.2 'Arial Black', Inter, sans-serif; }
+
+@keyframes art-wave { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: .1; } }
+@keyframes art-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg) translateY(-5px); } }
+@keyframes art-thump { 0% { transform: scale(1.09); } 45%, 100% { transform: scale(1); } }
+@keyframes art-escape { 0% { transform: translateY(70px) scale(.5); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-60px) rotate(14deg); opacity: 0; } }
+@keyframes art-pump { 0%, 100% { transform: translateY(12px); } 50% { transform: translateY(-10px); } }
+@keyframes art-turn { to { transform: rotate(360deg); } }
+@keyframes art-run { to { background-position: 0 76px; } }
+@keyframes art-come { from { top: 0; } to { top: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .art *, .art-frets { animation-play-state: paused !important; }
+  .art-wave, .art-escape { animation: none; }
+  .tilt { transform: none; transition: none; }
+}
