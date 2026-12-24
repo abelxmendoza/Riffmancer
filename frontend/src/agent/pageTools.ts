@@ -1,9 +1,9 @@
-import { askFret, dispatchStudio, getStudioStatus, readStudioView, type StudioView } from '../assistant/bus'
+import { askFret, dispatchStudio, getStudioStatus, holdMic, readStudioView, type StudioView } from '../assistant/bus'
 import { getMessages } from '../assistant/fretChat'
+import { wantsPilot } from '../assistant/pilot/intent'
 import { GENRES } from '../beatmaker/genres'
 import { hrefFor, routeFromHash, type Route } from '../lib/route'
 import { assistantPrompt, loadDraft, receiveDraft, SUNO_LIMITS } from '../studio/songDraft'
-import { parseVocalAsk } from '../studio/vocalCheck'
 import { AGENT_GUIDE } from './guide'
 import { cleanSong } from './songLink'
 
@@ -49,6 +49,7 @@ async function song(): Promise<StudioView> {
   return view
 }
 
+const MIC = 'That turns on the microphone, so nothing was recorded. Only the person can start it: ask them to press the button.'
 const RECORDING = 'You are recording. Ask the person to press Stop first.'
 
 /** Runs something Fret answers in the chat, and returns what he said once the work is over. */
@@ -231,8 +232,13 @@ export const PAGE_TOOLS: PageTool[] = [
       const ask = text(request).slice(0, 500)
       if (!ask) throw new Error('Say what you want Fret to do.')
       if (getStudioStatus().recording) throw new Error(RECORDING)
-      if (startsMic(ask)) throw new Error('That turns on the microphone, so only the person can start it. Ask them to press the button.')
-      return fretSays(() => askFret(ask))
+      // Fret driving the app himself presses real buttons, Record included.
+      if (wantsPilot(ask)) throw new Error('Fret can’t take over the app for an AI. Ask for one thing at a time.')
+      const release = holdMic()
+      let answer: unknown
+      try { answer = await fretSays(() => askFret(ask)) } finally { if (release()) answer = undefined }
+      if (!answer) throw new Error(MIC)
+      return answer
     },
   },
   {
@@ -256,12 +262,6 @@ export const PAGE_TOOLS: PageTool[] = [
     },
   },
 ]
-
-/** Requests that would switch the microphone on, or let Fret press any button by himself. */
-export function startsMic(ask: string): boolean {
-  if (parseVocalAsk(ask)?.kind === 'redo') return true
-  return /\b(record\b|(start|begin|keep|be) recording|re-?record|overdub|beat ?box|punch in|mic(rophone)?\b|take the wheel|drive (it|for me|the app)|hum (a|it|the|me|my)|sing (it|this|that|the|line)\b.*\b(again|now)|tune up|tuner)/i.test(ask)
-}
 
 /** Shows a song that arrived from an AI on the "Make it in Suno" step. */
 export function openDraft(next: NonNullable<ReturnType<typeof cleanSong>>): boolean {

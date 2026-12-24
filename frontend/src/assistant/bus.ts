@@ -151,6 +151,21 @@ export function registerStudioView(read: () => StudioView): () => void {
   return () => { if (studioView === read) studioView = undefined }
 }
 
+let micHolds = 0
+let micRefused = false
+
+/**
+ * While an outside AI's request runs, nothing sent through this bus can start a recording, however it was
+ * worded. Returns a function that lets go, and says whether something was stopped.
+ */
+export function holdMic(): () => boolean {
+  if (!micHolds) micRefused = false
+  micHolds += 1
+  let held = true
+  return () => { if (held) { held = false; micHolds -= 1 } return micRefused }
+}
+const refuseMic = () => { if (!micHolds) return false; micRefused = true; return true }
+
 type StudioHandler = (action: StudioAction) => void
 
 let studioHandler: StudioHandler | undefined
@@ -158,6 +173,7 @@ const studioQueue: StudioAction[] = []
 
 /** Sends an action to the Studio, or holds it until the Studio is on screen. */
 export function dispatchStudio(action: StudioAction) {
+  if (((action.type === 'record' && action.on) || (action.type === 'vocal' && action.ask.kind === 'redo')) && refuseMic()) return
   if (studioHandler) studioHandler(action)
   else studioQueue.push(action)
 }
@@ -259,6 +275,7 @@ export const START_RECORDING_EVENT = 'riffmancer:start-recording'
 
 /** Starts Fret's recorder (the red button in the chat bar), from a page's own Record button. */
 export function startFretRecording(purpose?: string) {
+  if (refuseMic()) return
   window.dispatchEvent(new CustomEvent<string | undefined>(START_RECORDING_EVENT, { detail: purpose }))
 }
 
@@ -279,6 +296,7 @@ const practiceQueue: PracticeAction[] = []
 
 /** Sends an action to the Practice page, or holds it until the page is on screen. */
 export function dispatchPractice(action: PracticeAction) {
+  if ((action.type === 'startVocalOverdub' || action.type === 'openVocalTuner') && refuseMic()) return
   if (practiceHandler) practiceHandler(action)
   else practiceQueue.push(action)
 }

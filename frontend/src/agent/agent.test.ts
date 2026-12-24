@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { deflateSync, strFromU8, strToU8 } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ASK_FRET_EVENT, registerStudioHandler, registerStudioView, type StudioAction, type StudioView } from '../assistant/bus'
+import { ASK_FRET_EVENT, dispatchStudio, registerStudioHandler, registerStudioView, startFretRecording, START_RECORDING_EVENT, type StudioAction, type StudioView } from '../assistant/bus'
 import { addBot, clearMessages } from '../assistant/fretChat'
 import { routeFromHash } from '../lib/route'
 import { hasSpareDraft, loadDraft, onDraftArrival, receiveDraft, swapSpareDraft } from '../studio/songDraft'
 import { ASSISTANTS } from './assistants'
 import { AGENT_GUIDE } from './guide'
-import { callPageTool, PAGE_TOOLS, startsMic } from './pageTools'
+import { callPageTool, PAGE_TOOLS } from './pageTools'
 import { cleanSong, songFromHash, songLink } from './songLink'
 
 const pack = (value: unknown) => btoa(strFromU8(deflateSync(strToU8(JSON.stringify(value))), true)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -97,16 +97,28 @@ describe('the page tools', () => {
     expect(await callPageTool('get_suno_steps')).toContain('ask me before you press Create')
     expect(await callPageTool('set_up_song', { title: 'T', style: 's'.repeat(1001), lyrics: 'la' })).toMatchObject({ error: expect.stringContaining('Too long for Suno') })
   })
-  it('never turn on the microphone', async () => {
-    const heard = vi.fn()
+  it('never turn on the microphone, however Fret was asked', async () => {
+    // Stands in for Fret deciding, by whatever wording, that a recording should start.
+    let decide = () => {}
+    const heard = () => { decide(); addBot('Recording.') }
     window.addEventListener(ASK_FRET_EVENT, heard)
-    for (const request of ['sing this line again', 'record my guitar', 'redo line 3', 'start recording', 'beatbox a beat', 'check my mic', 'take the wheel: sing it']) {
-      expect(startsMic(request), request).toBe(true)
-      expect(await callPageTool('ask_fret', { request })).toHaveProperty('error')
+    const record = vi.fn()
+    window.addEventListener(START_RECORDING_EVENT, record)
+    for (decide of [() => dispatchStudio({ type: 'record', on: true }), () => dispatchStudio({ type: 'vocal', ask: { kind: 'redo' } }), () => startFretRecording('beatbox')]) {
+      expect(await callPageTool('ask_fret', { request: 'let me sing' })).toEqual({ error: expect.stringContaining('microphone') })
     }
+    expect(did).toEqual([])
+    expect(record).not.toHaveBeenCalled()
+    decide = () => dispatchStudio({ type: 'stop' })
+    expect(await callPageTool('ask_fret', { request: 'stop' })).toEqual({ said: ['Recording.'] })
+    // The person's own buttons work again straight after.
+    startFretRecording()
+    dispatchStudio({ type: 'record', on: true })
+    expect(record).toHaveBeenCalledTimes(1)
+    expect(did).toContainEqual({ type: 'record', on: true })
     window.removeEventListener(ASK_FRET_EVENT, heard)
-    expect(heard).not.toHaveBeenCalled()
-    for (const request of ['clean up my vocals', 'take the hum out', 'less reverb', 'listen to my take', 'clean up my recording', 'make a dark post punk song']) expect(startsMic(request), request).toBe(false)
+    window.removeEventListener(START_RECORDING_EVENT, record)
+    expect(await callPageTool('ask_fret', { request: 'take the wheel: sing it' })).toHaveProperty('error')
   })
   it('stay out of the way while the person is recording, and explain mistakes', async () => {
     expect(await callPageTool('change_line', { line: 9, words: 'x' })).toEqual({ error: 'Lines go from 1 to 2.' })
