@@ -97,6 +97,19 @@ describe('putting the best lines together', () => {
     expect(playing(redone)).toEqual(['one', 'again', 'one'])
     expect(redone.clips.filter((clip) => activeTake(clip).id === 'again')).toHaveLength(1)
   })
+  it('a redo stopped early changes nothing that plays, but is kept', () => {
+    const track = addPass(empty(), scored(pass('one', 0, 11), { 0: 80, 1: 40, 2: 80 }), song)
+    for (const length of [0.8, 2]) {
+      const redone = addPass(track, pass('short', 2.5, length, { only: 1 }), song)
+      expect(redone.clips).toEqual(track.clips)
+      expect(passesOf(redone)).toHaveLength(2)
+    }
+  })
+  it('knows old words even when the new ones are sung elsewhere', () => {
+    const before = pass('before', 0, 11, { words: { ...LINES } })
+    expect(oldWords(before, 0, [LINES[1], LINES[1], LINES[2]], { 0: LINES[0] })).toBe(true)
+    expect(oldWords(before, 1, [LINES[1], LINES[1], LINES[2]], { 0: LINES[0] })).toBe(false)
+  })
   it('keeps what was sung outside the lines', () => {
     const track = addPass(empty(), pass('half', 4.9, 1), song)
     expect(track.clips).toHaveLength(1)

@@ -73,7 +73,7 @@ export function oldWords(pass: Pass, line: number, lines: readonly string[], was
   // Takes from before words were noted down sang the song's own.
   if (!pass.words) return was[line] !== undefined && plain(was[line]) !== now
   const then = pass.words[line]
-  return then !== undefined && plain(then) !== now && !Object.values(pass.words).some((words) => plain(words) === now)
+  return then !== undefined && plain(then) !== now
 }
 
 const keyOf = (pass: Pass, window: LineWindow) => [pass.take.audioId, pass.start, window.from, window.to].map((part) => (typeof part === 'number' ? part.toFixed(2) : part)).join('|')
@@ -263,6 +263,11 @@ export function addPass(track: Track, pass: Pass, song: Song): Track {
   const passes = [...passesOf(track).filter((other) => other.take.id !== pass.take.id), pass]
   const covered = song.windows.flatMap((window, line) => (takesOfLine([pass], line, window).length ? [line] : []))
   const end = pass.start + pass.take.duration
+  if (!covered.length && pass.only !== undefined) {
+    // Stopped before the line was sung: whatever plays now stays, run-up and all.
+    const window = song.windows[pass.only]
+    return { ...track, passes, clips: window && !playingTake(track.clips, window) ? placeLine(track.clips, window, pass) : track.clips }
+  }
   if (!covered.length) {
     const added = piece(pass, pass.start, end)
     return { ...track, passes, clips: added ? joinClips([...cutClips(track.clips, pass.start, end, CRUMB), added]) : track.clips }
