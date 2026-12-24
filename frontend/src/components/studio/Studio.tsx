@@ -84,6 +84,13 @@ function micError(reason: unknown): string {
  * The Studio: record vocals over an instrumental. Multitrack timeline, stacked takes, loop
  * recording, genre vocal chains, a master bus and WAV export, all in the browser.
  */
+/** The song on Learn, when it is the one being sung. Sessions from before they were tied together go by name. */
+async function sameSong(project: StudioProject) {
+  const song = await loadRehearsal()
+  const id = project.sing?.rehearsalId
+  return song && (id ? song.id === id : song.title === project.name) ? song : undefined
+}
+
 type StudioPanel = 'lyrics' | 'voice' | 'master'
 const STUDIO_PANELS: [StudioPanel, string][] = [['voice', '🎚️ Vocal sound'], ['lyrics', '✍️ Lyrics'], ['master', '🔊 Master']]
 
@@ -628,7 +635,8 @@ export function Studio() {
       setView('sing')
       void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
       // The same stems teach the band their parts on Learn.
-      if (!parts.singerInBand) void rehearse(request.files, text, next.name, { bpm, root: next.lyrics?.guide?.root, scale: next.lyrics?.guide?.scale, times: (next.lyrics?.times ?? []).map((time) => time ?? NaN) }).catch(() => undefined)
+      if (!parts.singerInBand) void rehearse(request.files, text, next.name, { bpm, root: next.lyrics?.guide?.root, scale: next.lyrics?.guide?.scale, times: (next.lyrics?.times ?? []).map((time) => time ?? NaN) })
+        .then((song) => { if (projectRef.current.id === next.id) update((current) => ({ ...current, sing: current.sing && { ...current.sing, rehearsalId: song.id } })) }).catch(() => undefined)
       setNotice(parts.singerInBand ? 'Ready, but the AI singer is still in the music. Add the stems zip from Suno to take it out.' : text ? 'Ready to sing.' : 'Almost ready. Add the words below.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not set up that song.')
@@ -642,14 +650,19 @@ export function Studio() {
     const timed = readTimedLyrics(words.text)
     const text = timed?.text ?? words.text
     const guide = projectRef.current.tracks.find((track) => track.id === projectRef.current.sing?.guideId)
-    const lead = guide?.clips[0] && buffers.current.get(activeTake(guide.clips[0]).audioId)
+    const leadId = guide?.clips[0] && activeTake(guide.clips[0]).audioId
+    const session = projectRef.current.id
     const dict = await loadDict().catch(() => undefined)
+    // A reopened session reads its audio back after it shows; without it there is nothing to line up with.
+    for (let waited = 0; leadId && !buffers.current.has(leadId) && waited < 60_000; waited += 200) await new Promise((resolve) => setTimeout(resolve, 200))
     await new Promise((resolve) => setTimeout(resolve, 30))
+    if (projectRef.current.id !== session) return
+    const lead = leadId ? buffers.current.get(leadId) : undefined
     const found = !timed && lead ? timeLinesToVoice(linesToTime(text, dict), lead.getChannelData(0), lead.sampleRate) : undefined
     const times = timed?.times ?? found ?? []
     update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text, times }, sing: current.sing && { ...current.sing, timesEstimated: !timed || timed.times.some((time) => time === null) } }))
     setNotice(words.from === 'Suno' ? 'Got the lyrics from Suno. Ready to sing.' : 'Ready to sing.')
-    const song = await loadRehearsal()
+    const song = await sameSong(projectRef.current)
     if (song && !song.lines.length) void rehearse(song.files, text, song.title, { ...song, times: times.map((time) => time ?? NaN) }).catch(() => undefined)
   }, [update])
 
@@ -660,10 +673,11 @@ export function Studio() {
     if (!wordless || lookedForWords.current) return
     lookedForWords.current = true
     void (async () => {
-      const files = (await loadRehearsal())?.files ?? []
+      const session = projectRef.current.id
+      const files = (await sameSong(projectRef.current))?.files ?? []
       const ids = [...new Set([...(projectRef.current.sing?.songId ? [projectRef.current.sing.songId] : []), ...(await sunoIdsIn(files))])]
       const words = await wordsFromIds(ids).catch(() => undefined)
-      if (words && !projectRef.current.lyrics?.text.trim()) await addWords(words)
+      if (words && projectRef.current.id === session && !projectRef.current.lyrics?.text.trim()) await addWords(words)
     })()
   }, [wordless, addWords])
 
