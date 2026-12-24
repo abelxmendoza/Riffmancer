@@ -15,6 +15,7 @@ import { BuildBanner } from './components/BuildBanner'
 import { BuildStatus } from './components/BuildStatus'
 import { LyricSheet } from './components/lyrics/LyricSheet'
 import { LearnScreen } from './components/learn/LearnScreen'
+import { DawDialog } from './components/ui/Daws'
 import { PracticePage } from './components/practice/PracticePage'
 
 /**
@@ -44,6 +45,7 @@ export default function App() {
       </div>
       {route !== 'create' && route !== 'riff' && <FretChat route={route} />}
       <AddAudio />
+      <DawDialog />
       <PilotOverlay />
     </div>
   )

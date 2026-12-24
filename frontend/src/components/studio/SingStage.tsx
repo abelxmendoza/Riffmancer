@@ -8,6 +8,7 @@ import { Slider } from '../beatmaker/Slider'
 import { Menu } from '../ui/Menu'
 import { PlayButton } from '../ui/PlayButton'
 import { hrefFor } from '../../lib/route'
+import { openDaws } from '../../lib/daws'
 import { SUNO_STUDIO_URL } from '../ui/SunoLinks'
 import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
@@ -176,6 +177,7 @@ export function SingStage(props: SingStageProps) {
             { label: 'My vocal, no effects', hint: 'For mixing somewhere else', onClick: () => props.onExport('dryVocal'), disabled: Boolean(busy) || !takes.length },
             { label: 'Finished song', hint: 'The band and your voice, without the AI singer', onClick: () => props.onExport('mix'), disabled: Boolean(busy) },
             { label: 'Open Suno Studio', hint: 'Drop your exported vocal in there, in a new tab', onClick: () => { window.open(SUNO_STUDIO_URL, '_blank', 'noopener') } },
+            { label: 'Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
           ]} />
         </div>
       </div>

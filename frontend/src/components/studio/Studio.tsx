@@ -1,3 +1,4 @@
+import { openDaws } from '../../lib/daws'
 import { getCurrentGenre, setCurrentGenre } from '../../lib/currentGenre'
 import { Menu } from '../ui/Menu'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -1301,6 +1302,7 @@ export function Studio() {
             { label: 'Mix (WAV)', hint: 'One stereo file of the whole song', onClick: () => void exportAudio('mix'), disabled: Boolean(busy) },
             { label: 'Stems (zip)', hint: 'A WAV per track, lined up at bar 1', onClick: () => void exportAudio('stems'), disabled: Boolean(busy) },
             { label: 'Pack for any DAW', hint: 'Mix, stems, lyrics and a README for Ableton, FL Studio, GarageBand, Reaper, BandLab and more', onClick: () => void exportAudio('dawPack'), disabled: Boolean(busy) },
+            { label: 'Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
           ]} />
         </span>
       </div>

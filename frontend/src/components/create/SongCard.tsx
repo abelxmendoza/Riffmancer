@@ -1,3 +1,4 @@
+import { openDaws } from '../../lib/daws'
 import { Menu } from '../ui/Menu'
 import { DRUM_VOICES, type DrumVoice } from '../../beatmaker/genres'
 import { commercialOk, creditLine, sampleLabel, validSample, type SampleRef } from '../../song/samples'
@@ -147,6 +148,7 @@ export function SongCard(props: SongCardProps) {
               { label: '🎤 Sing over it', hint: 'Record the song into the Studio and sing on top', onClick: props.onSingOver },
               { label: '🎸 Learn the bass', hint: 'Fretboard, tab and notes that follow the song', href: '#/learn' },
               ...(props.onExportDawPack ? [{ label: props.exportingDawPack ? '📦 Building pack…' : '📦 Export for any DAW', hint: 'Mix WAV, a WAV and MIDI per part, and a README for Ableton, FL Studio, GarageBand, Reaper and more', onClick: props.onExportDawPack, disabled: props.exportingDawPack }] : []),
+              { label: '🎚️ Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
               ...(props.onBandlab ? [{ label: '📦 Send to BandLab', hint: 'MIDI per part, drum patterns, WAVs and import steps for BandLab', onClick: props.onBandlab, disabled: props.exportingDawPack }] : []),
             ]} />}
         {props.onToggleLyrics && (
