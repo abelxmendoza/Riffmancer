@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { reducedMotion } from '../../lib/motion'
+import { useReducedMotion } from '../../lib/motion'
 import type { LogoScene } from '../../stage/logo3d'
 
 const colors = () => {
@@ -13,9 +13,10 @@ export function Logo3D({ className = '' }: { className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<LogoScene>(undefined)
   const [live, setLive] = useState(false)
+  const still = useReducedMotion()
 
   useEffect(() => {
-    if (reducedMotion() || typeof WebGLRenderingContext === 'undefined') return
+    if (still || typeof WebGLRenderingContext === 'undefined') return
     let gone = false
     const stops: (() => void)[] = []
     const image = new Image()
@@ -41,13 +42,13 @@ export function Logo3D({ className = '' }: { className?: string }) {
       stops.push(() => fit.disconnect(), () => seen.disconnect(), () => theme.disconnect(), () => window.removeEventListener('pointermove', look), () => made.dispose())
       setLive(true)
     }).catch(() => { /* No WebGL: the picture is already there. */ })
-    return () => { gone = true; stops.forEach((stop) => stop()); scene.current = undefined }
-  }, [])
+    return () => { gone = true; stops.forEach((stop) => stop()); scene.current = undefined; setLive(false) }
+  }, [still])
 
   return (
     <button ref={box} type="button" onClick={() => scene.current?.shatter()} disabled={!live} aria-label="The Riffmancer skull. Press to shatter it." className={`relative block aspect-square w-full cursor-pointer disabled:cursor-default ${className}`}>
       <img src="/riffmancer-emblem.webp" width={560} height={560} alt="" className={`emblem emblem-cutout absolute inset-0 h-full w-full ${live ? 'opacity-0' : ''}`} />
-      <canvas ref={canvas} aria-hidden className={`logo-fade absolute inset-0 h-full w-full ${live ? '' : 'opacity-0'}`} />
+      <canvas key={String(still)} ref={canvas} aria-hidden className={`logo-fade absolute inset-0 h-full w-full ${live ? '' : 'opacity-0'}`} />
     </button>
   )
 }

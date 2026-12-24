@@ -1,6 +1,18 @@
-import type { PointerEvent } from 'react'
+import { useEffect, useState, type PointerEvent } from 'react'
 
 export const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+
+/** The same, kept up to date if they change the setting while the page is open. */
+export function useReducedMotion(): boolean {
+  const [still, setStill] = useState(reducedMotion)
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const change = () => setStill(query.matches)
+    query?.addEventListener?.('change', change)
+    return () => query?.removeEventListener?.('change', change)
+  }, [])
+  return still
+}
 
 /** Leans a `.tilt` card toward the mouse. Touch leaves it flat: there is nothing to follow. */
 export const tilt = {

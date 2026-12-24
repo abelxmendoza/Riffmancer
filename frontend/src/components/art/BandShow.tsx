@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { reducedMotion } from '../../lib/motion'
+import { useReducedMotion } from '../../lib/motion'
 import { publishStage } from '../../stage/bus'
 
 const BandStage = lazy(() => import('../stage/BandStage').then((module) => ({ default: module.BandStage })))
@@ -24,6 +24,7 @@ export function showStep(step: number) {
 export function BandShow() {
   const box = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
+  const still = useReducedMotion()
   useEffect(() => {
     if (!box.current || typeof IntersectionObserver === 'undefined') return
     let timer = 0, step = 0
@@ -31,10 +32,10 @@ export function BandShow() {
     const seen = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) setNear(true)
       stop()
-      if (entry.isIntersecting && !reducedMotion()) timer = window.setInterval(() => { if (!document.hidden) showStep(step++) }, EIGHTH * 1000)
+      if (entry.isIntersecting && !still) timer = window.setInterval(() => { if (!document.hidden) showStep(step++) }, EIGHTH * 1000)
     }, { rootMargin: '150px' })
     seen.observe(box.current)
     return () => { stop(); seen.disconnect(); publishStage({ kind: 'stop' }) }
-  }, [])
+  }, [still])
   return <div ref={box} className="min-h-72 sm:min-h-80">{near && <Suspense fallback={null}><BandStage title="Your band" /></Suspense>}</div>
 }
