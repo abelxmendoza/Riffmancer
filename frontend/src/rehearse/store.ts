@@ -24,10 +24,23 @@ function db(): UseStore | undefined {
   return store
 }
 
+/** Tells two songs apart by their sound, not their name: a few slices of every file. */
+export async function songId(files: readonly File[]): Promise<string> {
+  const ids = await Promise.all(files.map(async (file) => {
+    let hash = 2166136261
+    for (let slice = 0; slice < 16; slice++) {
+      const from = Math.floor((file.size * slice) / 16)
+      for (const byte of new Uint8Array(await file.slice(from, from + 8192).arrayBuffer())) hash = Math.imul(hash ^ byte, 16777619)
+    }
+    return `${file.size}.${(hash >>> 0).toString(36)}`
+  }))
+  return ids.sort().join('-')
+}
+
 /** Replaces the song being learned. Parts read from the last one go with it. */
 export async function saveRehearsal(song: Omit<RehearsalSong, 'id'>): Promise<RehearsalSong> {
   const target = db()
-  const next = { ...song, id: `${song.title}:${song.files.map((file) => file.size).join('-')}` }
+  const next = { ...song, id: await songId(song.files) }
   if (!target) return next
   const before = await get<RehearsalSong>('song', target).catch(() => undefined)
   if (before?.id !== next.id) for (const key of await keys(target)) if (key !== 'song') await del(key, target)

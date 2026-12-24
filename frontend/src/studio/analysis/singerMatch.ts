@@ -71,7 +71,7 @@ export function voiceDistance(a: VoicePrint, b: VoicePrint): number {
   return tone + 0.2 * Math.abs(a.punch - b.punch) + 0.15 * tail
 }
 
-export interface SingerMatch { chain: VocalChain; before: number; after: number }
+export interface SingerMatch { chain: VocalChain; before: number; after: number; /** How much louder or quieter the match made it, in dB. */ level: number }
 
 /**
  * Works the effects toward the original singer. `render` plays your dry take through a chain and
@@ -104,5 +104,6 @@ export async function matchSinger(original: VoicePrint, chain: VocalChain, sampl
   }
   const distance = voiceDistance(heard, original)
   if (distance < best.distance) best = { chain: now, distance, heard }
-  return { chain: { ...best.chain, output: clamp(best.chain.output + original.level - best.heard.level, -24, 12) }, before, after: best.distance }
+  const output = clamp(best.chain.output + original.level - best.heard.level, -24, 12)
+  return { chain: { ...best.chain, output }, before, after: best.distance, level: output - best.chain.output }
 }

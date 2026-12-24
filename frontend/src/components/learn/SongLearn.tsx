@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bassUnderBeats, findDownbeat, onsetBands, trackBeats } from '../../rehearse/beats'
-import { readDrums } from '../../rehearse/drums'
+import { DRUMS, readDrums, type DrumHit } from '../../rehearse/drums'
 import { drumPaper, keyText, noteName, notesPaper, partMidi, tabPaper, type PaperInfo } from '../../rehearse/paper'
 import { cleanBass, cleanChords, nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
 import { analyzeSong } from '../../song/listen'
@@ -208,6 +208,13 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
   }
   const strip = ({ start, end, midi, velocity, string, pinned }: TimedNote): TimedNote => ({ start, end, midi, velocity, ...(pinned ? { string, pinned } : {}) })
 
+  const pickedHit = selected === undefined ? undefined : saved?.hits?.[selected]
+  const editHit = (drum?: DrumHit['drum']) => {
+    if (!saved?.hits || selected === undefined) return
+    update({ ...saved, hits: saved.hits.flatMap((hit, index) => (index !== selected ? [hit] : drum ? [{ ...hit, drum }] : [])), edited: true })
+    if (!drum) setSelected(undefined)
+  }
+
   const go = useCallback((time: number) => { player.current?.seek(time); setSeconds(time) }, [])
   const toggle = useCallback(() => { const now = player.current; if (!now) return; if (now.playing) now.pause(); else { setSelected(undefined); void now.play().catch(() => setError('The browser blocked the sound. Press play again.')) } }, [])
   useEffect(() => {
@@ -260,7 +267,7 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
       {error && <p role="alert" className="rounded-2xl border border-red-400/40 bg-red-500/10 px-5 py-3 text-foreground">{error}</p>}
 
       <div className="relative overflow-hidden rounded-3xl bg-foreground/[0.04] px-3 py-4 sm:px-5">
-        <PartHighway frets={frets} tuning={tuning} notes={frets ? undefined : saved?.notes} hits={saved?.hits} beats={grid.beats} downbeat={grid.downbeat} loop={looping === undefined ? undefined : sections[looping] && { start: sections[looping].time, end: sections[looping].end }} selected={selected} getPosition={() => player.current?.position ?? 0} onPick={saved?.hits || playing ? undefined : setSelected} />
+        <PartHighway frets={frets} tuning={tuning} notes={frets ? undefined : saved?.notes} hits={saved?.hits} beats={grid.beats} downbeat={grid.downbeat} loop={looping === undefined ? undefined : sections[looping] && { start: sections[looping].time, end: sections[looping].end }} selected={selected} getPosition={() => player.current?.position ?? 0} onPick={playing ? undefined : setSelected} />
         {(busy || reading !== undefined || empty) && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center" role="status">
             <div className="rounded-2xl bg-surface px-6 py-4 shadow-2xl">
@@ -300,6 +307,15 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
         </div>
       )}
 
+      {pickedHit && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-primary/10 px-4 py-3">
+          <span className="mr-2 font-bold text-foreground">This hit is a</span>
+          {DRUMS.map(({ id, label }) => <button key={id} type="button" aria-pressed={pickedHit.drum === id} className={pickedHit.drum === id ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small} onClick={() => editHit(id)}>{label}</button>)}
+          <button type="button" className={small} onClick={() => editHit()}>Delete</button>
+          <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
+        </div>
+      )}
+
       {sections.length > 1 && (
         <nav aria-label="Parts of the song" className="flex gap-1 overflow-x-auto pb-1">
           {sections.map((section, index) => <button key={`${section.name}-${index}`} type="button" aria-current={index === here || undefined} onClick={() => { if (looping !== undefined) setLooping(index); go(section.time) }} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${index === here ? 'bg-primary/20 text-primary' : 'text-foreground/65 hover:text-foreground'}`}>{section.name}</button>)}
@@ -320,7 +336,7 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
         {hasMine && <button type="button" aria-pressed={voice === 'me'} disabled={reading !== undefined || Boolean(busy)} onClick={() => setVoice((now) => (now === 'me' ? 'ai' : 'me'))} className={`mt-4 ${voice === 'me' ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}`}>{voice === 'me' ? 'Hearing your vocal' : 'Use my recorded vocal'}</button>}
       </div>
 
-      <p className="max-w-3xl text-sm leading-6 text-foreground/60">Riffmancer works the notes, beats and fingering out by ear, so some will be wrong. Pause and tap a note to fix it. Everything stays on this computer.</p>
+      <p className="max-w-3xl text-sm leading-6 text-foreground/60">Riffmancer works the notes, beats and fingering out by ear, so some will be wrong. Pause and tap one to fix it. Everything stays on this computer.</p>
     </section>
   )
 }

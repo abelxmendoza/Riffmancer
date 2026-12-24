@@ -904,11 +904,14 @@ export function Studio() {
       if (!track.clips.length) { say('Record a line first, then I can match it to the original singer.'); return }
       const match = await matchOriginal(track).catch(() => undefined)
       if (!match) { say('I need at least a few seconds of you singing the same lines as the original to match it.'); return }
-      if (match.after > match.before - 0.3) { say('You’re already as close to the original singer’s sound as I can get you.'); return }
+      // Only the loudness was off: the fader's own share counts, since it goes back to the middle.
+      const louder = match.level - track.volume
+      const closer = match.after <= match.before - 0.3
+      if (!closer && Math.abs(louder) < 1) { say('You’re already as close to the original singer’s sound as I can get you.'); return }
       remember()
       // The level is matched too, so the fader goes back to the middle.
       update((current) => updateTrack(updateChain(current, track.id, match.chain), track.id, { volume: 0 }))
-      say(`Matched. Your sound was ${match.before.toFixed(1)} dB away from the original singer’s, and it’s ${match.after.toFixed(1)} dB now. It’s still your voice: I matched the tone, punch, reverb and level.`, true)
+      say(!closer ? `Your sound already matched the original singer’s, so I only turned you ${louder > 0 ? 'up' : 'down'} ${Math.abs(louder).toFixed(1)} dB.` : `Matched. Your sound was ${match.before.toFixed(1)} dB away from the original singer’s, and it’s ${match.after.toFixed(1)} dB now. It’s still your voice: I matched the tone, punch, reverb and level.`, true)
       return
     }
     const heard = listenTo()

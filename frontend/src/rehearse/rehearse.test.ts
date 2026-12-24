@@ -89,3 +89,12 @@ describe('stems', () => {
     expect(file.size).toBe(44 + 12 * 3 * 2)
   })
 })
+
+describe('songId', () => {
+  const song = (value: number) => new File([new Uint8Array(200_000).fill(value)], 'bass.wav')
+  it('tells apart two songs whose files are the same size', async () => {
+    const { songId } = await import('./store')
+    expect(await songId([song(1)])).not.toBe(await songId([song(2)]))
+    expect(await songId([song(1)])).toBe(await songId([song(1)]))
+  })
+})
