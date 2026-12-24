@@ -13,6 +13,13 @@ describe('/api/suno', () => {
     expect(await (await ask(`id=${ID}`)).json()).toEqual({ title: 'Night Bus', lyrics: 'Hello' })
     expect(fetcher).toHaveBeenCalledWith(`https://suno.com/song/${ID}`, expect.anything())
   })
+  it('lets a copy on your own computer read it, and no other site', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(page)))
+    const from = async (origin: string) => (await GET(new Request(`https://riffmancer.test/api/suno?id=${ID}`, { headers: { origin } }))).headers.get('access-control-allow-origin')
+    expect(await from('http://localhost:4747')).toBe('http://localhost:4747')
+    expect(await from('https://evil.example')).toBeNull()
+    expect(await from('http://localhost.evil.example')).toBeNull()
+  })
   it('refuses anything that is not a song id or share code', async () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)

@@ -105,10 +105,13 @@ export async function readSunoFiles(files: File[], decode: (blob: Blob) => Promi
   return parts
 }
 
+/** A copy running on someone's own computer has no server functions, so it asks the public site. */
+const lyricsServer = () => (typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://riffmancer.vercel.app' : '')
+
 /** The title and words of a song on Suno, through the app's own server. Throws a plain message. */
 export async function fetchSunoSong(ask: { id?: string; share?: string }): Promise<{ title: string; lyrics: string }> {
   const query = ask.id ? `id=${ask.id}` : `share=${ask.share}`
-  const response = await fetch(`/api/suno?${query}`).catch(() => undefined)
+  const response = await fetch(`${lyricsServer()}/api/suno?${query}`).catch(() => undefined)
   const body = (await response?.json().catch(() => undefined)) as { title?: string; lyrics?: string; error?: string } | undefined
   if (!response?.ok || typeof body?.lyrics !== 'string') throw new Error(body?.error ?? "Couldn't get the lyrics from Suno. Paste them instead.")
   return { title: body.title ?? '', lyrics: body.lyrics }

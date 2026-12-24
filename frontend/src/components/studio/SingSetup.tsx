@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GENRES, getGenre } from '../../beatmaker/genres'
 import { claudePrompt, loadDraft, readSongReply, saveDraft, songPrompt, SUNO_LIMITS, type SongDraft } from '../../studio/songDraft'
-import { fetchSunoSong } from '../../studio/sunoImport'
+import { findWords, wordsFromBox, type FoundWords } from '../../studio/findWords'
 import { stemKind, sunoIdFrom, sunoShareCode } from '../../studio/sunoSong'
 import { PAGE_TITLE } from '../ui/PlayButton'
 import { SUNO_STUDIO_URL, SUNO_URL, SunoLinks } from '../ui/SunoLinks'
@@ -84,18 +84,18 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
     window.scrollTo({ top: 0 })
   }
 
-  const getWords = async (ask: { id?: string; share?: string }) => {
-    const key = ask.id ?? ask.share ?? ''
+  /** Looks the words up. A later lookup wins over one still running. */
+  const lookUp = async (key: string, find: () => Promise<FoundWords | undefined>) => {
     if (!key || asked.current === key) return
     asked.current = key
     setWords({ state: 'busy' })
     try {
-      const song = await fetchSunoSong(ask)
+      const song = await find()
       if (asked.current !== key) return
-      if (!song.lyrics) { setWords(text ? { state: 'done', note: 'Using the lyrics below' } : { state: 'error', note: 'That song has no lyrics on Suno. Paste them below.' }); return }
-      setTitle(song.title || undefined)
-      setText(song.lyrics)
-      setWords({ state: 'done', note: song.title ? `Lyrics for “${song.title}” from Suno` : 'Lyrics from Suno' })
+      if (!song) { setWords(text ? { state: 'done', note: 'Using the lyrics below' } : { state: 'error', note: 'Not in these files. Paste them below.' }); return }
+      if (song.title) setTitle(song.title)
+      setText(song.text)
+      setWords({ state: 'done', note: song.from !== 'Suno' ? `Lyrics from ${song.from}` : song.title ? `Lyrics for “${song.title}” from Suno` : 'Lyrics from Suno' })
     } catch (reason) {
       if (asked.current !== key) return
       asked.current = ''
@@ -106,19 +106,11 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
   const take = async (list: File[]) => {
     const good = list.filter((file) => FILES.test(file.name))
     if (!good.length) return
-    // Claim the lyrics lookup before the files show, so setup never starts without it.
-    const latin = async (part: Blob) => new TextDecoder('latin1').decode(await part.arrayBuffer())
-    let id: string | undefined
-    let dropped: { text: string; name: string } | undefined
-    for (const file of good) {
-      if (stemKind(file.name) === 'words') { dropped = { text: await file.text(), name: file.name }; continue }
-      if (/\.zip$/i.test(file.name)) continue
-      const found = sunoIdFrom(await latin(file.slice(0, 65536))) ?? sunoIdFrom(await latin(file.slice(-65536)))
-      if (found && (!id || stemKind(file.name) !== 'band')) id = found
-    }
-    if (dropped) { setText(dropped.text); setWords({ state: 'done', note: `Lyrics from ${dropped.name}` }) }
-    else if (id) void getWords({ id })
-    setFiles((current) => [...current.filter((old) => !good.some((file) => file.name === old.name)), ...good])
+    // Look before the files show, so setup never starts without the words.
+    const all = [...files.filter((old) => !good.some((file) => file.name === old.name)), ...good]
+    if (good.some((file) => !/\.zip$/i.test(file.name))) void lookUp(all.map((file) => `${file.name}:${file.size}`).join('|'), () => findWords(all))
+    else if (!text && words.state === 'none') setWords({ state: 'error', note: 'Stems don’t carry them. Add the full song too, or paste them below.' })
+    setFiles(all)
   }
 
   useEffect(() => { if (handed?.length) { setStep(2); void take(handed) } }, [handed]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -126,7 +118,7 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
   useEffect(() => {
     const id = sunoIdFrom(link)
     const share = sunoShareCode(link)
-    if (id || share) void getWords(id ? { id } : { share })
+    if (id || share) void lookUp(id ?? share!, () => wordsFromBox(link))
   }, [link]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const hasStems = files.some((file) => /\.zip$/i.test(file.name) || stemKind(file.name) === 'lead')
@@ -279,7 +271,7 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm text-foreground/70">Vocal sound for {genrePick}</div>
           <details open={words.state === 'error' || undefined}>
-            <summary className="cursor-pointer text-sm font-bold text-primary">No full song? Add the lyrics another way</summary>
+            <summary className="cursor-pointer text-sm font-bold text-primary">Add the lyrics another way</summary>
             <div className="mt-4 space-y-3">
               <input value={link} onChange={(event) => setLink(event.target.value)} aria-label="Suno link" placeholder="Paste the song’s Suno link" className={FIELD} />
               <textarea id="sing-lyrics" aria-label="Song lyrics" value={text} onChange={(event) => { setText(event.target.value); if (event.target.value.trim() && !hasStems) setWords({ state: 'done', note: 'The lyrics you pasted' }); else if (event.target.value.trim()) setWords({ state: 'none', note: undefined }) }} rows={text ? 10 : 4} placeholder="Or paste the lyrics" className={`${FIELD} resize-y font-mono`} />

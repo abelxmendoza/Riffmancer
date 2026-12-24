@@ -8,6 +8,8 @@ import { Slider } from '../beatmaker/Slider'
 import { Menu } from '../ui/Menu'
 import { PlayButton } from '../ui/PlayButton'
 import { hrefFor } from '../../lib/route'
+import type { FoundWords } from '../../studio/findWords'
+import { AddWords } from './AddWords'
 import { openDaws } from '../../lib/daws'
 import { SUNO_STUDIO_URL } from '../ui/SunoLinks'
 import { SingHighway } from './SingHighway'
@@ -36,6 +38,7 @@ interface SingStageProps {
   onToggleRecord: () => void
   onSeek: (seconds: number) => void
   onPlayFrom: (seconds: number) => void
+  onWords: (words: FoundWords) => Promise<void>
   onTimes: (times: number[]) => void
   onTrack: (id: string, changes: Partial<Track>) => void
   onChain: (id: string, changes: Partial<VocalChain>) => void
@@ -214,7 +217,7 @@ export function SingStage(props: SingStageProps) {
               {resting && Number.isFinite(wait) ? (wait <= COUNTDOWN ? `Sing in ${Math.max(1, Math.ceil(wait))}` : `Next line in ${Math.ceil(wait)} s`) : ''}
             </p>
           </>
-        ) : <p className="text-lg text-foreground/65">No lyrics yet. Open the full Studio to add them, or choose another song.</p>}
+        ) : <AddWords onWords={props.onWords} />}
       </div>
 
       {/* Where you are, and what you've recorded */}
