@@ -147,6 +147,10 @@ Import an instrumental, arm a vocal track, put on headphones and hit Record (or 
 
 The page walks you through six steps: write, make it in Suno, add the files, check your mic, sing, export. **Start from an idea** gives you a prompt for any AI chatbot, then sorts its reply into the title, style and lyrics Suno asks for. You paste those into Suno, or copy the instructions for a Claude that can use your browser. **I have a Suno song** skips to the files. Setup starts by itself once the stems and lyrics are in, and one bar always shows the next thing to do.
 
+Fret sits at the bottom and listens to each take: level, background noise, timing, pitch and harsh S sounds, all measured in your browser. Tap a fix, or type "clean up my vocals", "fix my timing", "less reverb" or "undo". You can also attach a vocal you recorded somewhere else. Your original recording is never changed.
+
+Running Riffmancer on your own computer, a `song/song.json` next to the app (`title`, `genre`, `files`, `lyrics`) loads that song by itself. Only looked for on localhost.
+
 In the Studio, **Sing a Suno song** turns a finished Suno song into a singing session. Drop in the stems zip (WAV, "Follow tempo changes") and the full song: the band is mixed from the stems, the AI singer becomes a guide you can turn off, the lyrics come from the song's Suno page (the full song carries its id; a pasted link or pasted lyrics work too), and the melody scrolls toward a line with the words under it while a marker follows your pitch. Recording over a part replaces it, with Undo. Export your vocal alone, in time with the stems, or the finished song. **Full Studio** shows the same session on the timeline.
 
 ### Lyrics and karaoke

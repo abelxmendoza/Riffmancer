@@ -4,7 +4,7 @@ import { dispatchJam } from '../../jam/bus'
 import { jamReplyText, parseJamAsk } from '../../jam/words'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { applyThemeRequest } from '../../theme/store'
-import { ASK_FRET_EVENT, startFretRecording, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, dispatchPractice, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT } from '../../assistant/bus'
+import { ASK_FRET_EVENT, startFretRecording, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, dispatchPractice, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT, subscribeStudioStatus } from '../../assistant/bus'
 import { chipsFor, normalize, respond, type Mood } from '../../assistant/engine'
 import { addBot, addUser, clearMessages, historyForLive, markDone, resolveMessage, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
 import { isLyricAsk } from '../../lyrics/fretLyrics'
@@ -20,9 +20,10 @@ import { NOTE_NAMES } from '../../beatmaker/theory'
 import { hrefFor, type Route } from '../../lib/route'
 import { RIFF_LAB } from '../../riff/riffBrain'
 import { deliverAudio, openAddAudio, type AudioPurpose } from '../audio/addAudioBus'
-import { recordingFor } from '../../assistant/recordings'
+import { keepRecording, recordingFor } from '../../assistant/recordings'
 import { handleSoundChat } from '../../assistant/soundChatRun'
 import { practiceCommand } from '../../assistant/practiceChat'
+import { parseVocalAsk } from '../../studio/vocalCheck'
 import { MicButton } from './MicButton'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
@@ -146,6 +147,14 @@ export function routeElsewhere(text: string, route: Route): boolean {
 
 /** A button under one of Fret's replies: recordings go to their job, the rest are lyric buttons. */
 function runAction(id: number, action: MessageAction, ask: (text: string) => void) {
+  if (action.kind === 'vocal') { markDone(id, action.label); dispatchStudio({ type: 'vocal', ask: action.ask }); return }
+  if (action.kind === 'myVocal') {
+    const recording = recordingFor(id)
+    if (!recording) { markDone(id, 'That file is gone after a reload. Attach it again.'); return }
+    markDone(id, 'Added to your vocal track')
+    dispatchStudio({ type: 'myVocal', audio: recording.audio, name: recording.label })
+    return
+  }
   if (action.kind === 'audio' || action.kind === 'audioMore') {
     const recording = recordingFor(id)
     if (!recording) { markDone(id, 'That recording is gone after a reload. Tap ● and record it again.'); return }
@@ -207,6 +216,10 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState<{ mood: Mood; until: number }>()
+  // Sing mode: Fret is your producer. He hears each take and works on your voice.
+  const [studio, setStudio] = useState(getStudioStatus)
+  useEffect(() => subscribeStudioStatus(setStudio), [])
+  const singing = route === 'studio' && Boolean(studio.singing)
   const [live, setLive] = useState<LiveState>('checking')
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -234,17 +247,30 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     return () => window.clearTimeout(timer)
   }, [flash])
 
+  const since = useRef(messages.at(-1)?.id ?? 0)
+  const [hidden, setHidden] = useState<number>()
   const working = busy || Boolean(page?.busy)
-  const mood: Mood = page?.mood ?? (working ? 'thinking' : flash ? flash.mood : draft.trim() ? 'listening' : 'idle')
+  const mood: Mood = page?.mood ?? (singing && studio.recording ? 'listening' : undefined) ?? (working ? 'thinking' : flash ? flash.mood : draft.trim() ? 'listening' : 'idle')
 
   const fileInput = useRef<HTMLInputElement>(null)
   /** Files from the 📎 button or dropped on the chat: audio/video goes to Add audio, documents become lyrics. */
   const attachFiles = useCallback(async (files: File[]) => {
     if (!files.length) return
+    if (route === 'studio' && files.some((file) => /\.zip$/i.test(file.name))) {
+      addUser(`📎 ${files.map((file) => file.name).join(', ')}`)
+      addBot('🎤 Setting that up as a song to sing.')
+      dispatchStudio({ type: 'singFiles', files })
+      return
+    }
     setOpen(true)
     for (const file of files) {
       const kind = attachmentKind(file)
       addUser(`📎 ${file.name}`)
+      if (kind === 'audio' && singing) {
+        const id = addBot(`🎧 Got "${labelFor(file.name)}". What is it?`, { actions: [{ kind: 'myVocal', label: 'My vocal for this song' }, { kind: 'audioMore', label: 'Something else' }] })
+        keepRecording(id, file, labelFor(file.name))
+        continue
+      }
       if (kind === 'audio' || kind === 'video') {
         addBot(kind === 'video' ? `🎬 Got the video "${labelFor(file.name)}". I'll use its sound. What should I do with it?` : `🎧 Got "${labelFor(file.name)}". What should I do with it?`)
         openAddAudio(undefined, { audio: file, label: `"${labelFor(file.name)}"`, fileName: file.name })
@@ -271,7 +297,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       }
       addBot(`I can't use "${file.name}" yet. Attach audio (MP3, WAV, M4A…), video (MP4, MOV, WEBM) or a document (TXT, DOCX, PDF).`)
     }
-  }, [route])
+  }, [route, singing])
 
   /** Links in a message: get their audio and ask what to do with it. */
   const attachLinks = useCallback(async (urls: string[]) => {
@@ -301,6 +327,8 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     const links = findLinks(text)
     if (links.length) { await attachLinks(links); return }
     if (startPilot(text)) return
+    const vocalAsk = singing ? parseVocalAsk(text) : undefined
+    if (vocalAsk) { dispatchStudio({ type: 'vocal', ask: vocalAsk }); return }
     // Lyrics are written right here in the chat, on every page, and kept on the lyric sheet.
     if (isLyricAsk(text)) {
       setBusy(true)
@@ -356,7 +384,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     if (reply.theme) applyThemeRequest(reply.theme)
     addBot(reply.text)
     setFlash({ mood: reply.mood, until: Date.now() + (reply.mood === 'confused' ? 3000 : 2400) })
-  }, [attachLinks, live, page, route, working])
+  }, [attachLinks, live, page, route, singing, working])
 
   const sendRef = useRef(send)
   useEffect(() => { sendRef.current = send }, [send])
@@ -372,7 +400,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     if (event.key === 'Escape') { setOpen(false); inputRef.current?.blur() }
   }
 
-  const chips = page?.chips ?? chipsFor(route, getBeatStatus()).map((label) => ({ label, onClick: undefined, accent: false }))
+  const chips = page?.chips ?? (singing ? ['Listen to my take', 'Clean up my vocals', 'Fix my timing', 'Tune my vocals', 'Less reverb', 'More grit', 'Turn me up', 'Undo'] : chipsFor(route, getBeatStatus())).map((label) => ({ label, onClick: undefined, accent: false }))
   const chipRow = (
     <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-foreground/10 px-4 py-3">
       {chips.map((chip) => (
@@ -396,14 +424,14 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         </button>
       )}
       <button type="button" onClick={() => fileInput.current?.click()} disabled={working} aria-label="Attach files" title="Attach music, video or a lyric sheet (or paste a link)" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full text-lg text-foreground/60 transition hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">📎</button>
-      <MicButton disabled={working} route={route} />
+      {!singing && <MicButton disabled={working} route={route} />}
       <label className="sr-only" htmlFor={docked ? 'fret-docked-input' : 'fret-input'}>Message {ASSISTANT_NAME}</label>
       <textarea
         id={docked ? 'fret-docked-input' : 'fret-input'}
         ref={inputRef}
         rows={1}
         value={draft}
-        placeholder={page?.placeholder ?? `Ask ${ASSISTANT_NAME} anything: "make a punk song", "record my guitar"…`}
+        placeholder={page?.placeholder ?? (singing ? studio.recording ? 'Listening…' : 'Ask Fret: "how did that sound?", "clean up my vocals", "less reverb"' : undefined) ?? `Ask ${ASSISTANT_NAME} anything: "make a punk song", "record my guitar"…`}
         onChange={(event) => { setDraft(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${Math.min(160, event.target.scrollHeight)}px` }}
         onKeyDown={onKeyDown}
         data-fret-busy={working ? 'true' : undefined}
@@ -411,7 +439,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         onFocus={() => { if (messages.length === 0) setOpen(true) }}
         className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-foreground/35 focus:outline-none sm:text-sm"
       />
-      <input ref={fileInput} type="file" multiple hidden accept="audio/*,video/*,.txt,.md,.lrc,.rtf,.docx,.pdf,text/plain,application/pdf" data-testid="fret-attach" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; void attachFiles(files) }} />
+      <input ref={fileInput} type="file" multiple hidden accept="audio/*,video/*,.zip,.txt,.md,.lrc,.rtf,.docx,.pdf,text/plain,application/pdf" data-testid="fret-attach" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; void attachFiles(files) }} />
       <button type="button" onClick={() => void send(draft)} disabled={!draft.trim() || working} aria-label="Send" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-background transition hover:bg-secondary disabled:opacity-40">↑</button>
     </div>
   )
@@ -426,7 +454,10 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       {<button type="button" aria-label="Collapse chat" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-foreground/60 hover:bg-foreground/5 hover:text-foreground">▾</button>}
     </header>
   )
-  const emptyHint = page?.emptyHint ?? GREETING
+  const emptyHint = page?.emptyHint ?? (singing ? 'I’m listening. Record a line and I’ll tell you about the level, noise, timing and pitch, then clean up what you want.' : GREETING)
+  // What Fret just said about your voice, shown over the bar without covering the words.
+  const latest = messages.at(-1)
+  const peek = singing && !open && !studio.recording && !studio.playing && latest?.peek && latest.id > since.current && latest.id !== hidden ? latest : undefined
 
   // A portal keeps the bar fixed to the window even inside a page that animates in (transform).
   return createPortal(
@@ -437,6 +468,20 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
           <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runAction(id, action, (text) => void sendRef.current(text))} />
           {page?.children}
           {chips.length > 0 && chipRow}
+        </section>
+      )}
+      {peek && (
+        <section aria-label="Fret on your take" role="status" className="mb-3 rounded-[20px] sm:mb-[6.75rem] border border-foreground/15 bg-surface p-4 shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-base font-bold leading-6 text-foreground">{peek.text}</p>
+            <button type="button" aria-label="Dismiss" onClick={() => setHidden(peek.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-foreground/60 hover:bg-foreground/10 hover:text-foreground">×</button>
+          </div>
+          {peek.list && peek.list.length > 0 && <ul className="mt-2 grid gap-x-6 gap-y-1 text-sm leading-6 text-foreground/75 sm:grid-cols-2">{peek.list.map((item) => <li key={item}>{item}</li>)}</ul>}
+          {!peek.done && peek.actions && peek.actions.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {peek.actions.map((action, index) => <button key={action.label} type="button" onClick={() => runAction(peek.id, action, (text) => void sendRef.current(text))} className={index === 0 ? 'rounded-full bg-primary px-4 py-2 text-sm font-bold text-background hover:bg-secondary' : 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-primary hover:text-foreground'}>{action.label}</button>)}
+            </div>
+          )}
         </section>
       )}
       {composer(true)}

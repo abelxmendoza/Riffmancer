@@ -35,6 +35,8 @@ import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
+import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, soundChange, tuneFor, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
+import { fetchLocalSong } from '../../studio/localSong'
 import { clearRegion, createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
 import { readTimedLyrics } from '../../studio/lyrics'
@@ -86,10 +88,11 @@ export function Studio() {
   const [loaded, setLoaded] = useState(false)
   /** Sing mode shows only what a singer needs; the full timeline is the same session underneath. */
   const [view, setView] = useState<'sing' | 'full'>('full')
+  const lyricsViewRef = useRef<{ times: number[]; lines: string[] }>({ times: [], lines: [] })
   const viewRef = useRef(view)
   viewRef.current = view
   const [settingUp, setSettingUp] = useState(false)
-  const [undoTakes, setUndoTakes] = useState<{ trackId: string; clips: Track['clips'] }[]>([])
+  const [undoTakes, setUndoTakes] = useState<{ trackId: string; clips: Track['clips']; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId'> }[]>([])
   const [micOpen, setMicOpen] = useState(false)
   const [exportedMix, setExportedMix] = useState<unknown[]>()
   const [matching, setMatching] = useState(false)
@@ -300,6 +303,7 @@ export function Studio() {
       projectRef.current = next
       setProject(next)
       void saveProject(next).catch(() => undefined)
+      if (singing) window.setTimeout(() => hearTakeRef.current(result.start), 60)
       setNotice(takes.length > 1 ? `Saved ${takes.length} takes from the loop. Click the clip to pick the best one.` : `Saved ${takes[0].name}.`)
     } finally {
       setBusy(undefined)
@@ -625,12 +629,25 @@ export function Studio() {
     }
   }, [addBuffer, loadEngineModule])
 
+  // A copy running on your own computer can have a song waiting. Never replaces a session with work in it.
+  const lookedForSong = useRef(false)
+  useEffect(() => {
+    if (!loaded || lookedForSong.current) return
+    lookedForSong.current = true
+    if (projectRef.current.sing || projectRef.current.tracks.some((track) => track.clips.length)) return
+    void fetchLocalSong().then((song) => {
+      if (!song) return
+      setView('sing')
+      return setUpSong({ files: song.files, text: song.text, title: song.title || undefined, genre: GENRES.some((genre) => genre.id === song.genre) ? song.genre : projectRef.current.genre })
+    }).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not open the song folder.'))
+  }, [loaded, setUpSong])
+
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
     if (!last) return
-    update((current) => updateTrack(current, last.trackId, { clips: last.clips }))
+    update((current) => updateTrack(current, last.trackId, { clips: last.clips, ...last.sound }))
     setUndoTakes((list) => list.slice(0, -1))
-    setNotice('Took back your last recording.')
+    setNotice(last.sound ? 'Put your voice back how it was.' : 'Took back your last recording.')
   }, [undoTakes, update])
 
   const getPitch = useCallback(() => engineRef.current?.micPitch(), [])
@@ -645,10 +662,6 @@ export function Studio() {
   }, [ensureEngine])
 
   // Fret's bar would sit on top of the record button, so it steps aside while you sing.
-  useEffect(() => {
-    document.body.toggleAttribute('data-sing', view === 'sing')
-    return () => document.body.removeAttribute('data-sing')
-  }, [view])
 
   // ---- Pitch correction ----
   const [tuning, setTuning] = useState(false)
@@ -766,8 +779,130 @@ export function Studio() {
   }, [editTarget, update])
 
   // ---- Fret ----
+  // ---- Fret's ears: sing mode ----
+  const [handed, setHanded] = useState<File[]>()
+  /** Measures the clip covering `at` (or the newest one) against the song. */
+  const listenTo = useCallback((at?: number) => {
+    const current = projectRef.current
+    const track = voiceTrack(current)
+    const clips = track?.clips ?? []
+    const clip = (at !== undefined ? clips.find((candidate) => Math.abs(candidate.start - at) < 0.02) : undefined)
+      ?? [...clips].sort((a, b) => activeTake(b).createdAt - activeTake(a).createdAt)[0]
+    const buffer = clip && buffers.current.get(activeTake(clip).audioId)
+    if (!track || !clip || !buffer) return undefined
+    const from = Math.floor(clip.offset * buffer.sampleRate)
+    const samples = buffer.getChannelData(0).subarray(from, from + Math.floor(clipLength(clip) * buffer.sampleRate))
+    const heard = checkVocal({ samples, sampleRate: buffer.sampleRate, start: clip.start, notes: current.sing?.notes, lineTimes: lyricsViewRef.current.times })
+    const report = { ...heard, fixes: fixesLeft(heard, track) }
+    return { track, clip, report }
+  }, [])
+  const hearTake = useCallback((at?: number, asked = false) => {
+    const heard = listenTo(at)
+    if (!heard) { if (asked) addBot('Nothing recorded yet. Press Record, sing a line, and I’ll tell you how it sounded.', { peek: true }); return }
+    const { report } = heard
+    const { text, list } = describeReport(report, lyricsViewRef.current.lines)
+    addBot(`👂 ${text}`, {
+      peek: true,
+      list,
+      actions: report.silent ? undefined : [
+        ...(report.fixes.length > 1 ? [{ kind: 'vocal' as const, label: 'Clean it all up', ask: { kind: 'fix' as const, fix: 'all' as const } }] : []),
+        ...report.fixes.map((fix) => ({ kind: 'vocal' as const, label: fixLabel(fix), ask: { kind: 'fix' as const, fix } })),
+        ...(report.weakLine !== undefined ? [{ kind: 'vocal' as const, label: 'Redo the weakest line', ask: { kind: 'redo' as const, line: report.weakLine } }] : []),
+      ],
+    })
+  }, [listenTo])
+  const hearTakeRef = useRef(hearTake)
+  hearTakeRef.current = hearTake
+  const handleVocal = useCallback((ask: VocalAsk) => {
+    const say = (text: string, undo = false) => addBot(text, { peek: true, actions: undo ? [{ kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] : undefined })
+    if (ask.kind === 'listen') { hearTake(undefined, true); return }
+    if (ask.kind === 'undo') {
+      if (!undoTakes.length) { say('There’s nothing to undo.'); return }
+      undoTake()
+      say('Done, that’s back how it was.')
+      return
+    }
+    if (ask.kind === 'redo') {
+      const time = lyricsViewRef.current.times[ask.line]
+      if (time === undefined || engineRef.current?.isRecording) return
+      seek(Math.max(0, time - 1.5))
+      void record()
+      return
+    }
+    const track = voiceTrack(projectRef.current)
+    if (!track?.chain) { say('I need a vocal track first.'); return }
+    const before = { trackId: track.id, clips: track.clips, sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }
+    const remember = () => setUndoTakes((list) => [...list, before].slice(-20))
+    if (ask.kind === 'sound') {
+      remember()
+      if (ask.what === 'level') update((current) => updateTrack(current, track.id, { volume: Math.max(-36, Math.min(12, track.volume + (ask.up ? 3 : -3))) }))
+      else update((current) => updateChain(current, track.id, soundChange(track.chain!, ask)))
+      const names = { reverb: 'reverb', echo: 'echo', grit: 'grit', width: 'width', bright: 'brightness', level: '' }
+      say(ask.what === 'level' ? `Turned you ${ask.up ? 'up' : 'down'} a bit.` : ask.off ? `Took the ${names[ask.what]} off.` : `${ask.up ? 'More' : 'Less'} ${names[ask.what]}. Have a listen, and ask again for another step.`, true)
+      return
+    }
+    const heard = listenTo()
+    if (!heard || heard.report.silent) { hearTake(undefined, true); return }
+    const { clip, report } = heard
+    const wanted: VocalFix[] = ask.fix === 'all' ? report.fixes : [ask.fix]
+    if (!wanted.length) { say('I checked it again and there’s nothing I’d clean up.'); return }
+    if (ask.fix === 'timing' && !report.late) { say(report.late === undefined ? 'I can’t tell how far off the timing is on this take, so I left it alone. You can move it by hand in the Full Studio.' : 'Your timing is already right on the melody.'); return }
+    const did: string[] = []
+    let next = projectRef.current
+    for (const fix of wanted) {
+      if (fix === 'timing' && report.late) {
+        // Moving earlier than the song's start trims the front instead.
+        const start = clip.start - report.late
+        next = updateTrack(next, track.id, { clips: track.clips.map((other) => (other.id === clip.id ? { ...other, start: Math.max(0, start), offset: other.offset + Math.max(0, -start) } : other)) })
+        did.push(`moved it ${Math.round(Math.abs(report.late) * 1000)} ms ${report.late > 0 ? 'earlier' : 'later'}`)
+      } else if (fix === 'quiet') {
+        const boost = boostFor(report, track.volume)
+        next = updateTrack(next, track.id, { volume: Math.min(12, track.volume + boost) })
+        did.push(`turned you up ${boost} dB`)
+      } else if (fix === 'noise' || fix === 'harsh') {
+        const chain = next.tracks.find((other) => other.id === track.id)!.chain!
+        next = updateChain(next, track.id, chainFix(chain, report, fix))
+        did.push(fix === 'noise' ? 'muted the noise between lines' : 'softened the S sounds')
+      } else if (fix === 'tune') did.push(`tuned it ${tuneFor(report) === 'subtle' ? 'lightly' : 'to the key'}`)
+    }
+    remember()
+    projectRef.current = next
+    update(() => next)
+    if (wanted.includes('tune')) setTune(track.id, tuneFor(report))
+    say(`Done: ${did.join(', ')}. Your original recording is safe.`, true)
+  }, [hearTake, listenTo, record, seek, setTune, undoTake, undoTakes.length, update])
+  /** A vocal recorded somewhere else, lined up with the song when it's about as long, else at the playhead. */
+  const addMyVocal = useCallback(async (audio: Blob, name: string) => {
+    const track = voiceTrack(projectRef.current)
+    if (!track) return
+    setBusy('Adding your vocal…')
+    try {
+      const { decodeStored } = await loadEngineModule()
+      const stored: StoredAudio = { kind: 'file', name, blob: audio }
+      const buffer = await decodeStored(stored)
+      const audioId = newId('audio')
+      await saveAudio(audioId, stored).catch(() => setError('Your vocal plays, but this browser could not save it for next time (storage full?).'))
+      addBuffer(audioId, buffer)
+      const start = buffer.duration > projectDuration(projectRef.current) * 0.8 ? 0 : playheadRef.current
+      setUndoTakes((list) => [...list, { trackId: track.id, clips: track.clips }].slice(-20))
+      const added = addTakes(clearRegion(projectRef.current, track.id, start, start + buffer.duration), track.id, start, [{ id: newId('take'), audioId, duration: buffer.duration, name: name.slice(0, 40), createdAt: Date.now() }])
+      const guideId = projectRef.current.sing?.guideId
+      const next = guideId && !track.clips.length ? updateTrack(added, guideId, { mute: true }) : added
+      projectRef.current = next
+      update(() => next)
+      window.setTimeout(() => hearTakeRef.current(start), 60)
+    } catch {
+      addBot(`I couldn't open "${name}". Try a WAV, MP3 or M4A.`, { peek: true })
+    } finally {
+      setBusy(undefined)
+    }
+  }, [addBuffer, loadEngineModule, update])
+
   const handleAction = useCallback((action: StudioAction) => {
     switch (action.type) {
+      case 'vocal': handleVocal(action.ask); break
+      case 'myVocal': void addMyVocal(action.audio, action.name); break
+      case 'singFiles': setHanded(action.files); setView('sing'); setSettingUp(true); break
       case 'play': void play(); break
       case 'stop': void stop(); break
       case 'record': if (action.on) void record(); else void stopRecordingRef.current(); break
@@ -813,7 +948,7 @@ export function Studio() {
         break
       }
     }
-  }, [addTrack, applyToSelected, exportAudio, muteVocals, pickPresetsNow, play, record, selectedTrackId, setTune, editClip, stop, update])
+  }, [addMyVocal, addTrack, applyToSelected, exportAudio, handleVocal, muteVocals, pickPresetsNow, play, record, selectedTrackId, setTune, editClip, stop, update])
 
   // Fret's actions wait until the saved session has loaded, so they aren't overwritten by it.
   useEffect(() => (loaded ? registerStudioHandler(handleAction) : undefined), [handleAction, loaded])
@@ -857,6 +992,7 @@ export function Studio() {
     const guides = guideSong(report, times, { genreId: project.genre, root: guide.root, scale: guide.scale, voice: guide.voice, beatsPerBar: project.beatsPerBar, dict: lyricsDict, map: guide.map ? { ...guide.map, bpm: project.bpm } : undefined })
     return { report, times, guides, lines: report.lines.map((line) => line.text) }
   }, [lyrics, guide, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+  lyricsViewRef.current = lyricsView
   const tappedLines = lyricsView.lines.filter((_, index) => typeof lyrics.times[index] === 'number').length
   const lyricsTiming = !tappedLines ? 'estimated' : tappedLines === lyricsView.lines.length ? 'tapped' : 'partly'
   const karaoke = lyrics.karaoke && lyricsView.lines.length ? lyricsView : undefined
@@ -875,8 +1011,8 @@ export function Studio() {
   }, [])
   const playFrom = useCallback((seconds: number) => { seek(seconds); void play() }, [seek, play])
   useEffect(() => {
-    publishStudioStatus({ ready: audioReady, playing, recording, genre: project.genre, bpm: project.bpm, tracks: project.tracks.length, armedTrack: armedTrack(project)?.name })
-  }, [audioReady, playing, recording, project])
+    publishStudioStatus({ ready: audioReady, playing, recording, genre: project.genre, bpm: project.bpm, tracks: project.tracks.length, armedTrack: armedTrack(project)?.name, singing: view === 'sing' && Boolean(project.sing) && !settingUp, hasTake: Boolean(project.sing && voiceTrack(project)?.clips.length) })
+  }, [audioReady, playing, recording, project, view, settingUp])
 
   // Keyboard: Space plays/stops, R records.
   useEffect(() => {
@@ -923,12 +1059,12 @@ export function Studio() {
 
   if (view === 'sing') {
     return (
-      <div className="space-y-5">
+      <div className="space-y-5 pb-24">
         {(!project.sing || settingUp) && viewSwitch}
         {messages}
         {!project.sing || settingUp ? (
           <>
-            <SingSetup genre={project.genre} busy={busy} failed={error} onStart={(request) => void setUpSong(request)}
+            <SingSetup genre={project.genre} busy={busy} failed={error} handed={handed} onStart={(request) => void setUpSong(request)}
               onStop={project.sing && <button type="button" onClick={() => setSettingUp(false)} className="mt-4 text-sm font-bold text-primary underline underline-offset-4">Back to {project.name}</button>} />
           </>
         ) : (
@@ -943,6 +1079,7 @@ export function Studio() {
             micLevel={levels.mic}
             micOpen={micOpen}
             canUndo={undoTakes.length > 0}
+            undoIsFix={Boolean(undoTakes.at(-1)?.sound)}
             exported={sameParts(exportedMix, mixParts(project))}
             getPosition={getPosition}
             getPitch={getPitch}

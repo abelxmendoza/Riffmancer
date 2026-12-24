@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { VocalAsk } from '../studio/vocalCheck'
 import type { SongStory } from '../song/spec'
 
 /**
@@ -21,6 +22,10 @@ export type MessageAction =
   | { kind: 'ask'; label: string; text: string }
   /** Use a recording from the record button for a job (purpose from components/audio/addAudioBus). */
   | { kind: 'audio'; label: string; purpose: string }
+  /** Something to do with the voice just recorded in sing mode. */
+  | { kind: 'vocal'; label: string; ask: VocalAsk }
+  /** An attached recording is your own vocal: put it on the vocal track. */
+  | { kind: 'myVocal'; label: string }
   /** Show every job for a recording (the Add audio dialog). */
   | { kind: 'audioMore'; label: string }
 
@@ -38,6 +43,8 @@ export interface FretMessage {
   lyrics?: string[]
   /** Buttons under the reply. */
   actions?: MessageAction[]
+  /** Worth showing above the bar when the chat is closed, like what Fret thought of a take. */
+  peek?: boolean
   /** Set once an action was used, so the buttons show what happened. */
   done?: string
 }

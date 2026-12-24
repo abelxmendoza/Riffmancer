@@ -125,5 +125,3 @@ button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible
   padding: .5rem .75rem; font-size: .875rem; line-height: 1.25rem; color: rgb(254 202 202);
 }
 
-/* Sing mode keeps the bottom of the window for the record button. */
-body[data-sing] .chat-bar { display: none; }

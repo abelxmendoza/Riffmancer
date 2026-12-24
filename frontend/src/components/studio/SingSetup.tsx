@@ -52,7 +52,7 @@ function StepPage({ title, intro, children, back, next }: { title: string; intro
  * The way in to sing mode: write a song, make it in Suno, bring the files back. Each step does what it
  * can by itself, and people who already have a song go straight to the files.
  */
-export function SingSetup({ genre: startGenre, busy, failed, onStart, onStop }: { genre: string; busy?: string; /** Changes when a setup fails, so it isn't retried by itself. */ failed?: string; onStart: (request: SingRequest) => void; onStop?: ReactNode }) {
+export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, onStop }: { /** Files given to Fret for a new song. */ handed?: File[]; genre: string; busy?: string; /** Changes when a setup fails, so it isn't retried by itself. */ failed?: string; onStart: (request: SingRequest) => void; onStop?: ReactNode }) {
   const [step, setStep] = useState<SingStep | undefined>()
   const [draft, setDraft] = useState<SongDraft>(() => loadDraft(startGenre))
   const change = (changes: Partial<SongDraft>) => setDraft((current) => { const next = { ...current, ...changes }; saveDraft(next); return next })
@@ -117,6 +117,8 @@ export function SingSetup({ genre: startGenre, busy, failed, onStart, onStop }: 
     else if (id) void getWords({ id })
     setFiles((current) => [...current.filter((old) => !good.some((file) => file.name === old.name)), ...good])
   }
+
+  useEffect(() => { if (handed?.length) { setStep(2); void take(handed) } }, [handed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const id = sunoIdFrom(link)
