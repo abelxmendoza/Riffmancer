@@ -3,6 +3,7 @@ import { BandShow } from './art/BandShow'
 import { GenrePoster, hasPoster } from './art/GenrePoster'
 import { Logo3D } from './art/Logo3D'
 import { CrowdArt, LearnArt, MakeArt, RecordArt, SingArt, StemsArt } from './art/Scenes'
+import { DawCards } from './ui/Daws'
 import { SUNO_PRICING_URL, SunoLinks } from './ui/SunoLinks'
 import { dispatchSongPrompt, dispatchStudio, openAssistant } from '../assistant/bus'
 import { GENRES } from '../beatmaker/genres'
@@ -145,7 +146,7 @@ export function Landing() {
             </div>
           ))}
         </div>
-        <p className="mt-4 max-w-3xl text-sm leading-6 text-foreground/60">Works with USB and Bluetooth MIDI keyboards. Exports WAV, stems and MIDI for any DAW. Your audio stays on your device. *Needs the Riffmancer server running on your computer.</p>
+        <p className="mt-4 max-w-3xl text-sm leading-6 text-foreground/60">Works with USB and Bluetooth MIDI keyboards. Your audio stays on your device. *Needs the Riffmancer server running on your computer.</p>
       </section>
 
       <section aria-labelledby="genres-title">
@@ -161,6 +162,13 @@ export function Landing() {
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-bold text-primary underline underline-offset-4">{MORE_GENRES.length} more kinds of metal, rock and beats</summary>
           <div className="mt-3"><GenreLinks genres={MORE_GENRES} /></div>
         </details>
+      </section>
+
+      <section aria-labelledby="daw-title">
+        <h2 id="daw-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">Finish it in a real DAW</h2>
+        <p className="mb-6 mt-3 max-w-3xl text-lg leading-8 text-foreground/80">Riffmancer isn’t a DAW (yet). That’s the software people use to record, mix and polish a finished song, and there are already great ones. Export your stems and MIDI from here, then take them into one of these.</p>
+        <DawCards />
+        <p className="mt-4 max-w-3xl text-sm leading-6 text-foreground/70">Any other DAW works too. These are independent apps, not partners or sponsors.</p>
       </section>
 
       <section aria-labelledby="demo-title">
