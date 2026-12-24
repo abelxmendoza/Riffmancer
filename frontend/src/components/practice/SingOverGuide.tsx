@@ -1,3 +1,4 @@
+import { SUNO_URL } from '../ui/SunoLinks'
 import { useEffect, useRef, useState } from 'react'
 import { decodeAudioBlobToMono } from '../../audio/decodeBlob'
 import { lyricLines, timeLyrics } from '../../practice/lyricTiming'
@@ -131,7 +132,7 @@ export function SingOverGuide({ project, separationJob, uploading = false, onImp
           <p className="mt-1 text-sm leading-6 text-foreground/60">Make a song with vocals in Suno, bring it here, and sing your own take over the band with the words in front of you.</p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <a href="https://suno.com/create" target="_blank" rel="noreferrer" className="rounded-full border border-foreground/15 px-4 py-2 text-xs font-black text-foreground/80 hover:border-primary hover:text-foreground">Make a song in Suno ↗</a>
+          <a href={SUNO_URL} target="_blank" rel="noreferrer" className="rounded-full border border-foreground/15 px-4 py-2 text-xs font-black text-foreground/80 hover:border-primary hover:text-foreground">Make a song in Suno ↗</a>
           <label className="flex items-center gap-2 text-[11px] font-bold text-foreground/60">
             <input type="checkbox" checked={auto} onChange={toggleAuto} className="accent-[var(--color-primary)]" />
             Do the steps for me

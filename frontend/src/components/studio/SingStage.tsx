@@ -7,6 +7,7 @@ import { clock } from '../../studio/timing'
 import { Slider } from '../beatmaker/Slider'
 import { Menu } from '../ui/Menu'
 import { PlayButton } from '../ui/PlayButton'
+import { SUNO_STUDIO_URL } from '../ui/SunoLinks'
 import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
 
@@ -172,6 +173,7 @@ export function SingStage(props: SingStageProps) {
             { label: 'My vocal for Suno', hint: 'Your voice with effects, in time with the stems', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
             { label: 'My vocal, no effects', hint: 'For mixing somewhere else', onClick: () => props.onExport('dryVocal'), disabled: Boolean(busy) || !takes.length },
             { label: 'Finished song', hint: 'The band and your voice, without the AI singer', onClick: () => props.onExport('mix'), disabled: Boolean(busy) },
+            { label: 'Open Suno Studio', hint: 'Drop your exported vocal in there, in a new tab', onClick: () => { window.open(SUNO_STUDIO_URL, '_blank', 'noopener') } },
           ]} />
         </div>
       </div>
