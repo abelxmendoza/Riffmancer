@@ -261,6 +261,8 @@ export type VocalAsk =
   | { kind: 'fix'; fix: VocalFix | 'all' }
   | { kind: 'sound'; what: 'reverb' | 'echo' | 'grit' | 'width' | 'bright' | 'level'; up: boolean; off?: boolean }
   | { kind: 'match' }
+  /** One finished vocal made from the picked lines. */
+  | { kind: 'finish'; amount?: 'light' | 'medium' | 'tight' }
   | { kind: 'undo' }
   /** Sing one line again: the one you're on when none is named. */
   | { kind: 'redo'; line?: number }
@@ -310,6 +312,10 @@ function parseLineAsk(input: string): VocalAsk | undefined {
 export function parseVocalAsk(input: string): VocalAsk | undefined {
   const text = input.toLowerCase().trim()
   if (/^(undo|put (it|that) back|go back|revert)\b/.test(text)) return { kind: 'undo' }
+  if (/\b(finish|polish|perfect)\b.*\b(vocals?|voice|singing|takes?|recording)\b|\bmake (it|them|my takes?|my vocals?|the lines) (all )?(fit|sound finished|sound professional)\b/.test(text)) {
+    const amount = /\b(light(ly)?|subtle|gentle|a little|natural)\b/.test(text) ? 'light' : /\b(tight(ly)?|perfect|hard|as close)\b/.test(text) ? 'tight' : undefined
+    return amount ? { kind: 'finish', amount } : { kind: 'finish' }
+  }
   const line = parseLineAsk(input)
   if (line) return line
   if (/\bhow (did|do|was|were|is|does)\b.*\b(i|my|that|it|take|vocals?|voice)\b/.test(text) && !/\bfix\b|\blatency\b/.test(text)) return { kind: 'listen' }

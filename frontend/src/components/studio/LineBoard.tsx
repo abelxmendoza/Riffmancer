@@ -4,6 +4,7 @@ import { lineIdeas, linePrompt, sameLines, type LineIdeas } from '../../studio/l
 import type { StudioProject } from '../../studio/project'
 import { voiceTrack } from '../../studio/singMode'
 import { clock } from '../../studio/timing'
+import { takeColor } from './takeColors'
 import { lineSyllables } from '../../lyrics/lineDoctor'
 import { loadDict, type Dict } from '../../lyrics/words'
 
@@ -94,9 +95,9 @@ export function LineBoard(props: LineBoardProps) {
                       const picked = !take.old && best?.pass === take.pass
                       const about = [take.old ? 'old words' : describeScore(take.score), picked ? 'best by estimate' : ''].filter(Boolean).join(', ')
                       return (
-                        <button key={take.pass.take.id} type="button" aria-pressed={on} aria-label={`Take ${number}${about ? `, ${about}` : ''}`} title={about ? `Take ${number}: ${about}` : `Take ${number}`} disabled={busy}
+                        <button key={take.pass.take.id} type="button" aria-pressed={on} aria-label={`Take ${number}${about ? `, ${about}` : ''}`} title={about ? `Take ${number}: ${about}` : `Take ${number}`} disabled={busy} style={on ? { backgroundColor: takeColor(number - 1) } : { boxShadow: `inset 0 0 0 2px ${takeColor(number - 1)}66` }}
                           onClick={() => props.onChooseTake(index, take.pass.take.id)}
-                          className={`h-9 min-w-9 rounded-full px-2 text-sm font-black transition-colors disabled:opacity-50 ${on ? 'bg-primary text-background' : 'bg-foreground/10 text-foreground/75 hover:bg-foreground/20'} ${take.old ? 'line-through' : ''}`}>
+                          className={`h-9 min-w-9 rounded-full px-2 text-sm font-black transition-colors disabled:opacity-50 ${on ? 'text-black' : 'bg-foreground/10 text-foreground/75 hover:bg-foreground/20'} ${take.old ? 'line-through' : ''}`}>
                           {number}{picked && <span aria-hidden> ★</span>}
                         </button>
                       )

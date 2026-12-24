@@ -1,4 +1,5 @@
 import { DELAY_LABELS, NATURAL, type DelayTime, type VocalChain } from '../presets'
+import { fft } from './fft'
 import { sanitizeChain } from '../vocalSound'
 
 /**
@@ -63,29 +64,7 @@ function biquad(input: Float32Array, sampleRate: number, type: 'highpass' | 'low
   return out
 }
 
-/** In-place radix-2 FFT. */
-export function fft(re: Float64Array, im: Float64Array) {
-  const n = re.length
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1
-    for (; j & bit; bit >>= 1) j ^= bit
-    j ^= bit
-    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]] }
-  }
-  for (let size = 2; size <= n; size <<= 1) {
-    const angle = (-2 * Math.PI) / size
-    for (let start = 0; start < n; start += size) {
-      for (let k = 0; k < size / 2; k++) {
-        const wr = Math.cos(angle * k), wi = Math.sin(angle * k)
-        const a = start + k, b = a + size / 2
-        const tr = re[b] * wr - im[b] * wi
-        const ti = re[b] * wi + im[b] * wr
-        re[b] = re[a] - tr; im[b] = im[a] - ti
-        re[a] += tr; im[a] += ti
-      }
-    }
-  }
-}
+export { fft }
 
 const db = (value: number) => 10 * Math.log10(Math.max(value, 1e-12))
 

@@ -92,6 +92,8 @@ export interface Track {
   automation?: AutoPoint[]
   /** Every take sung over the song. `clips` holds the lines picked from them. */
   passes?: Pass[]
+  /** One finished recording made from the picked lines (studio/finish). It plays while `on` and while the lines it was made from haven't changed. */
+  finish?: { audioId: string; duration: number; amount: 'light' | 'medium' | 'tight'; on: boolean; key: string; said: string[] }
   /** Lines where you chose the take yourself (line → take id); the rest are picked for you. */
   picks?: Record<number, string>
 }
@@ -417,6 +419,7 @@ export function audioIdsIn(project: StudioProject): Set<string> {
   // What plays comes first, so it's the first to load; the takes waiting on the side come after.
   return new Set([
     ...project.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.flatMap(ids))),
+    ...project.tracks.flatMap((track) => (track.finish ? [track.finish.audioId] : [])),
     ...project.tracks.flatMap((track) => (track.passes ?? []).flatMap((pass) => ids(pass.take))),
   ])
 }
@@ -424,6 +427,18 @@ export function audioIdsIn(project: StudioProject): Set<string> {
 /** The audio a take plays: its tuned copy when the track's tuning is on and the copy matches it. */
 export function playableAudioId(track: Pick<Track, 'tune'>, take: Take): string {
   return track.tune && take.tuned?.signature === tuneSignature(track.tune) ? take.tuned.audioId : take.audioId
+}
+
+/** What a finished vocal was made from. Change any of it and the finish is out of date. */
+export const clipsKey = (clips: readonly Clip[]) => clips.map((clip) => [activeTake(clip).audioId, clip.start.toFixed(3), clip.offset.toFixed(3), clipLength(clip).toFixed(3)].join(':')).join('|')
+
+export const finishFits = (track: Track) => Boolean(track.finish && track.clips.length && track.finish.key === clipsKey(track.clips))
+
+/** The clips you hear: your takes, or the finished recording made from them. */
+export function soundingClips(track: Track): Clip[] {
+  const { finish } = track
+  if (!finish?.on || !finishFits(track)) return track.clips
+  return [{ id: `finished-${finish.audioId}`, start: 0, offset: 0, activeTakeId: 'finished', takes: [{ id: 'finished', audioId: finish.audioId, duration: finish.duration, name: 'Finished vocal', createdAt: 0 }] }]
 }
 
 /** Takes on a track that still need tuning for its current settings. */

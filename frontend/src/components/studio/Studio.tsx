@@ -9,7 +9,7 @@ import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
   activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
-  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole,
+  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
@@ -41,6 +41,8 @@ import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
 import { denoise } from '../../studio/denoise'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
 import { addPass, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
+import { describeFinish, type FinishAmount } from '../../studio/finish/finish'
+import { runFinish } from '../../studio/finish/run'
 import { findLine, lineIdeas, sameLines, setLineWords } from '../../studio/lineWords'
 import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, hearVoice, soundChange, tuneFor, type Heard, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
 import { rehearse } from '../../rehearse/open'
@@ -117,7 +119,9 @@ export function Studio() {
   const stopAt = useRef<{ at: number; armed: boolean } | undefined>(undefined)
   const heardAudio = useRef(new Map<string, Heard>())
   /** Opens the list of lines, or the words of one line, on the sing screen. */
-  const [lineAsk, setLineAsk] = useState<{ id: number; line?: number; edit?: boolean }>()
+  const [lineAsk, setLineAsk] = useState<{ id: number; line?: number; edit?: boolean; finish?: boolean }>()
+  /** The AI singer's fader before a comparison turned it up. */
+  const guideWas = useRef<{ mute: boolean; volume: number } | undefined>(undefined)
   const [micOpen, setMicOpen] = useState(false)
   const [exportedMix, setExportedMix] = useState<unknown[]>()
   const [matching, setMatching] = useState(false)
@@ -1075,6 +1079,86 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     return which.length
   }, [])
 
+  /** Makes one finished recording from the picked lines. The takes stay as they are. */
+  const finishMyVocal = useCallback(async (amount: FinishAmount): Promise<string[] | string> => {
+    const session = projectRef.current.id
+    const track = voiceTrack(projectRef.current)
+    if (!track?.clips.length) return 'Record something first, then I can finish it.'
+    if (engineRef.current?.isRecording) return 'Stop recording first.'
+    await stopRef.current()
+    const mono = (buffer: AudioBuffer) => {
+      if (buffer.numberOfChannels === 1) return buffer.getChannelData(0).slice()
+      const out = new Float32Array(buffer.length)
+      for (let c = 0; c < buffer.numberOfChannels; c++) { const channel = buffer.getChannelData(c); for (let i = 0; i < out.length; i++) out[i] += channel[i] / buffer.numberOfChannels }
+      return out
+    }
+    setBusy('Finishing your vocal…')
+    try {
+      const said: string[] = []
+      // The original singer's sound first, unless you've matched it already.
+      if (projectRef.current.sing?.guideId && !track.chain?.match) {
+        const match = await matchOriginal(track).catch(() => undefined)
+        if (match && match.after <= match.before - 0.3) {
+          setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+          projectRef.current = updateTrack(updateChain(projectRef.current, track.id, match.chain), track.id, { volume: 0 })
+          setProject(projectRef.current)
+          said.push(`Sound: matched to the original singer (${match.before.toFixed(1)} dB apart before, ${match.after.toFixed(1)} now).`)
+        }
+      }
+      const current = projectRef.current
+      const guideClip = current.tracks.find((other) => other.id === current.sing?.guideId)?.clips[0]
+      const theirs = guideClip && buffers.current.get(activeTake(guideClip).audioId)
+      const song = songLines()
+      const loaded = new Map<string, Float32Array>()
+      let sampleRate = 0
+      const pieces = track.clips.flatMap((clip) => {
+        const take = activeTake(clip)
+        const buffer = buffers.current.get(take.audioId)
+        if (!buffer) return []
+        sampleRate = buffer.sampleRate
+        const samples = loaded.get(take.id) ?? mono(buffer)
+        loaded.set(take.id, samples)
+        return [{ takeId: take.id, samples, start: clip.start, offset: clip.offset, length: lengthOf(clip), fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }]
+      })
+      if (!pieces.length) return 'Your takes are still loading. Try again in a moment.'
+      const key = clipsKey(track.clips)
+      const duration = projectDuration(current)
+      const { samples, report } = await runFinish({
+        pieces, sampleRate, duration, amount,
+        // The guide has to start with the song for its moments to line up.
+        ...(theirs && guideClip.start === 0 && !guideClip.offset ? { guide: mono(theirs), guideRate: theirs.sampleRate } : {}),
+        notes: current.sing?.notes, windows: song.windows.map((window) => ({ ...window, end: Math.min(window.end, duration) })),
+      }, setBusy)
+      if (projectRef.current.id !== session) return ''
+      const buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate })
+      buffer.copyToChannel(samples, 0)
+      const audioId = newId('audio')
+      await saveAudio(audioId, { kind: 'pcm', sampleRate, channels: [samples] }).catch(() => setError('Your finished vocal plays, but this browser could not save it (storage full?).'))
+      addBuffer(audioId, buffer)
+      const list = [...describeFinish(report, song.lines), ...said]
+      projectRef.current = updateTrack(projectRef.current, track.id, { mute: false, finish: { audioId, duration: buffer.duration, amount, on: true, key, said: list } })
+      setProject(projectRef.current)
+      void saveProject(projectRef.current).catch(() => undefined)
+      return list
+    } catch (reason) {
+      return `I couldn’t finish it: ${reason instanceof Error ? reason.message : 'something went wrong.'} Your takes are fine.`
+    } finally {
+      setBusy(undefined)
+    }
+  }, [addBuffer, matchOriginal, songLines])
+  /** Hear your takes, the finished vocal, or the original singer, from the same spot. */
+  const compare = useCallback((which: 'before' | 'finished' | 'ai') => {
+    const track = voiceTrack(projectRef.current)
+    const guideId = projectRef.current.sing?.guideId
+    if (!track) return
+    const guide = projectRef.current.tracks.find((other) => other.id === guideId)
+    if (which === 'ai' && guide && !track.mute) guideWas.current = { mute: guide.mute, volume: guide.volume }
+    let next = updateTrack(projectRef.current, track.id, { mute: which === 'ai', ...(track.finish && which !== 'ai' ? { finish: { ...track.finish, on: which === 'finished' } } : {}) })
+    if (guide && (which === 'ai' || track.mute)) next = updateTrack(next, guide.id, which === 'ai' ? { mute: false, volume: 0 } : guideWas.current ?? { mute: true })
+    projectRef.current = next
+    setProject(next)
+  }, [])
+
   const handleVocal = useCallback(async (ask: VocalAsk) => {
     const say = (text: string, undo = false) => addBot(text, { peek: true, actions: undo ? [{ kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] : undefined })
     if (ask.kind === 'listen') { hearTake(undefined, true); return }
@@ -1110,6 +1194,13 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     }
     const track = voiceTrack(projectRef.current)
     if (!track?.chain) { say('I need a vocal track first.'); return }
+    if (ask.kind === 'finish') {
+      const result = await finishMyVocal(ask.amount ?? track.finish?.amount ?? 'medium')
+      if (typeof result === 'string') { if (result) say(result); return }
+      setLineAsk({ id: Date.now(), finish: true })
+      addBot('Your vocal’s finished. Compare it with how you sang it, and with the AI singer. These numbers are estimates, so go by ear.', { peek: true, list: result, actions: [{ kind: 'vocal', label: 'Tighter', ask: { kind: 'finish', amount: 'tight' } }, { kind: 'vocal', label: 'Lighter', ask: { kind: 'finish', amount: 'light' } }] })
+      return
+    }
     if (ask.kind === 'best') {
       const passes = passesOf(track)
       if (passes.length < 2) { say(passes.length ? 'You’ve only got one take so far. Sing it again and I’ll pick the best of each line.' : 'Nothing recorded yet. Sing it a couple of times and I’ll pick the best of each line.'); return }
@@ -1180,7 +1271,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       setBusy(undefined)
     }
     say(`Done: ${did.join(', ')}. Your original recording is safe.`, true)
-  }, [changeTrack, changeWords, cleanTake, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
+  }, [changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
   /** A vocal recorded somewhere else, lined up with the song when it's about as long, else at the playhead. */
   const addMyVocal = useCallback(async (audio: Blob, name: string) => {
     const track = voiceTrack(projectRef.current)
@@ -1415,6 +1506,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onRedoLine={redoLine}
             onPlayLine={playLine}
             onLineWords={changeWords}
+            onFinish={(amount) => void handleVocal({ kind: 'finish', amount })}
+            onCompare={compare}
             onExport={(what) => void exportAudio(what)}
             onOtherSong={() => { void stop(); setSettingUp(true) }}
           />
