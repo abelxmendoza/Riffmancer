@@ -1,29 +1,29 @@
 # Riffmancer
 
-**It knows the theory. You bring the taste.** Ask for a song in plain words, or go deep on every note.
+**Make the AI song yours. Sing it, play it, record it.**
+
+A sing-along studio for songs made with AI. Suno writes it, Riffmancer gets you
+performing it, and your DAW finishes it.
 
 > **🚧 Still being built.** Riffmancer is an early work in progress. Read
 > [What's not done yet](#whats-not-done-yet) before relying on it. The same
 > list is in the app at `#/status` (the **Beta** badge in the nav).
 
-Professional DAWs assume you already know music. AI song generators
-solve that by taking the music away from you — type a prompt, get a
-finished song you didn't write, can't edit, and can't perform.
-Riffmancer is the middle path: pick a genre, press play, and a backing
-band starts. Play anything on your MIDI keyboard — there are no wrong
-notes, because every key snaps to the song. You're jamming with a band
-that follows you, not programming a spreadsheet.
+AI song generators hand you a finished song with someone else's voice on
+it. Riffmancer helps you take it over:
 
-Fret, the in-app producer, is Riffmancer's own AI: it runs the band
-from plain language ("make a metal beat at 165 bpm", "make the synth
-darker") and generates whole songs from a description — 20+ genres,
-including 10 kinds of metal — that you perform, edit, and own. You
-don't need Suno. Studio records your vocals over the instrumental
-with genre vocal chains, sing-along lyrics included. The Player can
-also pull a finished song from elsewhere apart into vocals, drums,
-bass, and other, so real musicians can rehearse with it — an optional
-extra, never the headline. And everything exports to every DAW
-(below).
+- **Sing it.** Bring the stems, take the AI singer out, and sing with the
+  words and melody on screen. Every take is kept and the best one plays on
+  each line. Change any words you don't like.
+- **Play it.** Bass, guitar, drums and keys written out from the song's own
+  stems, following the real track at any speed.
+- **Record it.** Clean up your voice, match the original singer's sound, and
+  export WAV, MIDI and stems.
+
+No song yet? Fret, the in-app helper, writes one from a description in 20+
+genres. He follows built-in rules and isn't connected to an AI model unless
+you add a key. Riffmancer isn't a DAW: when it's time to mix and master, it
+exports to one.
 
 Local-first by design: everything runs in your browser and on your
 machine, no uploads, no accounts. Genre-native: built for actual

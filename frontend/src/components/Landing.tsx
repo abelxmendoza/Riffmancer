@@ -76,9 +76,10 @@ export function Landing() {
         <div className="grid items-center gap-x-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)]">
           <div className="lg:py-10">
             <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl xl:text-7xl">
-              Raise riffs<br />from the <span className="text-primary">dead.</span>
+              Make the<br />AI song <span className="text-primary">yours.</span>
             </h1>
-            <p className="mt-6 max-w-xl text-xl leading-8 text-foreground/80">Take a song you made with AI in Suno and make it yours. Sing it in your own voice, then teach it to your band.</p>
+            <p className="mt-6 text-2xl font-black text-foreground sm:text-3xl">Sing it, play it, record it.</p>
+            <p className="mt-3 max-w-xl text-xl leading-8 text-foreground/80">Riffmancer is a sing-along studio for songs made with AI. Bring one from Suno, take the AI singer out, and put yourself and your band in.</p>
             <SunoLinks className="mt-7" />
           </div>
           <Logo3D className="order-first mx-auto max-w-[min(600px,92vw)] lg:order-none" />
@@ -98,7 +99,7 @@ export function Landing() {
 
       <section aria-labelledby="suno-title" className="rounded-[2rem] bg-surface px-6 py-10 sm:px-10">
         <h2 id="suno-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">New to Suno?</h2>
-        <p className="mt-3 max-w-2xl text-lg leading-8 text-foreground/80">Suno is a website that makes songs with AI. It isn’t part of Riffmancer, but the two work well together: Suno makes the song, and Riffmancer helps you and your band play it.</p>
+        <p className="mt-3 max-w-2xl text-lg leading-8 text-foreground/80">Suno is a website that makes songs with AI. It isn’t part of Riffmancer, but the two work well together: Suno writes it, and Riffmancer gets you performing it.</p>
         <ol className="mt-8 grid gap-8 md:grid-cols-3">
           {SUNO_STEPS.map(({ title, body, Art }, index) => (
             <li key={title} className="group">
@@ -169,7 +170,7 @@ export function Landing() {
 
       <section aria-labelledby="daw-title">
         <h2 id="daw-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">Finish it in a real DAW</h2>
-        <p className="mb-6 mt-3 max-w-3xl text-lg leading-8 text-foreground/80">Riffmancer isn’t a DAW (yet). That’s the software people use to record, mix and polish a finished song, and there are already great ones. Export your stems and MIDI from here, then take them into one of these.</p>
+        <p className="mb-6 mt-3 max-w-3xl text-lg leading-8 text-foreground/80">Suno writes it, Riffmancer gets you performing it, and a DAW finishes it. Riffmancer isn’t a DAW (yet): that’s the software people use to record, mix and polish a finished song, and there are already great ones. Export your stems and MIDI from here, then take them into one of these.</p>
         <DawCards />
         <p className="mt-4 max-w-3xl text-sm leading-6 text-foreground/70">Any other DAW works too. These are independent apps, not partners or sponsors.</p>
       </section>
