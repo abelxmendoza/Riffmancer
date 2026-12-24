@@ -3,10 +3,11 @@ import { RecordArt, StemsArt } from '../art/Scenes'
 
 export const SUNO_URL = 'https://suno.com/create'
 export const SUNO_STUDIO_URL = 'https://suno.com/studio'
+export const SUNO_PRICING_URL = 'https://suno.com/pricing'
 
 const LINKS = [
   { href: SUNO_URL, name: 'Suno', does: 'Make the song', Art: RecordArt },
-  { href: SUNO_STUDIO_URL, name: 'Suno Studio', does: 'Get its stems', Art: StemsArt },
+  { href: SUNO_STUDIO_URL, name: 'Suno Studio', does: 'Edit and split it', Art: StemsArt },
 ]
 
 /**

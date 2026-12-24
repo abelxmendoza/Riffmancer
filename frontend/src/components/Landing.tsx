@@ -2,8 +2,8 @@ import type { ComponentType } from 'react'
 import { BandShow } from './art/BandShow'
 import { GenrePoster, hasPoster } from './art/GenrePoster'
 import { Logo3D } from './art/Logo3D'
-import { CrowdArt, LearnArt, MakeArt, SingArt } from './art/Scenes'
-import { SunoLinks } from './ui/SunoLinks'
+import { CrowdArt, LearnArt, MakeArt, RecordArt, SingArt, StemsArt } from './art/Scenes'
+import { SUNO_PRICING_URL, SunoLinks } from './ui/SunoLinks'
 import { dispatchSongPrompt, dispatchStudio, openAssistant } from '../assistant/bus'
 import { GENRES } from '../beatmaker/genres'
 import { tilt } from '../lib/motion'
@@ -14,6 +14,13 @@ const STARTS: { route: Route; title: string; body: string; Art: ComponentType; s
   { route: 'studio', title: 'Sing it', body: 'Your voice instead of the AI singer, with the words and melody on screen. Fret matches the original sound and cleans you up.', Art: SingArt, sing: true },
   { route: 'learn', title: 'Learn it', body: 'Tab, notes and drums for each of you, following the real track. Slow it down, loop it, then take the player’s place.', Art: LearnArt },
   { route: 'create', title: 'Make one', body: 'No song yet? Tell Fret a genre and a feeling, and he writes one your band can play.', Art: MakeArt },
+]
+
+/** Suno for people who have never heard of it. Checked against suno.com/pricing in December 2026. */
+const SUNO_STEPS: { title: string; body: string; Art: ComponentType }[] = [
+  { title: 'Describe a song', body: 'Type an idea, or paste your own lyrics. Suno makes the whole song: singer, band and all.', Art: RecordArt },
+  { title: 'Download it in pieces', body: 'Suno can split a song into separate tracks called stems: vocals, drums, bass and so on.', Art: StemsArt },
+  { title: 'Bring them here', body: 'Take the AI singer out and sing it yourself, or learn the parts and play it for real.', Art: SingArt },
 ]
 
 interface Tool { name: string; does: string; route: Route; prompt?: string; sing?: boolean }
@@ -68,7 +75,7 @@ export function Landing() {
             <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl xl:text-7xl">
               Raise riffs<br />from the <span className="text-primary">dead.</span>
             </h1>
-            <p className="mt-6 max-w-xl text-xl leading-8 text-foreground/80">Take a song from Suno and make it yours. Sing it in your own voice, then teach it to your band.</p>
+            <p className="mt-6 max-w-xl text-xl leading-8 text-foreground/80">Take a song you made with AI in Suno and make it yours. Sing it in your own voice, then teach it to your band.</p>
             <SunoLinks className="mt-7" />
           </div>
           <Logo3D className="order-first mx-auto max-w-[min(600px,92vw)] lg:order-none" />
@@ -84,6 +91,21 @@ export function Landing() {
             </a>
           ))}
         </div>
+      </section>
+
+      <section aria-labelledby="suno-title" className="rounded-[2rem] bg-surface px-6 py-10 sm:px-10">
+        <h2 id="suno-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">New to Suno?</h2>
+        <p className="mt-3 max-w-2xl text-lg leading-8 text-foreground/80">Suno is a website that makes songs with AI. It isn’t part of Riffmancer, but the two work well together: Suno makes the song, and Riffmancer helps you and your band play it.</p>
+        <ol className="mt-8 grid gap-8 md:grid-cols-3">
+          {SUNO_STEPS.map(({ title, body, Art }, index) => (
+            <li key={title} className="group">
+              <span className="block h-28 w-36 overflow-hidden"><Art /></span>
+              <h3 className="mt-4 text-xl font-black text-foreground">{index + 1}. {title}</h3>
+              <p className="mt-1 max-w-sm leading-7 text-foreground/70">{body}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-8 max-w-3xl leading-7 text-foreground/70">Suno is free to try, but downloading songs and stems takes one of its paid plans. <a href={SUNO_PRICING_URL} target="_blank" rel="noreferrer" className="font-bold text-primary underline underline-offset-4">See Suno’s plans<span className="sr-only"> (new tab)</span></a>. Don’t want Suno? <a href={hrefFor('create')} className="font-bold text-primary underline underline-offset-4">Fret can write you a song</a> for free, without a singer.</p>
       </section>
 
       <section aria-labelledby="band-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
