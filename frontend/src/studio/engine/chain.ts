@@ -1,5 +1,6 @@
 import * as Tone from 'tone'
 import { DriveStage } from '../../beatmaker/engine/DriveStage'
+import { MATCH_BANDS } from '../analysis/singerMatch'
 import { delaySeconds, type MasterChain, type VocalChain } from '../presets'
 
 /**
@@ -18,6 +19,7 @@ export class VocalChainNode {
   private readonly highCut = new Tone.Filter({ type: 'lowpass', frequency: 20000, rolloff: -12 })
   private readonly eq = new Tone.EQ3({ low: 0, mid: 0, high: 0, lowFrequency: 250, highFrequency: 4000 })
   private readonly midBell = new Tone.Filter({ type: 'peaking', frequency: 1500, Q: 0.9, gain: 0 })
+  private readonly match = MATCH_BANDS.map((frequency, band) => new Tone.Filter({ type: band === 0 ? 'lowshelf' : band === MATCH_BANDS.length - 1 ? 'highshelf' : 'peaking', frequency: band === 0 ? 170 : band === MATCH_BANDS.length - 1 ? 7700 : frequency, Q: 1.1, gain: 0 }))
   private readonly comp = new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.01, release: 0.15, knee: 6 })
   private readonly deesser = new Tone.MultibandCompressor({ lowFrequency: 200, highFrequency: 5500, low: { ratio: 1, threshold: 0 }, mid: { ratio: 1, threshold: 0 }, high: { ratio: 1, threshold: 0 } })
   private readonly drive = new DriveStage()
@@ -38,7 +40,7 @@ export class VocalChainNode {
   private reverbPreDelay = 0.02
 
   constructor(chain: VocalChain, bpm: number) {
-    this.input.chain(this.gate, this.lowCut, this.highCut, this.eq, this.midBell, this.comp, this.deesser, this.drive.input)
+    this.input.chain(this.gate, this.lowCut, this.highCut, this.eq, this.midBell, ...this.match, this.comp, this.deesser, this.drive.input)
     this.drive.output.connect(this.dry)
     this.drive.output.chain(this.octave, this.octaveGain)
     this.drive.output.chain(this.doubleLeft, this.doubleLeftPan, this.doubleGain)
@@ -63,6 +65,7 @@ export class VocalChainNode {
     this.eq.high.value = chain.high
     this.midBell.frequency.value = chain.midFreq
     this.midBell.gain.value = chain.mid
+    this.match.forEach((band, index) => { band.gain.value = chain.match?.[index] ?? 0 })
     this.comp.threshold.value = chain.compThreshold
     this.comp.ratio.value = chain.compRatio
     this.comp.attack.value = chain.compAttack
@@ -92,7 +95,7 @@ export class VocalChainNode {
   }
 
   dispose() {
-    for (const node of [this.input, this.gate, this.lowCut, this.highCut, this.eq, this.midBell, this.comp, this.deesser, this.drive, this.dry, this.octave, this.octaveGain, this.doubleLeft, this.doubleRight, this.doubleLeftPan, this.doubleRightPan, this.doubleGain, this.sum, this.chorus, this.delay, this.pingPong, this.reverb, this.output]) node.dispose()
+    for (const node of [this.input, this.gate, this.lowCut, this.highCut, this.eq, this.midBell, ...this.match, this.comp, this.deesser, this.drive, this.dry, this.octave, this.octaveGain, this.doubleLeft, this.doubleRight, this.doubleLeftPan, this.doubleRightPan, this.doubleGain, this.sum, this.chorus, this.delay, this.pingPong, this.reverb, this.output]) node.dispose()
   }
 }
 

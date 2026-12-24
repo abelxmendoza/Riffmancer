@@ -6,20 +6,24 @@ import { respondSong } from '../assistant/songBrain'
 
 describe('build status', () => {
   it('lists every section with items', () => {
-    expect(STATUS_SECTIONS.map((section) => section.id)).toEqual(['untested', 'sound', 'setup', 'limits', 'missing'])
+    expect(STATUS_SECTIONS.map((section) => section.id)).toEqual(['new', 'untested', 'setup', 'limits', 'missing'])
     for (const section of STATUS_SECTIONS) expect(section.items.length).toBeGreaterThan(0)
   })
 
   it('names the services that need setup', () => {
     const checks = STATUS_SECTIONS.flatMap((section) => section.items).map((item) => item.check).filter(Boolean)
-    expect(checks).toEqual(['liveAi', 'freesound', 'firecrawl', 'stemServer'])
+    expect(checks).toEqual(['stemServer', 'liveAi', 'freesound', 'firecrawl'])
   })
 
-  it('covers the metal kinds, Next, sing-along, Library and DAW pack honestly', () => {
+  it('stays honest about what matters', () => {
     const text = STATUS_SECTIONS.flatMap((section) => section.items).map((item) => `${item.title} ${item.detail}`).join(' ')
-    for (const phrase of ['Ten metal kinds', 'thrash', 'djent', 'not been checked by ear', 'Next song', 'sing-along', 'estimated', 'Library', 'DAW export pack', 'Ableton Live', 'FL Studio', 'Audacity', 'GarageBand', 'Reaper', 'no .als or .flp', 'rule-based', 'Suno']) {
-      expect(text.toLowerCase()).toContain(phrase.toLowerCase())
-    }
+    for (const phrase of ['simulated input', 'Real mics', 'estimates', 'by ear', 'real DAW', 'stays in this browser', 'not AI audio', 'Suno']) expect(text).toContain(phrase)
+  })
+
+  it('stays short enough to read', () => {
+    const items = STATUS_SECTIONS.flatMap((section) => section.items)
+    expect(items.length).toBeLessThanOrEqual(20)
+    for (const item of items) expect(item.detail.length).toBeLessThanOrEqual(140)
   })
 
   it('has its own page', () => {

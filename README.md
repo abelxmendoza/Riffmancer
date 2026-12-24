@@ -46,33 +46,15 @@ Riffmancer is a local-first music workstation with seven pages, and Fret, a chat
 
 ## What's not done yet
 
-Riffmancer is still being built. To be upfront about where it stands
-(as of December 13, 2026):
+Riffmancer works, but it's early (as of December 23, 2026).
 
-**Not tried with real gear or real songs yet.** Everything below was
-tested only in automated tests with simulated input.
-
-- MIDI keyboards: simulated key presses only. Needs Chrome or Edge.
-- Microphones: Studio and Riff Lab recording were tested with a fake mic only.
-- Real instruments: Riff Lab note and tab detection was tested on computer-made audio.
-- Sing a Suno song (Studio): tried with one real Suno song and a fake mic. Line times, the melody lane and the copied vocal sound are estimates. Fetching lyrics reads the song's public Suno page (`frontend/api/suno.ts`), so it breaks if Suno changes that page.
-- Real songs: "make one like a song you love", copying a song's vocal or
-  instrument sound, muting vocals and stems to MIDI were tested on
-  computer-made audio. Tempo, key and sound are estimates.
-- Pitch correction (autotune) in the Studio: tested on computer-made tones, not a real voice.
-- Take editing (split to comp, trims, fades): tested with a fake mic only.
-- Jam with Fret (Riff Lab: play bass, guitar or keys into the mic and Fret finds your tempo, key and riff, then drums and a second part play along and follow your energy and riff changes; or tell Fret "jam with me on bass"): tested only with a recorded test riff through a fake mic.
-- 3D band view (drums, bass, guitar and keys on Create and Keys that move with every note; lights only with reduced motion): checked in a headless browser only.
-- Volume automation (the A lane on each Studio track, Fret "fade the song out at the end" or "duck the beat 6 dB from 0:40 to 0:55"): tested with a fake mic only.
-- Electric guitar tunings and amps: checked in tests, not by ear.
-- Attachments in Fret's chat (audio, video, lyric sheets, links): tested with small test files;
-  link audio (YouTube, SoundCloud, Bandcamp) needs the local server with `pip install -e '.[links]'` and was tested against a stand-in.
-- Phones and tablets: layouts fit, but sound, recording and MIDI are unchecked.
-
-**Sound and mixing.** Instrument levels have not been balanced by ear.
-30 recorded instruments are bundled; others load from a free online
-library on demand and are unchecked. Songs are notes played by built-in
-instruments, not AI-generated audio.
+- **Real gear:** MIDI keyboards, instruments and phones have only been tested with simulated input. Real mics have barely been tried.
+- **Real songs:** one real Suno song has been through Sing and Learn. Everything else was tested on computer-made audio.
+- **Estimates:** tempo, key, notes, tabs, lyric timing, pitch and copied sounds are worked out from audio. Trust your ears over them.
+- **Sound:** instruments, amps, drums and effects haven't been balanced by ear. Songs are notes played by built-in instruments, not AI audio.
+- **Exports:** the DAW pack hasn't been opened in a real DAW yet.
+- **Links:** audio from YouTube, SoundCloud and Bandcamp needs the local server with `pip install -e '.[links]'`, and was tested against a stand-in.
+- **Suno lyrics:** sing mode reads the song's public Suno page (`frontend/api/suno.ts`), so it breaks if Suno changes it. Pasting them always works.
 
 **Needs setup.** These are off until someone adds them:
 
@@ -143,11 +125,17 @@ Import an instrumental, arm a vocal track, put on headphones and hit Record (or 
 
 **Or bring songs from elsewhere (optional):** if you already have a song from Suno (or Udio, or any AI song generator), download it as WAV or MP3, import it into the Player for stem separation, rehearse in Live Mode with your part muted, turn stems into MIDI, sing along with lyrics in the Studio, then export the DAW pack. Only import songs you have the rights to use; your Suno plan terms govern commercial use of songs you generate there.
 
+### Learn a Suno song with your band
+
+**Learn → Your part** turns a song's stems into parts people can play. Drop in the stems zip (songs you set up to sing are already there), pick Bass, Guitar, Drums, Keys or Synth, and the tab, notes or drum grid scrolls with the real track. Turn the recorded player down or off, slow it to 50% at the same pitch, loop a section, and use your own recorded vocal in place of the AI singer. Tap a note to fix it. Print the part, or save it as text or MIDI.
+
+It all runs in the browser. Notes come from Spotify's Basic Pitch (Apache-2.0), beats, drums and fingering from our own code in `frontend/src/rehearse/`. Everything it works out is an estimate.
+
 ### Sing a Suno song
 
 The page walks you through six steps: write, make it in Suno, add the files, check your mic, sing, export. **Start from an idea** gives you a prompt for any AI chatbot, then sorts its reply into the title, style and lyrics Suno asks for. You paste those into Suno, or copy the instructions for a Claude that can use your browser. **I have a Suno song** skips to the files. Setup starts by itself once the stems and lyrics are in, and one bar always shows the next thing to do.
 
-Fret sits at the bottom and listens to each take: level, background noise, timing, pitch and harsh S sounds, all measured in your browser. Tap a fix, or type "clean up my vocals", "fix my timing", "less reverb" or "undo". You can also attach a vocal you recorded somewhere else. Your original recording is never changed.
+Fret sits at the bottom and listens to each take: level, background noise, timing, pitch and harsh S sounds, all measured in your browser. **Match the original singer** plays your take through the effects, compares it with the same lines on the AI vocal, and adjusts tone, compression, reverb and level until they're close (the idea is from ST-ITO, Steinmetz et al., 2024; the code is ours). Noise removal learns the room from the quiet parts of your take. Tap a fix, or type "clean up my vocals", "fix my timing", "less reverb" or "undo". You can also attach a vocal you recorded somewhere else. Your original recording is never changed.
 
 Running Riffmancer on your own computer, a `song/song.json` next to the app (`title`, `genre`, `files`, `lyrics`) loads that song by itself. Only looked for on localhost.
 

@@ -1,0 +1,340 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { bassUnderBeats, findDownbeat, onsetBands, trackBeats } from '../../rehearse/beats'
+import { DRUMS, readDrums, type DrumHit } from '../../rehearse/drums'
+import { drumPaper, keyText, noteName, notesPaper, partMidi, tabPaper, type PaperInfo } from '../../rehearse/paper'
+import { cleanBass, cleanChords, nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
+import { analyzeSong } from '../../song/listen'
+import { myVoice } from '../../rehearse/voice'
+import { RehearsalPlayer, type Fader } from '../../rehearse/player'
+import { addInto, decodeMono, listStems, playingSeconds, RATE, threeTracks, type StemSource } from '../../rehearse/stems'
+import { loadGrid, loadPart, saveGrid, savePart, type RehearsalSong, type SavedGrid, type SavedPart } from '../../rehearse/store'
+import { getTuning, suggestTuning, TUNINGS } from '../../riff/tab'
+import { hrefFor } from '../../lib/route'
+import { dispatchStudio } from '../../assistant/bus'
+import { Slider } from '../beatmaker/Slider'
+import { Menu } from '../ui/Menu'
+import { PAGE_TITLE, PlayButton } from '../ui/PlayButton'
+import { PartHighway } from './PartHighway'
+
+const SPEEDS = [0.5, 0.65, 0.8, 1]
+const PICK_KEY = 'riffmancer.learn.part'
+const pause = () => new Promise((resolve) => setTimeout(resolve, 20))
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+const small = 'min-h-11 rounded-full border border-foreground/20 px-4 text-sm font-bold text-foreground/85 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
+
+/** The lowest note that isn't a one-off, so a stray doesn't change the tuning. */
+function usualLowest(notes: readonly TimedNote[]): number {
+  const counts = new Map<number, number>()
+  for (const note of notes) counts.set(note.midi, (counts.get(note.midi) ?? 0) + 1)
+  return Math.min(...[...counts].filter(([, count]) => count >= Math.max(2, notes.length * 0.01)).map(([midi]) => midi), 127)
+}
+
+function save(blob: Blob, name: string) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = name
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+}
+
+/** Learn your part of a finished song from its own stems: tab or notes that follow the real track. */
+export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () => void }) {
+  const [stems, setStems] = useState<StemSource[]>([])
+  const [parts, setParts] = useState<PartInfo[]>([])
+  const [part, setPart] = useState<PartInfo>()
+  const [grid, setGrid] = useState<SavedGrid>({ beats: [], downbeat: 0 })
+  const [saved, setSaved] = useState<SavedPart>()
+  const [busy, setBusy] = useState<string>()
+  const [reading, setReading] = useState<number>()
+  const [error, setError] = useState<string>()
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const [levels, setLevels] = useState<Record<Fader, number>>({ band: 100, part: 60, singer: 60 })
+  const [looping, setLooping] = useState<number>()
+  const [selected, setSelected] = useState<number>()
+  const [seconds, setSeconds] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const band = useRef<Float32Array<ArrayBuffer>>(new Float32Array(0))
+  const singer = useRef<Float32Array<ArrayBuffer>>(new Float32Array(0))
+  const player = useRef<RehearsalPlayer>(undefined)
+  const mine = useRef<Float32Array<ArrayBuffer>>(undefined)
+  const [voice, setVoice] = useState<'ai' | 'me'>('ai')
+  const [hasMine, setHasMine] = useState(false)
+  useEffect(() => { void myVoice(song.title).then((found) => { mine.current = found; setHasMine(Boolean(found)) }).catch(() => undefined) }, [song.title])
+  const run = useRef(0)
+  const snares = useRef<number[]>([])
+
+  useEffect(() => {
+    const made = new RehearsalPlayer(setPlaying)
+    player.current = made
+    const timer = window.setInterval(() => { made.tick(); setSeconds(made.position) }, 60)
+    return () => { run.current++; window.clearInterval(timer); made.dispose() }
+  }, [])
+
+  // Open every stem once: the band, the singer, the beats, and which instruments really play.
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        setBusy('Opening the stems…')
+        const list = await listStems(song.files)
+        if (!list.some((stem) => stem.part)) throw new Error('No instrument stems in those files. Add the stems zip from Suno.')
+        const found: { info: PartInfo; seconds: number }[] = []
+        let known = await loadGrid()
+        let pulse: Float32Array | undefined
+        let bottom: Float32Array | undefined
+        for (const [index, stem] of list.entries()) {
+          if (!alive) return
+          setBusy(`Opening the stems (${index + 1} of ${list.length})…`)
+          const samples = await decodeMono(await stem.read())
+          if (stem.voice) { singer.current = addInto(singer.current, samples); continue }
+          band.current = addInto(band.current, samples)
+          if (stem.part) found.push({ info: stem.part, seconds: playingSeconds(samples) })
+          if (stem.part?.kind === 'drums' && !pulse) pulse = samples
+          if (stem.part?.kind === 'bass' && !known) bottom = samples
+          await pause()
+        }
+        if (!alive) return
+        if (!known) {
+          setBusy('Finding the beat…')
+          await pause()
+          const bands = onsetBands(pulse ?? band.current, RATE)
+          if (pulse) snares.current = readDrums(pulse, RATE).filter((hit) => hit.drum === 'snare').map((hit) => hit.time)
+          const heard = analyzeSong({ sampleRate: RATE, channels: [band.current] })
+          const beats = trackBeats(bands.low.map((value, i) => value + bands.mid[i] + bands.high[i]), song.bpm ?? heard.bpm)
+          const gaps = beats.slice(1).map((beat, i) => beat - beats[i]).sort((a, b) => a - b)
+          known = { beats, downbeat: findDownbeat(beats, bands.low, bottom && bassUnderBeats(bottom, RATE, beats), snares.current), bpm: gaps.length ? 60 / gaps[Math.floor(gaps.length / 2)] : heard.bpm, ...(heard.keyConfidence === 'low' ? {} : { root: heard.root, scale: heard.scale }) }
+          void saveGrid(known)
+        }
+        const order = ['Bass', 'Guitar', 'Drums', 'Keys', 'Synth']
+        const real = found.filter((item) => item.seconds >= 8).map((item) => item.info).sort((a, b) => ((order.indexOf(a.name) + 99) % 99) - ((order.indexOf(b.name) + 99) % 99))
+        if (!real.length) throw new Error('Those stems are nearly silent, so there is nothing to learn from them.')
+        setGrid(known)
+        setStems(list)
+        setParts(real)
+        setDuration(band.current.length / RATE)
+        let last: string | null = null
+        try { last = localStorage.getItem(PICK_KEY) } catch { /* private window */ }
+        setPart(real.find((item) => item.name === last) ?? real[0])
+      } catch (reason) {
+        if (alive) setError(reason instanceof Error ? reason.message : 'Could not open that song.')
+      } finally {
+        if (alive) setBusy(undefined)
+      }
+    })()
+    return () => { alive = false; band.current = new Float32Array(0); singer.current = new Float32Array(0) }
+  }, [song])
+
+  // Pick a part: take it out of the band, then read its notes.
+  useEffect(() => {
+    if (!part) return
+    const id = ++run.current
+    const current = () => run.current === id
+    try { localStorage.setItem(PICK_KEY, part.name) } catch { /* private window */ }
+    setSaved(undefined); setSelected(undefined); setReading(undefined); setError(undefined)
+    void (async () => {
+      try {
+        setBusy(`Taking the ${part.name.toLowerCase()} out of the band…`)
+        player.current?.pause()
+        const samples = await decodeMono(await stems.find((stem) => stem.file === part.file)!.read())
+        if (!current()) return
+        const rest = new Float32Array(band.current)
+        for (let i = 0; i < Math.min(rest.length, samples.length); i++) rest[i] -= samples[i]
+        player.current?.load(threeTracks([rest, samples, voice === 'me' && mine.current ? mine.current : singer.current]))
+        setBusy(undefined)
+        const before = await loadPart(part.name)
+        if (!current()) return
+        if (before) { setSaved(before); return }
+        setReading(0)
+        await pause()
+        if (part.kind === 'drums') {
+          const made = { hits: readDrums(samples, RATE) }
+          if (!current()) return
+          setSaved(made); void savePart(part.name, made)
+        } else {
+          const { toModelRate, transcribeSamples } = await import('../../riff/transcribe')
+          const raw = await transcribeSamples(toModelRate([samples], RATE, Infinity), { onProgress: (fraction) => { if (current()) setReading(fraction) } })
+          if (!current()) return
+          const timed = raw.map((note) => ({ start: note.start, end: note.start + note.duration, midi: note.midi, velocity: note.velocity }))
+          const notes = part.kind === 'bass' ? cleanBass(timed) : cleanChords(timed, part.kind === 'guitar' ? 6 : 8)
+          const made: SavedPart = { notes }
+          if (part.kind !== 'keys' && notes.length) made.tuning = suggestTuning({ notes: [{ midi: usualLowest(notes), step: 0, length: 1, velocity: 1 }], bpm: 120, root: 0, scale: 'minor', bars: 1 }, part.kind).id
+          setSaved(made); void savePart(part.name, made)
+          // The bass moves on the one, so it settles where the bars start.
+          if (part.kind === 'bass') setGrid((now) => { const next = { ...now, downbeat: findDownbeat(now.beats, new Float32Array(0), notes, snares.current) }; void saveGrid(next); return next })
+        }
+      } catch (reason) {
+        if (current()) setError(reason instanceof Error ? reason.message : 'Could not read that part.')
+      } finally {
+        if (current()) { setBusy(undefined); setReading(undefined) }
+      }
+    })()
+  }, [part, stems, voice])
+
+  useEffect(() => { for (const fader of ['band', 'part', 'singer'] as const) player.current?.level(fader, (levels[fader] / 100) ** 1.5) }, [levels])
+  useEffect(() => { player.current?.speed(speed) }, [speed])
+
+  const sections = useMemo(() => {
+    const starts = song.lines.flatMap((line, index) => (song.times[index] !== undefined && (!index || line.section !== song.lines[index - 1].section) ? [{ name: line.section.split(/\s[–-]\s/)[0], time: song.times[index] }] : []))
+    // A part starts on its bar line, not on the first word.
+    const ones = grid.beats.filter((_, index) => (((index - grid.downbeat) % 4) + 4) % 4 === 0)
+    const snap = (time: number) => ones.filter((one) => one <= time + 0.35).at(-1) ?? 0
+    const placed = starts.map((start) => ({ ...start, time: snap(start.time) }))
+    if (placed.length && placed[0].time > 4 && !/intro/i.test(placed[0].name)) placed.unshift({ name: 'Intro', time: 0 })
+    return placed.map((start, index) => ({ ...start, end: placed[index + 1]?.time ?? duration }))
+  }, [song, grid, duration])
+  const here = sections.findIndex((section) => seconds >= section.time - 0.05 && seconds < section.end - 0.05)
+  const line = song.times.reduce((found, time, index) => (time <= seconds + 0.05 ? index : found), -1)
+
+  useEffect(() => {
+    const section = looping === undefined ? undefined : sections[looping]
+    if (player.current) player.current.loop = section && { start: section.time, end: section.end }
+  }, [looping, sections])
+
+  const tuning = getTuning(saved?.tuning ?? (part?.kind === 'bass' ? 'bass' : 'standard'))
+  const onStrings = part?.kind === 'bass' || part?.kind === 'guitar'
+  const frets = useMemo(() => (onStrings && saved?.notes ? onTheNeck(saved.notes, tuning) : undefined), [onStrings, saved?.notes, tuning])
+  const shown: TimedNote[] | undefined = frets ?? saved?.notes
+  const picked = selected === undefined ? undefined : shown?.[selected]
+  const empty = saved && !saved.hits?.length && !shown?.length
+
+  const update = (next: SavedPart) => { setSaved(next); if (part) void savePart(part.name, next) }
+  const edit = (change?: Partial<TimedNote>) => {
+    if (!saved || !picked || !shown) return
+    // Edit what's on screen: a note moved an octave to fit the neck stays where it was put.
+    const notes = shown.flatMap((note, index) => (index !== selected ? [strip(note)] : change ? [{ ...strip(note), ...change }] : []))
+    update({ ...saved, notes, edited: true })
+    if (!change) setSelected(undefined)
+  }
+  const strip = ({ start, end, midi, velocity, string, pinned }: TimedNote): TimedNote => ({ start, end, midi, velocity, ...(pinned ? { string, pinned } : {}) })
+
+  const pickedHit = selected === undefined ? undefined : saved?.hits?.[selected]
+  const editHit = (drum?: DrumHit['drum']) => {
+    if (!saved?.hits || selected === undefined) return
+    update({ ...saved, hits: saved.hits.flatMap((hit, index) => (index !== selected ? [hit] : drum ? [{ ...hit, drum }] : [])), edited: true })
+    if (!drum) setSelected(undefined)
+  }
+
+  const go = useCallback((time: number) => { player.current?.seek(time); setSeconds(time) }, [])
+  const toggle = useCallback(() => { const now = player.current; if (!now) return; if (now.playing) now.pause(); else { setSelected(undefined); void now.play().catch(() => setError('The browser blocked the sound. Press play again.')) } }, [])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (event.code !== 'Space' || (target && /^(INPUT|TEXTAREA|SELECT|BUTTON|SUMMARY)$/.test(target.tagName))) return
+      event.preventDefault(); toggle()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [toggle])
+
+  const keyRoot = song.root ?? grid.root
+  const info: PaperInfo = { title: song.title, part: part?.name ?? '', bpm: song.bpm ?? grid.bpm, key: keyRoot === undefined ? undefined : keyText(keyRoot, song.scale ?? grid.scale), beats: grid.beats, downbeat: grid.downbeat, sections }
+  const fileName = `${song.title} - ${part?.name ?? 'part'}`.replace(/[^\p{L}\p{N}\s._-]/gu, '')
+  const paper = () => (saved?.hits ? drumPaper(info, saved.hits) : frets ? tabPaper(info, frets, tuning) : notesPaper(info, saved?.notes ?? []))
+  const print = () => {
+    const sheet = window.open('', '_blank')
+    if (!sheet) { setError('The browser blocked the print page. Allow pop-ups, or save the part instead.'); return }
+    sheet.document.title = fileName
+    const text = sheet.document.createElement('pre')
+    text.style.cssText = 'font: 12px/1.35 ui-monospace, Menlo, monospace; margin: 24px; white-space: pre'
+    text.textContent = paper()
+    sheet.document.body.append(text)
+    sheet.print()
+  }
+  const ready = Boolean(saved) && !empty
+
+  return (
+    <section aria-label="Learn a song" className="space-y-5 pb-28">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE}>{song.title}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className={`${small} inline-flex items-center`}>Sing it</a>
+          <button type="button" onClick={onOther} className={small}>Another song</button>
+          <Menu label="Save my part" items={[
+            { label: 'Print', hint: 'Tab or notes, bar by bar', onClick: print, disabled: !ready },
+            { label: 'Text file', hint: 'To send to your bandmate', onClick: () => save(new Blob([paper()], { type: 'text/plain' }), `${fileName}.txt`), disabled: !ready },
+            { label: 'MIDI', hint: 'Lines up with the stems in any DAW', onClick: () => save(new Blob([partMidi(info, saved?.notes ?? [], saved?.hits, part?.kind === 'bass' ? 33 : part?.kind === 'guitar' ? 29 : 0) as Uint8Array<ArrayBuffer>], { type: 'audio/midi' }), `${fileName}.mid`), disabled: !ready },
+          ]} />
+        </div>
+      </div>
+
+      {parts.length > 0 && (
+        <div role="group" aria-label="Your instrument" className="flex flex-wrap gap-2">
+          {parts.map((item) => <button key={item.file} type="button" aria-pressed={item === part} onClick={() => setPart(item)} className={`min-h-12 rounded-full px-6 text-base font-black transition-colors ${item === part ? 'bg-primary text-background' : 'border border-foreground/20 text-foreground/85 hover:border-primary hover:text-foreground'}`}>{item.name}</button>)}
+        </div>
+      )}
+
+      {error && <p role="alert" className="rounded-2xl border border-red-400/40 bg-red-500/10 px-5 py-3 text-foreground">{error}</p>}
+
+      <div className="relative overflow-hidden rounded-3xl bg-foreground/[0.04] px-3 py-4 sm:px-5">
+        <PartHighway frets={frets} tuning={tuning} notes={frets ? undefined : saved?.notes} hits={saved?.hits} beats={grid.beats} downbeat={grid.downbeat} loop={looping === undefined ? undefined : sections[looping] && { start: sections[looping].time, end: sections[looping].end }} selected={selected} getPosition={() => player.current?.position ?? 0} onPick={playing ? undefined : setSelected} />
+        {(busy || reading !== undefined || empty) && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center" role="status">
+            <div className="rounded-2xl bg-surface px-6 py-4 shadow-2xl">
+              <p className="text-base font-bold text-foreground">{busy ?? (empty ? 'I couldn’t pick out clear notes here. You can still play along with the track.' : `Working out the notes… ${Math.round((reading ?? 0) * 100)}%`)}</p>
+              {!busy && reading !== undefined && <p className="mt-1 text-sm text-foreground/65">Only the first time. You can already play the track.</p>}
+            </div>
+          </div>
+        )}
+        <p className="min-h-7 px-1 pt-2 text-center text-lg font-semibold text-foreground/75">{line >= 0 ? song.lines[line]?.text : ''}</p>
+      </div>
+
+      <div className="sticky bottom-[5.75rem] z-30 rounded-3xl border border-foreground/10 bg-surface px-4 py-3 shadow-2xl">
+        {picked && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-foreground/10 pb-3">
+            <span className="mr-2 font-bold text-foreground">{noteName(picked.midi)}</span>
+            <button type="button" className={small} onClick={() => edit({ midi: picked.midi - 1, pinned: undefined })}>Lower</button>
+            <button type="button" className={small} onClick={() => edit({ midi: picked.midi + 1, pinned: undefined })}>Higher</button>
+            {frets && nextString(frets[selected!], tuning) !== undefined && <button type="button" className={small} onClick={() => edit({ string: nextString(frets[selected!], tuning), pinned: true })}>Other string</button>}
+            <button type="button" className={small} onClick={() => edit()}>Delete</button>
+            <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
+          </div>
+        )}
+        {pickedHit && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-foreground/10 pb-3">
+            <span className="mr-2 font-bold text-foreground">This hit is a</span>
+            {DRUMS.map(({ id, label }) => <button key={id} type="button" aria-pressed={pickedHit.drum === id} className={pickedHit.drum === id ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small} onClick={() => editHit(id)}>{label}</button>)}
+            <button type="button" className={small} onClick={() => editHit()}>Delete</button>
+            <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+          <PlayButton playing={playing} onClick={toggle} label="Play" size="lg" disabled={Boolean(busy) || !part} />
+          <div role="group" aria-label="Speed" className="flex gap-1">
+            {SPEEDS.map((value) => <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)} className={`min-h-11 rounded-full px-4 text-sm font-bold ${speed === value ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>{value === 1 ? 'Full speed' : `${value * 100}%`}</button>)}
+          </div>
+          {sections.length > 1 && <button type="button" aria-pressed={looping !== undefined} onClick={() => setLooping((now) => (now === undefined ? Math.max(0, here) : undefined))} className={looping !== undefined ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}>{looping !== undefined ? `Looping ${sections[looping]?.name ?? ''}` : 'Loop this part'}</button>}
+          {onStrings && (
+            <label className="ml-auto flex items-center gap-2 text-sm text-foreground/70">Tuning
+              <select value={tuning.id} onChange={(event) => saved && update({ ...saved, tuning: event.target.value })} disabled={!saved} className="min-h-11 rounded-full border border-foreground/20 bg-background px-4 text-sm font-semibold text-foreground">
+                {TUNINGS.filter((item) => item.instrument === part?.kind).map((item) => <option key={item.id} value={item.id}>{item.name.replace(/^(Guitar|Bass), /, '')}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+
+      {sections.length > 1 && (
+        <nav aria-label="Parts of the song" className="flex gap-1 overflow-x-auto pb-1">
+          {sections.map((section, index) => <button key={`${section.name}-${index}`} type="button" aria-current={index === here || undefined} onClick={() => { if (looping !== undefined) setLooping(index); go(section.time) }} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${index === here ? 'bg-primary/20 text-primary' : 'text-foreground/65 hover:text-foreground'}`}>{section.name}</button>)}
+        </nav>
+      )}
+
+      <div>
+        <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(seconds, duration || 1)} onChange={(event) => go(Number(event.target.value))} aria-label="Song position" aria-valuetext={clock(seconds)} className="h-6 w-full accent-primary" />
+        <div className="flex justify-between text-sm tabular-nums text-foreground/60"><span>{clock(seconds)}</span><span>{clock(duration)}</span></div>
+      </div>
+
+      <div className="rounded-3xl border border-foreground/10 p-4 sm:p-5">
+        <div className="grid gap-5 sm:grid-cols-3">
+          {([['part', `Recorded ${part?.name.toLowerCase() ?? 'part'}`, 'Turn it down as you learn, off to take its place'], ['band', 'The band', 'Everyone else'], ['singer', 'Singer', 'Helps you keep your place']] as const).map(([fader, label, hint]) => (
+            <Slider key={fader} label={label} value={levels[fader]} min={0} max={100} step={1} display={levels[fader] ? `${levels[fader]}%` : 'Off'} hint={hint} onChange={(value) => setLevels((now) => ({ ...now, [fader]: value }))} />
+          ))}
+        </div>
+        {hasMine && <button type="button" aria-pressed={voice === 'me'} disabled={reading !== undefined || Boolean(busy)} onClick={() => setVoice((now) => (now === 'me' ? 'ai' : 'me'))} className={`mt-4 ${voice === 'me' ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}`}>{voice === 'me' ? 'Hearing your vocal' : 'Use my recorded vocal'}</button>}
+      </div>
+
+      <p className="max-w-3xl text-sm leading-6 text-foreground/60">Riffmancer works the notes, beats and fingering out by ear, so some will be wrong. Pause and tap one to fix it. Everything stays on this computer.</p>
+    </section>
+  )
+}

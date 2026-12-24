@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NATURAL } from './presets'
-import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, parseVocalAsk, soundChange } from './vocalCheck'
+import { boostFor, checkVocal, describeReport, fixesLeft, parseVocalAsk, soundChange } from './vocalCheck'
 import type { VoiceNote } from './voiceNotes'
 
 const RATE = 16000
@@ -36,12 +36,8 @@ describe('checkVocal', () => {
     expect(report.lean).toBeLessThan(-0.4)
     expect(report.fixes).toContain('tune')
   })
-  it('hears the room between lines and gates above it', () => {
-    const report = check({ noise: 0.03 })
-    expect(report.fixes).toContain('noise')
-    const { gateThreshold } = chainFix(NATURAL, report, 'noise')
-    expect(gateThreshold).toBeGreaterThan(report.noiseDb)
-    expect(gateThreshold).toBeLessThan(report.voiceDb)
+  it('hears the room between lines', () => {
+    expect(check({ noise: 0.03 }).fixes).toContain('noise')
   })
   it('hears distortion, and says it cannot undo it', () => {
     const report = check({ gain: 2 })
@@ -54,8 +50,8 @@ describe('checkVocal', () => {
     const track = { chain: { ...NATURAL, gate: false }, volume: 0 }
     expect(fixesLeft(report, track)).toEqual(report.fixes)
     const boost = boostFor(report, 0)
-    const after = { chain: { ...track.chain, ...chainFix(track.chain, report, 'noise') }, volume: boost, tune: {} }
-    expect(fixesLeft(report, after)).not.toContain('noise')
+    const after = { chain: track.chain, volume: boost, tune: {} }
+    expect(fixesLeft(report, after, true)).not.toContain('noise')
     expect(boostFor(report, boost)).toBeLessThanOrEqual(boost)
     expect(boostFor(report, -9 - report.peakDb)).toBe(0)
   })
@@ -89,6 +85,9 @@ describe('parseVocalAsk', () => {
     ['more grit', { kind: 'sound', what: 'grit', up: true }],
     ['Turn me up', { kind: 'sound', what: 'level', up: true }],
     ['undo', { kind: 'undo' }],
+    ['match the original singer', { kind: 'match' }],
+    ['can you mimic the original vocal effects', { kind: 'match' }],
+    ['make me sound like the AI', { kind: 'match' }],
     ['how do I fix latency?', undefined],
     ['play', undefined],
   ])('%s', (text, ask) => {

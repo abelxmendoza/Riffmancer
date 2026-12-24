@@ -14,6 +14,8 @@ export interface Take {
   id: string
   /** Key of the audio in local storage. Original audio is never changed after it's stored. */
   audioId: string
+  /** The recording as it came from the mic, once `audioId` is a copy with the noise taken out. */
+  original?: string
   duration: number
   name: string
   createdAt: number
@@ -380,7 +382,7 @@ export function audibleTrackIds(project: StudioProject): Set<string> {
 
 /** Every audio id the project uses, so storage can drop the rest. */
 export function audioIdsIn(project: StudioProject): Set<string> {
-  return new Set(project.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.flatMap((take) => (take.tuned ? [take.audioId, take.tuned.audioId] : [take.audioId])))))
+  return new Set(project.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.flatMap((take) => [take.audioId, ...(take.tuned ? [take.tuned.audioId] : []), ...(take.original ? [take.original] : [])]))))
 }
 
 /** The audio a take plays: its tuned copy when the track's tuning is on and the copy matches it. */

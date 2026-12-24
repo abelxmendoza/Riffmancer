@@ -52,6 +52,8 @@ export interface VocalChain {
   reverbMix: number
   /** Output trim in dB. */
   output: number
+  /** Matching EQ, in dB per band (MATCH_BANDS), set by "match the original singer". Missing: flat. */
+  match?: number[]
 }
 
 export interface VocalPreset {
