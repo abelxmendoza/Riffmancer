@@ -143,8 +143,8 @@ export function Landing() {
 
       <section aria-labelledby="demo-title">
         <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">See it all in a minute</h2>
-        <p id="demo-body" className="mt-3 max-w-3xl text-base leading-7 text-foreground/70">Sing it, learn it, make one. Sound on: Fret wrote the song, and the singer is simulated.</p>
-        <video controls playsInline preload="none" poster="/demo/riffmancer-demo-poster.jpg" width={1440} height={900} className="mt-5 w-full rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
+        <p id="demo-body" className="mt-3 max-w-3xl text-base leading-7 text-foreground/70">Sing it, learn it, make one. Turn the sound on. The song was made in Riffmancer, and the singer is simulated.</p>
+        <video controls playsInline preload="none" poster="/demo/riffmancer-demo-poster.jpg" width={1440} height={900} className="mx-auto mt-6 w-full max-w-5xl rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
           <source src="/demo/riffmancer-demo.mp4" type="video/mp4" />
         </video>
       </section>
