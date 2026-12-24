@@ -35,30 +35,32 @@ export interface VocalReport {
   fixes: VocalFix[]
 }
 
-const db = (value: number) => (value > 1e-9 ? 20 * Math.log10(value) : -180)
+export const db = (value: number) => (value > 1e-9 ? 20 * Math.log10(value) : -180)
 const at = (sorted: number[], share: number) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(sorted.length * share)))]
 /** Distance to a note ignoring octaves, in semitones. */
-const miss = (midi: number, note: number) => ((((midi - note + 6) % 12) + 12) % 12) - 6
+export const miss = (midi: number, note: number) => ((((midi - note + 6) % 12) + 12) % 12) - 6
 
-const STEP = 0.02
+export const STEP = 0.02
 const MAX_LAG = 0.4
 
-export interface VocalCheckInput {
-  samples: Float32Array
-  sampleRate: number
-  /** Where the first sample sits in the song. */
-  start: number
-  notes?: readonly VoiceNote[]
-  lineTimes?: readonly number[]
+/** What was heard in a recording, frame by frame. Slow to work out, so one listen serves every question about it. */
+export interface Heard {
+  /** Loudness, "s" energy and pitch (NaN where there's no note) for every STEP seconds. */
+  level: Float32Array
+  bright: Float32Array
+  midi: Float32Array
+  peakDb: number
+  /** Seconds into the recording where it distorted. */
+  clipAt: number[]
 }
 
-export function checkVocal({ samples, sampleRate, start, notes = [], lineTimes = [] }: VocalCheckInput): VocalReport {
+export function hearVoice(samples: Float32Array, sampleRate: number): Heard {
   const size = Math.round(STEP * sampleRate)
   const count = Math.floor(samples.length / size)
   const level = new Float32Array(count)
   const bright = new Float32Array(count)
+  const clipAt: number[] = []
   let peak = 0
-  let clips = 0
   let hot = 0
   let lastClip = -Infinity
   let low = 0
@@ -71,7 +73,7 @@ export function checkVocal({ samples, sampleRate, start, notes = [], lineTimes =
       const size1 = Math.abs(x)
       if (size1 > peak) peak = size1
       hot = size1 >= 0.985 ? hot + 1 : 0
-      if (hot === 3 && i - lastClip > sampleRate * 0.1) { clips++; lastClip = i }
+      if (hot === 3 && i - lastClip > sampleRate * 0.1) { clipAt.push(i / sampleRate); lastClip = i }
       sum += x * x
       low += smooth * (x - low)
       high += (x - low) * (x - low)
@@ -95,6 +97,24 @@ export function checkVocal({ samples, sampleRate, start, notes = [], lineTimes =
       if (Math.abs(off) < 0.8) midi[index] += off
     }
   }
+  return { level, bright, midi, peakDb, clipAt }
+}
+
+export interface VocalCheckInput {
+  samples: Float32Array
+  sampleRate: number
+  /** Where the first sample sits in the song. */
+  start: number
+  notes?: readonly VoiceNote[]
+  lineTimes?: readonly number[]
+  /** What hearVoice already found in these samples. */
+  heard?: Heard
+}
+
+export function checkVocal({ samples, sampleRate, start, notes = [], lineTimes = [], heard = hearVoice(samples, sampleRate) }: VocalCheckInput): VocalReport {
+  const { level, bright, midi, peakDb } = heard
+  const clips = heard.clipAt.length
+  const count = level.length
   const sung = [...level.keys()].filter((frame) => !Number.isNaN(midi[frame]))
   const voiceDb = sung.length ? db(Math.sqrt(sung.reduce((sum, frame) => sum + level[frame] ** 2, 0) / sung.length)) : -180
   const quietest = [...level].sort((a, b) => a - b)
@@ -242,7 +262,14 @@ export type VocalAsk =
   | { kind: 'sound'; what: 'reverb' | 'echo' | 'grit' | 'width' | 'bright' | 'level'; up: boolean; off?: boolean }
   | { kind: 'match' }
   | { kind: 'undo' }
-  | { kind: 'redo'; line: number }
+  /** Sing one line again: the one you're on when none is named. */
+  | { kind: 'redo'; line?: number }
+  /** Pick the best take of every line. */
+  | { kind: 'best' }
+  /** Show every line with its takes. */
+  | { kind: 'lines' }
+  /** New words for one line: `to` when they said them, otherwise Fret suggests some. */
+  | { kind: 'words'; line?: number; find?: string; to?: string; seed?: number }
 
 const SOUNDS: [Extract<VocalAsk, { kind: 'sound' }>['what'], RegExp][] = [
   ['reverb', /\b(reverb|room(y)?|space|spacious|wet(ter)?)\b/],
@@ -253,10 +280,38 @@ const SOUNDS: [Extract<VocalAsk, { kind: 'sound' }>['what'], RegExp][] = [
   ['level', /\b(loud(er)?|volume|turn (me|my \w+) up)\b/],
 ]
 
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+
+/** Requests about one line: other words, singing it again, or picking its best take. */
+function parseLineAsk(input: string): VocalAsk | undefined {
+  const said = input.trim().replace(/[’‘]/g, "'")
+  const text = said.toLowerCase()
+  if (/\b(pick|use|choose|find|keep|put together)\b.*\b(best|good)\b.*\b(takes?|lines?|parts?|bits?)\b|\bbest takes?\b/.test(text)) return { kind: 'best' }
+  if (/\b(show|see|open|pick|choose|swap|compare)\b.*\b(my |the |all |every )?(takes|lines)\b/.test(text)) return { kind: 'lines' }
+  const number = text.match(/\bline (?:number )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/)?.[1]
+  const line = number ? (NUMBERS.indexOf(number) + 1 || Number(number)) - 1 : undefined
+  const where = line === undefined || line < 0 ? {} : { line }
+  if (/\b(sing|redo|record|do|try|retake)\b.*\b(line|part|bit|that|this)\b.*\b(again|over|once more)\b|\b(redo|retake|re-?record)\b.*\bline\b/.test(text)) return { kind: 'redo', ...where }
+  // The words in quotes say which line, or are the new ones after "to".
+  const quoted = [...said.matchAll(/["“]([^"”]+)["”]/g)].map((match) => match[1].trim())
+  const change = /\b(change|rewrite|reword|replace|swap|edit|fix|rephrase)\b/.test(text)
+  const aboutLine = number !== undefined || /\b(this|that|the|current) line\b|\ba (different|better|new) line\b/.test(text)
+  if ((change && (aboutLine || quoted.length)) || (aboutLine && /\b(don'?t|do not|hate|dislike|not) (like|feeling|into)?\b|\bhate\b|\b(ideas?|options|suggest\w*|different|better|other) \b|\bwords\b/.test(text))) {
+    const to = said.match(/\b(?:to|with|into|as)[: ]\s*["“]?(.+?)["”]?\s*$/i)?.[1]?.trim()
+    const says = to && !/^(something|some|sound|be|a |fit|rhyme|make|make it|it)\b/i.test(to) ? to : undefined
+    const find = quoted.find((words) => words !== says && !says?.includes(words))
+    return { kind: 'words', ...where, ...(find ? { find } : {}), ...(says ? { to: says } : {}) }
+  }
+  if (/\b(change|rewrite|edit|fix|reword)\b.*\b(lyrics|words)\b/.test(text) && !/\b(darker|brighter|shorter|rhyme|metal|goth|hook)\b/.test(text)) return { kind: 'words' }
+  return undefined
+}
+
 /** Requests about the voice you just recorded, in sing mode. */
 export function parseVocalAsk(input: string): VocalAsk | undefined {
   const text = input.toLowerCase().trim()
   if (/^(undo|put (it|that) back|go back|revert)\b/.test(text)) return { kind: 'undo' }
+  const line = parseLineAsk(input)
+  if (line) return line
   if (/\bhow (did|do|was|were|is|does)\b.*\b(i|my|that|it|take|vocals?|voice)\b/.test(text) && !/\bfix\b|\blatency\b/.test(text)) return { kind: 'listen' }
   if (/^(how|what|why|where|when|which)\b/.test(text)) return undefined
   if (/\b(listen to|check|review|analy[sz]e|rate|judge|critique|feedback)\b/.test(text) && !/\bmy mic\b/.test(text)) return { kind: 'listen' }

@@ -38,6 +38,33 @@ export interface Clip {
   fadeOut?: number
 }
 
+/** How one take did on one line. Pitch and timing are compared with the original singer's melody, which is an estimate. */
+export interface LineScore {
+  /** What it was measured against, so moving a line makes it stale. */
+  key: string
+  /** 0-100. */
+  points: number
+  /** Share of the line that was sung at all, 0-1. */
+  sung: number
+  inTune?: number
+  /** Seconds behind the melody (negative: ahead). */
+  late?: number
+  noisy?: boolean
+  clipped?: boolean
+}
+
+/** One recording over the song, kept even when another take of its lines is the one that plays. */
+export interface Pass {
+  /** Where the take's first sample sits in the song; below zero when it was moved earlier than the start. */
+  start: number
+  take: Take
+  /** Recorded to redo just this line. */
+  only?: number
+  /** The words that were on screen, per line, so takes of old words can be told apart. */
+  words?: Record<number, string>
+  scores?: Record<number, LineScore>
+}
+
 export type TrackKind = 'instrumental' | 'vocal'
 export type VocalRole = VocalPreset['role']
 
@@ -63,6 +90,10 @@ export interface Track {
   tune?: TuneSettings
   /** Volume automation (dB on top of the fader), sorted by time. */
   automation?: AutoPoint[]
+  /** Every take sung over the song. `clips` holds the lines picked from them. */
+  passes?: Pass[]
+  /** Lines where you chose the take yourself (line → take id); the rest are picked for you. */
+  picks?: Record<number, string>
 }
 
 export interface LoopRegion {
@@ -120,7 +151,7 @@ export interface StudioProject {
   /** Preset copied from the original singer when a song's vocals were split off. */
   referencePresetId?: string
   /** Set when this session is for singing over a finished song (sing mode). */
-  sing?: { guideId?: string; backingId?: string; songId?: string; /** The same song on Learn (rehearse/store). */ rehearsalId?: string; timesEstimated?: boolean; notes?: VoiceNote[] }
+  sing?: { guideId?: string; backingId?: string; songId?: string; /** The same song on Learn (rehearse/store). */ rehearsalId?: string; timesEstimated?: boolean; notes?: VoiceNote[]; /** The song's own words for lines you changed. The AI singer still sings these. */ was?: Record<number, string> }
   updatedAt: number
 }
 
@@ -382,7 +413,12 @@ export function audibleTrackIds(project: StudioProject): Set<string> {
 
 /** Every audio id the project uses, so storage can drop the rest. */
 export function audioIdsIn(project: StudioProject): Set<string> {
-  return new Set(project.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.flatMap((take) => [take.audioId, ...(take.tuned ? [take.tuned.audioId] : []), ...(take.original ? [take.original] : [])]))))
+  const ids = (take: Take) => [take.audioId, ...(take.tuned ? [take.tuned.audioId] : []), ...(take.original ? [take.original] : [])]
+  // What plays comes first, so it's the first to load; the takes waiting on the side come after.
+  return new Set([
+    ...project.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.flatMap(ids))),
+    ...project.tracks.flatMap((track) => (track.passes ?? []).flatMap((pass) => ids(pass.take))),
+  ])
 }
 
 /** The audio a take plays: its tuned copy when the track's tuning is on and the copy matches it. */
@@ -409,11 +445,17 @@ export function setTrackTune(project: StudioProject, trackId: string, tune: Tune
 
 /** Records the tuned copy of a take. */
 export function setTakeTuned(project: StudioProject, takeId: string, tuned: Take['tuned']): StudioProject {
+  return changeTake(project, takeId, (take) => ({ ...take, tuned }))
+}
+
+/** Changes a take everywhere it's used: in the clips that play and in the takes kept beside them. */
+export function changeTake(project: StudioProject, takeId: string, change: (take: Take) => Take): StudioProject {
   return touch({
     ...project,
     tracks: project.tracks.map((track) => ({
       ...track,
-      clips: track.clips.map((clip) => (clip.takes.some((take) => take.id === takeId) ? { ...clip, takes: clip.takes.map((take) => (take.id === takeId ? { ...take, tuned } : take)) } : clip)),
+      clips: track.clips.map((clip) => (clip.takes.some((take) => take.id === takeId) ? { ...clip, takes: clip.takes.map((take) => (take.id === takeId ? change(take) : take)) } : clip)),
+      ...(track.passes ? { passes: track.passes.map((pass) => (pass.take.id === takeId ? { ...pass, take: change(pass.take) } : pass)) } : {}),
     })),
   })
 }

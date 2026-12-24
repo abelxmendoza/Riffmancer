@@ -31,6 +31,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     heading: 'Just added',
     items: [
       { title: 'Sing a Suno song', detail: 'Drop in a Suno song and sing it yourself, with the words and melody on screen.' },
+      { title: 'Best take of every line', detail: 'Every take is kept and the best one plays on each line. Swap any line, sing just one again, or change its words.' },
       { title: 'Learn your part', detail: 'Tab, notes and drums from a Suno song\'s stems, following the real track at any speed.' },
       { title: 'Fret works on your voice', detail: 'He matches the original singer\'s sound, takes out noise, and fixes timing and pitch. He can\'t repair distortion.' },
     ],

@@ -12,12 +12,13 @@ import type { FoundWords } from '../../studio/findWords'
 import { AddWords } from './AddWords'
 import { openDaws } from '../../lib/daws'
 import { SUNO_STUDIO_URL } from '../ui/SunoLinks'
+import { LineBoard, type LineBoardProps } from './LineBoard'
 import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
 
 export interface SingLine { text: string; section: string }
 
-interface SingStageProps {
+interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords'> {
   /** The switch between sing mode and the full Studio. */
   switcher: ReactNode
   project: StudioProject
@@ -31,6 +32,12 @@ interface SingStageProps {
   canUndo: boolean
   /** The last change was one of Fret's edits, not a recording. */
   undoIsFix?: boolean
+  /** The last change was a choice of takes. */
+  undoIsPick?: boolean
+  /** Fret asking to show the lines, or the words of one. */
+  lineAsk?: { id: number; line?: number; edit?: boolean }
+  /** The lines are on screen: score any takes that haven't been. */
+  onLines: () => void
   exported: boolean
   getPosition: () => number
   getPitch: () => number | undefined
@@ -83,7 +90,25 @@ function GuideFader({ label, hint, track, onTrack }: { label: string; hint: stri
 export function SingStage(props: SingStageProps) {
   const { project, lines, times, playing, recording, busy, micLevel, micOpen, canUndo, getPosition, onTimes, onSeek, onPlayFrom } = props
   const seconds = useSeconds(getPosition)
-  const [panel, setPanel] = useState<'timing' | 'sound' | 'mic'>()
+  const [panel, setPanel] = useState<'timing' | 'sound' | 'mic' | 'lines'>()
+  /** The line whose words are being changed. */
+  const [editing, setEditing] = useState<number>()
+  const lineAsk = props.lineAsk
+  useEffect(() => {
+    if (!lineAsk) return
+    setPanel('lines')
+    if (lineAsk.edit) setEditing(lineAsk.line)
+  }, [lineAsk])
+  // The words have to be in sight to sing them, wherever Record was pressed.
+  const stage = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!recording) return
+    setEditing(undefined)
+    stage.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [recording])
+  const onLines = useRef(props.onLines)
+  onLines.current = props.onLines
+  useEffect(() => { if (panel === 'lines') onLines.current() }, [panel])
   const voice = voiceTrack(project)
   const guide = project.tracks.find((track) => track.id === project.sing?.guideId)
   const backing = project.tracks.find((track) => track.id === project.sing?.backingId)
@@ -203,7 +228,7 @@ export function SingStage(props: SingStageProps) {
       )}
 
       {/* The melody and the words */}
-      <div className={`relative mt-3 grid ${notes ? '' : 'min-h-[46vh]'} content-center overflow-hidden rounded-3xl px-5 py-5 text-center transition-colors duration-500 sm:px-10 ${recording ? 'bg-red-500/10 ring-2 ring-red-500/60' : 'bg-foreground/[0.04]'}`}>
+      <div ref={stage} className={`relative mt-3 grid scroll-mb-56 scroll-mt-24 ${notes ? '' : 'min-h-[46vh]'} content-center overflow-hidden rounded-3xl px-5 py-5 text-center transition-colors duration-500 sm:px-10 ${recording ? 'bg-red-500/10 ring-2 ring-red-500/60' : 'bg-foreground/[0.04]'}`}>
         {lines.length ? (
           <>
             {notes && <SingHighway notes={notes} lines={lines} times={times} duration={duration} playing={playing} micOpen={micOpen} latencyMs={project.latencyMs} getPosition={getPosition} getPitch={props.getPitch} />}
@@ -218,6 +243,12 @@ export function SingStage(props: SingStageProps) {
             </p>
           </>
         ) : <AddWords onWords={props.onWords} />}
+        {lines[shown] && !recording && (
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            {takes.length > 0 && <button type="button" onClick={() => props.onRedoLine(shown)} disabled={Boolean(busy)} className={small}>Sing this line again</button>}
+            <button type="button" onClick={() => { if (playing) props.onTogglePlay(); setPanel('lines'); setEditing(shown) }} className={small}>Change the words</button>
+          </div>
+        )}
       </div>
 
       {/* Where you are, and what you've recorded */}
@@ -245,8 +276,9 @@ export function SingStage(props: SingStageProps) {
           <PlayButton playing={playing && !recording} onClick={props.onTogglePlay} label="Play" size="lg" disabled={recording} />
           <button type="button" onClick={() => onSeek(0)} disabled={recording} className={small}>From the top</button>
           <div className="min-w-44 flex-1"><GuideFader label="AI singer" hint="Turn it up to learn the line, off to record" track={guide} onTrack={props.onTrack} /></div>
-          {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>{props.undoIsFix ? 'Undo last fix' : 'Undo last take'}</button>}
+          {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>{props.undoIsPick ? 'Undo' : props.undoIsFix ? 'Undo last fix' : 'Undo last take'}</button>}
           <div className="flex flex-wrap items-center gap-1">
+            {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass('lines')}>My lines</button>}
             <button type="button" aria-expanded={panel === 'mic'} onClick={() => { if (panel !== 'mic' && !micOpen) props.onMicCheck(); toggle('mic') }} className={tabClass('mic')}>Check my mic</button>
             <button type="button" aria-expanded={panel === 'timing'} onClick={() => toggle('timing')} className={tabClass('timing')}>Fix the timing</button>
             <button type="button" aria-expanded={panel === 'sound'} onClick={() => toggle('sound')} className={tabClass('sound')}>My sound</button>
@@ -293,6 +325,10 @@ export function SingStage(props: SingStageProps) {
           </div>
         )}
       </div>
+      {panel === 'lines' && lines.length > 0 && (
+        <LineBoard project={project} lines={lines} times={times} duration={duration} current={shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
+          onChooseTake={props.onChooseTake} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
+      )}
     </section>
   )
 }
