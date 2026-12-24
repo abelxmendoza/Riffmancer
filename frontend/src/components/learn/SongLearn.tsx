@@ -280,6 +280,24 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
       </div>
 
       <div className="sticky bottom-[5.75rem] z-30 rounded-3xl border border-foreground/10 bg-surface px-4 py-3 shadow-2xl">
+        {picked && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-foreground/10 pb-3">
+            <span className="mr-2 font-bold text-foreground">{noteName(picked.midi)}</span>
+            <button type="button" className={small} onClick={() => edit({ midi: picked.midi - 1, pinned: undefined })}>Lower</button>
+            <button type="button" className={small} onClick={() => edit({ midi: picked.midi + 1, pinned: undefined })}>Higher</button>
+            {frets && nextString(frets[selected!], tuning) !== undefined && <button type="button" className={small} onClick={() => edit({ string: nextString(frets[selected!], tuning), pinned: true })}>Other string</button>}
+            <button type="button" className={small} onClick={() => edit()}>Delete</button>
+            <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
+          </div>
+        )}
+        {pickedHit && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-foreground/10 pb-3">
+            <span className="mr-2 font-bold text-foreground">This hit is a</span>
+            {DRUMS.map(({ id, label }) => <button key={id} type="button" aria-pressed={pickedHit.drum === id} className={pickedHit.drum === id ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small} onClick={() => editHit(id)}>{label}</button>)}
+            <button type="button" className={small} onClick={() => editHit()}>Delete</button>
+            <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
           <PlayButton playing={playing} onClick={toggle} label="Play" size="lg" disabled={Boolean(busy) || !part} />
           <div role="group" aria-label="Speed" className="flex gap-1">
@@ -295,26 +313,6 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
           )}
         </div>
       </div>
-
-      {picked && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-primary/10 px-4 py-3">
-          <span className="mr-2 font-bold text-foreground">{noteName(picked.midi)}</span>
-          <button type="button" className={small} onClick={() => edit({ midi: picked.midi - 1, pinned: undefined })}>Lower</button>
-          <button type="button" className={small} onClick={() => edit({ midi: picked.midi + 1, pinned: undefined })}>Higher</button>
-          {frets && nextString(frets[selected!], tuning) !== undefined && <button type="button" className={small} onClick={() => edit({ string: nextString(frets[selected!], tuning), pinned: true })}>Other string</button>}
-          <button type="button" className={small} onClick={() => edit()}>Delete</button>
-          <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
-        </div>
-      )}
-
-      {pickedHit && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-primary/10 px-4 py-3">
-          <span className="mr-2 font-bold text-foreground">This hit is a</span>
-          {DRUMS.map(({ id, label }) => <button key={id} type="button" aria-pressed={pickedHit.drum === id} className={pickedHit.drum === id ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small} onClick={() => editHit(id)}>{label}</button>)}
-          <button type="button" className={small} onClick={() => editHit()}>Delete</button>
-          <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
-        </div>
-      )}
 
       {sections.length > 1 && (
         <nav aria-label="Parts of the song" className="flex gap-1 overflow-x-auto pb-1">
