@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { AiHandScene, AiWayArt } from '../art/AiHands'
+import { tilt } from '../../lib/motion'
 import { ASSISTANTS, MCP_URL, START_PROMPT, type Assistant } from '../../agent/assistants'
 
 /** Copies text and says so for a moment. */
@@ -17,23 +19,24 @@ export function useCopy() {
 }
 
 const CHIP = 'inline-flex min-h-11 items-center gap-2 rounded-full border border-foreground/20 px-4 text-sm font-bold text-foreground hover:border-primary hover:text-primary'
+const BIG = 'tilt flex min-h-20 items-center justify-between gap-1 rounded-2xl border border-primary/40 bg-background/70 px-3 text-base font-black text-foreground hover:border-primary hover:bg-primary hover:text-background sm:px-5 sm:text-xl'
 const Out = () => <svg viewBox="0 0 20 20" aria-hidden="true" className="h-4 w-4 shrink-0 fill-none stroke-current stroke-2"><path d="M7 4h9v9M16 4 5 15" /></svg>
 
 /**
  * Hands a prompt to the AI app someone already uses. The prompt is copied as well as typed in, because
  * not every app takes one from a link. Plain names only: the logos are other companies' trademarks.
  */
-export function AskAi({ prompt, label = 'Open in', disabled = false, className = '' }: { prompt: string; label?: string; disabled?: boolean; className?: string }) {
+export function AskAi({ prompt, label = 'Open in', disabled = false, big = false, className = '' }: { prompt: string; label?: string; disabled?: boolean; /** Three large buttons, for the landing page. */ big?: boolean; className?: string }) {
   const { state, copy } = useCopy()
   const [sent, setSent] = useState<{ name: string; typed: boolean }>()
   const open = (ai: Assistant) => { setSent({ name: ai.name, typed: ai.prefills && ai.open(prompt).includes('?q=') }); void copy(prompt, ai.id) }
   return (
     <div className={className}>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`${label} your AI`}>
-        <span className="mr-1 text-sm font-bold text-foreground/70">{label}</span>
+      <div className={big ? 'grid grid-cols-3 gap-2 sm:gap-3' : 'flex flex-wrap items-center gap-2'} role="group" aria-label={`${label} your AI`}>
+        {!big && <span className="mr-1 text-sm font-bold text-foreground/70">{label}</span>}
         {ASSISTANTS.map((ai) => disabled
           ? <button key={ai.id} type="button" disabled className={`${CHIP} opacity-40`}>{ai.name}</button>
-          : <a key={ai.id} href={ai.open(prompt)} target="_blank" rel="noreferrer" onClick={() => open(ai)} className={CHIP}>{ai.name}<span className="sr-only"> (new tab)</span><Out /></a>)}
+          : <a key={ai.id} href={ai.open(prompt)} target="_blank" rel="noreferrer" onClick={() => open(ai)} {...(big ? tilt : {})} className={big ? BIG : CHIP}>{big ? <span><span className="block text-xs font-bold opacity-75 sm:text-sm">{label}</span>{ai.name}</span> : ai.name}<span className="sr-only"> (new tab)</span><span className={big ? 'hidden sm:block' : ''}><Out /></span></a>)}
       </div>
       <p aria-live="polite" className="mt-2 min-h-5 text-sm text-foreground/65">
         {state && sent ? (state.ok ? (sent.typed ? `Copied too. If ${sent.name} opens with an empty box, paste it.` : `Copied. Paste it into ${sent.name}.`) : `Your browser wouldn’t copy it. ${sent.typed ? 'It should already be typed in.' : 'Select the text and copy it.'}`) : ''}
@@ -82,14 +85,19 @@ export function UseYourAi() {
   const [way, setWay] = useState(WAYS[0].id)
   const now = WAYS.find((item) => item.id === way)!
   return (
-    <section id="use-your-ai" aria-labelledby="ai-title" className="scroll-mt-24">
-      <h2 id="ai-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">Let your AI press the buttons</h2>
-      <p className="mt-3 max-w-2xl text-lg leading-8 text-foreground/80">Already use Claude, ChatGPT or Muse? Paste this in. It walks you through the whole song, and you just pick, listen and sing.</p>
-      <div className="mt-5 max-w-3xl">
-        <CopyLine text={START_PROMPT} name="the starting line" mono={false} />
-        <AskAi prompt={START_PROMPT} className="mt-4" />
+    <section id="use-your-ai" aria-labelledby="ai-title" className="ai-stage relative scroll-mt-20 overflow-hidden rounded-[2rem] px-5 pb-8 sm:px-10 sm:pb-10">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
+        <AiHandScene className="-mx-5 h-[19rem] sm:h-[26rem] lg:order-last lg:-mr-10 lg:ml-0 lg:h-[34rem]" />
+        <div className="lg:py-10">
+          <h2 id="ai-title" className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-5xl">Let your AI press the buttons</h2>
+          <p className="mt-4 max-w-xl text-lg leading-8 text-foreground/85">Already use Claude, ChatGPT or Muse? Paste this in. It walks you through the whole song, and you just pick, listen and sing.</p>
+          <div className="mt-5 max-w-xl">
+            <CopyLine text={START_PROMPT} name="the starting line" mono={false} />
+            <AskAi big prompt={START_PROMPT} className="mt-3" />
+          </div>
+        </div>
       </div>
-      <div className="mt-6 grid gap-x-10 gap-y-5 border-t border-foreground/15 pt-7 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 border-t border-foreground/15 pt-7 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <div>
           <h3 className="text-xl font-black text-foreground">Set it up properly</h3>
           <p className="mt-1 text-sm leading-6 text-foreground/65">So your AI can work the app, not only talk about it.</p>
@@ -97,9 +105,12 @@ export function UseYourAi() {
             {WAYS.map((item) => <button key={item.id} type="button" aria-pressed={way === item.id} onClick={() => setWay(item.id)} className={`min-h-11 rounded-full px-4 text-left text-sm font-bold ${way === item.id ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>{item.name}</button>)}
           </div>
         </div>
-        <div className="min-w-0 max-w-3xl">
-          <p className="text-base leading-7 text-foreground/85">{now.does}</p>
-          <ol className="mt-4 space-y-5">
+        <div className="min-w-0 max-w-4xl">
+          <div className="grid items-center gap-x-8 gap-y-4 sm:grid-cols-[13rem_minmax(0,1fr)]">
+            <div key={now.id} className="ai-way h-36 w-52"><AiWayArt way={now.id} /></div>
+            <p className="max-w-lg text-lg font-bold leading-7 text-foreground">{now.does}</p>
+          </div>
+          <ol className="mt-5 space-y-5">
             {now.steps.map((step, index) => (
               <li key={step.text}>
                 <p className="leading-7 text-foreground/80">{now.id !== 'code' && now.steps.length > 1 && <span className="mr-2 font-black text-primary">{index + 1}.</span>}{step.text}</p>
