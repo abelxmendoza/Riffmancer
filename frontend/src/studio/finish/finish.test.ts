@@ -119,6 +119,7 @@ describe('playing the finished vocal', () => {
     project = updateTrack(project, id, { finish: { audioId: 'done', duration: 9, amount: 'medium', on: true, key: clipsKey(track().clips), said: [] } })
     expect(soundingClips(track())[0]).toMatchObject({ start: 0, takes: [{ audioId: 'done' }] })
     expect([...audioIdsIn(project)]).toEqual(expect.arrayContaining(['raw', 'done']))
+    expect(clipsKey(track().clips.map((clip) => ({ ...clip, fadeOut: 0.5 })))).not.toBe(clipsKey(track().clips))
     project = updateTrack(project, id, { finish: { ...track().finish!, on: false } })
     expect(soundingClips(track())).toBe(track().clips)
     project = updateTrack(project, id, { finish: { ...track().finish!, on: true }, clips: track().clips.map((clip) => ({ ...clip, start: 3 })) })

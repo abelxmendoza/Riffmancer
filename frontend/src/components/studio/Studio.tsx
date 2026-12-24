@@ -274,6 +274,7 @@ export function Studio() {
   }, [ensureEngine])
 
   const stopRecordingRef = useRef<() => Promise<void>>(async () => {})
+  const endCompareRef = useRef<() => void>(() => undefined)
   const keepPassRef = useRef<(trackId: string, pass: Pass) => Promise<void>>(async () => {})
 
   const stop = useCallback(async () => {
@@ -518,6 +519,8 @@ export function Studio() {
       const engine = engineRef.current!
       engine.stop()
       setPlaying(false)
+      // Listening to the AI singer in Compare mutes you, which must never reach a file.
+      if (viewRef.current === 'sing') endCompareRef.current()
       const mix = await (mixModule.current ??= import('../../studio/engine/mixdown'))
       setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'vocal' || what === 'dryVocal' ? 'Rendering your vocal…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
       // In sing mode the AI singer is only a guide, so it never ends up in the finished song.
@@ -1120,7 +1123,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         loaded.set(take.id, samples)
         return [{ takeId: take.id, samples, start: clip.start, offset: clip.offset, length: lengthOf(clip), fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }]
       })
-      if (!pieces.length) return 'Your takes are still loading. Try again in a moment.'
+      if (!pieces.length || pieces.length < track.clips.length) return 'Some of your takes haven’t loaded yet, and I need all of them. Give it a moment, or reload the page, then try again.'
       const key = clipsKey(track.clips)
       const duration = projectDuration(current)
       const { samples, report } = await runFinish({
@@ -1158,6 +1161,10 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     projectRef.current = next
     setProject(next)
   }, [])
+  endCompareRef.current = () => {
+    const track = voiceTrack(projectRef.current)
+    if (track?.mute && track.clips.length) compare(track.finish?.on ? 'finished' : 'before')
+  }
 
   const handleVocal = useCallback(async (ask: VocalAsk) => {
     const say = (text: string, undo = false) => addBot(text, { peek: true, actions: undo ? [{ kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] : undefined })

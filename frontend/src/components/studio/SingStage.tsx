@@ -118,6 +118,8 @@ export function SingStage(props: SingStageProps) {
   // Comparing with the AI singer mutes you. That ends when you leave the panel or start recording.
   const compareRef = useRef<() => void>(() => undefined)
   useEffect(() => { if (panel !== 'finish' || recording) compareRef.current() }, [panel, recording])
+  // Leaving the sing screen ends it too.
+  useEffect(() => () => compareRef.current(), [])
   const voice = voiceTrack(project)
   const guide = project.tracks.find((track) => track.id === project.sing?.guideId)
   const backing = project.tracks.find((track) => track.id === project.sing?.backingId)

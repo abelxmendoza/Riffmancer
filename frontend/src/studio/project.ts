@@ -430,7 +430,7 @@ export function playableAudioId(track: Pick<Track, 'tune'>, take: Take): string 
 }
 
 /** What a finished vocal was made from. Change any of it and the finish is out of date. */
-export const clipsKey = (clips: readonly Clip[]) => clips.map((clip) => [activeTake(clip).audioId, clip.start.toFixed(3), clip.offset.toFixed(3), clipLength(clip).toFixed(3)].join(':')).join('|')
+export const clipsKey = (clips: readonly Clip[]) => clips.map((clip) => [activeTake(clip).audioId, clip.start.toFixed(3), clip.offset.toFixed(3), clipLength(clip).toFixed(3), (clip.fadeIn ?? 0).toFixed(3), (clip.fadeOut ?? 0).toFixed(3)].join(':')).join('|')
 
 export const finishFits = (track: Track) => Boolean(track.finish && track.clips.length && track.finish.key === clipsKey(track.clips))
 
