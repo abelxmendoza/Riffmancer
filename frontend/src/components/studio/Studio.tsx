@@ -35,6 +35,7 @@ import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
+import { fetchLocalSong } from '../../studio/localSong'
 import { clearRegion, createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
 import { readTimedLyrics } from '../../studio/lyrics'
@@ -624,6 +625,19 @@ export function Studio() {
       setBusy(undefined)
     }
   }, [addBuffer, loadEngineModule])
+
+  // A copy running on your own computer can have a song waiting. Never replaces a session with work in it.
+  const lookedForSong = useRef(false)
+  useEffect(() => {
+    if (!loaded || lookedForSong.current) return
+    lookedForSong.current = true
+    if (projectRef.current.sing || projectRef.current.tracks.some((track) => track.clips.length)) return
+    void fetchLocalSong().then((song) => {
+      if (!song) return
+      setView('sing')
+      return setUpSong({ files: song.files, text: song.text, title: song.title || undefined, genre: GENRES.some((genre) => genre.id === song.genre) ? song.genre : projectRef.current.genre })
+    }).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not open the song folder.'))
+  }, [loaded, setUpSong])
 
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
