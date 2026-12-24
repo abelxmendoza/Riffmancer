@@ -400,7 +400,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     if (event.key === 'Escape') { setOpen(false); inputRef.current?.blur() }
   }
 
-  const chips = page?.chips ?? (singing ? ['Listen to my take', 'Match the original singer', 'Clean up my vocals', 'Fix my timing', 'Tune my vocals', 'Less reverb', 'More grit', 'Turn me up', 'Undo'] : chipsFor(route, getBeatStatus())).map((label) => ({ label, onClick: undefined, accent: false }))
+  const chips = page?.chips ?? (singing ? ['Listen to my take', 'Pick my best takes', 'Change this line', 'Sing this line again', 'Match the original singer', 'Clean up my vocals', 'Fix my timing', 'Tune my vocals', 'Less reverb', 'More grit', 'Turn me up', 'Undo'] : chipsFor(route, getBeatStatus())).map((label) => ({ label, onClick: undefined, accent: false }))
   const chipRow = (
     <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-foreground/10 px-4 py-3">
       {chips.map((chip) => (

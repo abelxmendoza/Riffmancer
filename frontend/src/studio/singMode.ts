@@ -1,7 +1,8 @@
 import type { VoiceNote } from './voiceNotes'
 import type { VocalMatch } from './analysis/vocalMatch'
 import { defaultPresetFor, type VocalChain } from './presets'
-import { addInstrumentalTrack, armedTrack, clipEnd, createProject, emptyLyrics, newId, updateTrack, type Clip, type LyricsGuideSettings, type StudioProject } from './project'
+import { cutClips } from './bestLines'
+import { addInstrumentalTrack, armedTrack, createProject, emptyLyrics, updateTrack, type LyricsGuideSettings, type StudioProject } from './project'
 
 /**
  * Sing mode: a Studio session set up for replacing a finished song's AI singer with your own voice.
@@ -75,16 +76,7 @@ export function easeCopiedChain(match: Pick<VocalMatch, 'chain' | 'traits'>, gen
 export function clearRegion(project: StudioProject, trackId: string, start: number, end: number): StudioProject {
   const track = project.tracks.find((candidate) => candidate.id === trackId)
   if (!track) return project
-  const clips = track.clips.flatMap((clip): Clip[] => {
-    const from = clip.start
-    const to = clipEnd(clip)
-    if (to <= start || from >= end) return [clip]
-    const kept: Clip[] = []
-    if (start - from > 0.05) kept.push({ ...clip, length: start - from, fadeOut: undefined })
-    if (to - end > 0.05) kept.push({ ...clip, id: newId('clip'), start: end, offset: clip.offset + (end - from), length: to - end, fadeIn: undefined })
-    return kept
-  })
-  return updateTrack(project, trackId, { clips })
+  return updateTrack(project, trackId, { clips: cutClips(track.clips, start, end) })
 }
 
 /** The track your voice goes on. */

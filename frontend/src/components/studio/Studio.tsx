@@ -9,7 +9,7 @@ import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
   activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
-  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, updateChain, updateTrack, type StudioProject, type Take, type Track, type VocalRole,
+  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
@@ -40,10 +40,12 @@ import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
 import { denoise } from '../../studio/denoise'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
-import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, soundChange, tuneFor, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
+import { addPass, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
+import { findLine, lineIdeas, sameLines, setLineWords } from '../../studio/lineWords'
+import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, hearVoice, soundChange, tuneFor, type Heard, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
 import { rehearse } from '../../rehearse/open'
 import { fetchLocalSong } from '../../studio/localSong'
-import { clearRegion, createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
+import { createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
 import { readTimedLyrics } from '../../studio/lyrics'
 import { notesFromVoice } from '../../studio/voiceNotes'
@@ -57,6 +59,9 @@ import { pickPresets, presetFor } from '../../studio/presetPick'
 import { serverAvailable, splitWithServer } from '../../studio/vocalSplit'
 import { keyOfVoice, tuneAudio, tuneLabel, tuneSignature, type TuneAmount, type TuneSettings } from '../../studio/tune/tune'
 import { trackPitch } from '../../studio/tune/pitch'
+
+/** What Undo puts back after a recording or a choice of takes. */
+const takesNow = (track: Track) => ({ trackId: track.id, clips: track.clips, passes: track.passes, picks: track.picks })
 
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
@@ -105,7 +110,14 @@ export function Studio() {
   const viewRef = useRef(view)
   viewRef.current = view
   const [settingUp, setSettingUp] = useState(false)
-  const [undoTakes, setUndoTakes] = useState<{ trackId: string; clips: Track['clips']; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId'> }[]>([])
+  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId'> })[]>([])
+  /** The line being sung again, so only it is replaced. */
+  const onlyLine = useRef<number | undefined>(undefined)
+  /** Playing or recording just one line: stop here. Armed once the song is seen before it. */
+  const stopAt = useRef<{ at: number; armed: boolean } | undefined>(undefined)
+  const heardAudio = useRef(new Map<string, Heard>())
+  /** Opens the list of lines, or the words of one line, on the sing screen. */
+  const [lineAsk, setLineAsk] = useState<{ id: number; line?: number; edit?: boolean }>()
   const [micOpen, setMicOpen] = useState(false)
   const [exportedMix, setExportedMix] = useState<unknown[]>()
   const [matching, setMatching] = useState(false)
@@ -232,6 +244,11 @@ export function Studio() {
       const seconds = engine && (engine.playing || engine.isRecording) ? engine.position : playheadRef.current
       if (playheadLine.current) playheadLine.current.style.transform = `translateX(${seconds * zoom}px)`
       if (clockRef.current) clockRef.current.textContent = `${clock(seconds)} · bar ${barBeat(seconds, projectRef.current.bpm, projectRef.current.beatsPerBar)}`
+      const until = stopAt.current
+      if (until && engine && (engine.playing || engine.isRecording)) {
+        if (seconds < until.at) until.armed = true
+        else if (until.armed) { stopAt.current = undefined; if (engine.isRecording) void stopRecordingRef.current(); else void stopRef.current() }
+      }
       if (engine && time - lastLevels > 60) { lastLevels = time; setLevels(engine.levels()) }
       frame = requestAnimationFrame(loop)
     }
@@ -253,14 +270,18 @@ export function Studio() {
   }, [ensureEngine])
 
   const stopRecordingRef = useRef<() => Promise<void>>(async () => {})
+  const keepPassRef = useRef<(trackId: string, pass: Pass) => Promise<void>>(async () => {})
 
   const stop = useCallback(async () => {
     const engine = engineRef.current
     if (!engine) return
     if (engine.isRecording) { await stopRecordingRef.current(); return }
     engine.stop()
+    stopAt.current = undefined
     setPlaying(false)
   }, [])
+  const stopRef = useRef(stop)
+  stopRef.current = stop
 
   const record = useCallback(async () => {
     setError(undefined)
@@ -276,6 +297,8 @@ export function Studio() {
       setSelectedTrackId(track.id)
       if (!devices.length) void navigator.mediaDevices?.enumerateDevices?.().then((list) => setDevices(list.filter((device) => device.kind === 'audioinput'))).catch(() => undefined)
     } catch (reason) {
+      onlyLine.current = undefined
+      stopAt.current = undefined
       setError(micError(reason))
     }
   }, [devices.length, ensureEngine])
@@ -290,7 +313,7 @@ export function Studio() {
       const result = await engine.stopRecording()
       if (!result) { setNotice('That take was too short to keep.'); return }
       const track = projectRef.current.tracks.find((candidate) => candidate.id === result.trackId)
-      const existing = track?.clips.reduce((count, clip) => count + clip.takes.length, 0) ?? 0
+      const existing = passesOf(track).length
       const takes: Take[] = []
       for (const [index, samples] of result.passes.entries()) {
         const audioId = newId('audio')
@@ -302,31 +325,35 @@ export function Studio() {
         takes.push({ id: newId('take'), audioId, duration: samples.length / result.sampleRate, name: `Take ${existing + index + 1}`, createdAt: Date.now() })
       }
       // Saved right away (not debounced) so a take survives an immediate reload or closed tab.
-      // Singing a part again in sing mode replaces that part; the old version is one Undo away.
       const singing = viewRef.current === 'sing'
-      if (singing) {
-        const before = projectRef.current.tracks.find((candidate) => candidate.id === result.trackId)?.clips ?? []
-        setUndoTakes((list) => [...list, { trackId: result.trackId, clips: before }].slice(-20))
+      if (!singing) {
+        const next = addTakes(projectRef.current, result.trackId, result.start, takes)
+        projectRef.current = next
+        setProject(next)
+        void saveProject(next).catch(() => undefined)
+      } else {
+        const before = projectRef.current.tracks.find((candidate) => candidate.id === result.trackId)
+        if (before) setUndoTakes((list) => [...list, takesNow(before)].slice(-20))
         // From here on you want to hear yourself, so the AI singer steps back after the first take.
         const guideId = projectRef.current.sing?.guideId
-        if (guideId && !before.length) projectRef.current = updateTrack(projectRef.current, guideId, { mute: true })
+        if (guideId && !before?.clips.length) projectRef.current = updateTrack(projectRef.current, guideId, { mute: true })
+        const { lines } = lyricsViewRef.current
+        for (const take of takes) await keepPassRef.current(result.trackId, { start: result.start, take, only: onlyLine.current, words: { ...lines } })
+        window.setTimeout(() => hearTakeRef.current(takes[takes.length - 1].id), 60)
       }
-      const base = singing ? clearRegion(projectRef.current, result.trackId, result.start, result.start + takes[takes.length - 1].duration) : projectRef.current
-      const next = addTakes(base, result.trackId, result.start, takes)
-      projectRef.current = next
-      setProject(next)
-      void saveProject(next).catch(() => undefined)
-      if (singing) window.setTimeout(() => hearTakeRef.current(result.start), 60)
       setNotice(takes.length > 1 ? `Saved ${takes.length} takes from the loop. Click the clip to pick the best one.` : `Saved ${takes[0].name}.`)
     } finally {
+      onlyLine.current = undefined
+      stopAt.current = undefined
       setBusy(undefined)
     }
   }
 
-  const toggleRecord = useCallback(() => { if (engineRef.current?.isRecording) void stopRecordingRef.current(); else void record() }, [record])
-  const togglePlay = useCallback(() => { if (engineRef.current?.playing || engineRef.current?.isRecording) void stop(); else void play() }, [play, stop])
+  const toggleRecord = useCallback(() => { if (engineRef.current?.isRecording) void stopRecordingRef.current(); else { onlyLine.current = undefined; stopAt.current = undefined; void record() } }, [record])
+  const togglePlay = useCallback(() => { if (engineRef.current?.playing || engineRef.current?.isRecording) void stop(); else { stopAt.current = undefined; void play() } }, [play, stop])
 
   const seek = useCallback((seconds: number) => {
+    stopAt.current = undefined
     setPlayhead(seconds)
     playheadRef.current = seconds
     const engine = engineRef.current
@@ -660,7 +687,7 @@ export function Studio() {
     const lead = leadId ? buffers.current.get(leadId) : undefined
     const found = !timed && lead ? timeLinesToVoice(linesToTime(text, dict), lead.getChannelData(0), lead.sampleRate) : undefined
     const times = timed?.times ?? found ?? []
-    update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text, times }, sing: current.sing && { ...current.sing, timesEstimated: !timed || timed.times.some((time) => time === null) } }))
+    update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text, times }, sing: current.sing && { ...current.sing, timesEstimated: !timed || timed.times.some((time) => time === null), was: undefined }, tracks: current.tracks.map((track) => (track.passes ? { ...track, picks: undefined, passes: track.passes.map(({ start, take }) => ({ start, take })) } : track)) }))
     setNotice(words.from === 'Suno' ? 'Got the lyrics from Suno. Ready to sing.' : 'Ready to sing.')
     const song = await sameSong(projectRef.current)
     if (song && !song.lines.length) void rehearse(song.files, text, song.title, { ...song, times: times.map((time) => time ?? NaN) }).catch(() => undefined)
@@ -697,9 +724,9 @@ export function Studio() {
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
     if (!last) return
-    update((current) => updateTrack(current, last.trackId, { clips: last.clips, ...last.sound }))
+    update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...last.sound }))
     setUndoTakes((list) => list.slice(0, -1))
-    setNotice(last.sound ? 'Put your voice back how it was.' : 'Took back your last recording.')
+    setNotice(last.sound || last.picked ? 'Put your voice back how it was.' : 'Took back your last recording.')
   }, [undoTakes, update])
 
   const getPitch = useCallback(() => engineRef.current?.micPitch(), [])
@@ -833,26 +860,89 @@ export function Studio() {
   // ---- Fret ----
   // ---- Fret's ears: sing mode ----
   const [handed, setHanded] = useState<File[]>()
-  /** Measures the clip covering `at` (or the newest one) against the song. */
-  const listenTo = useCallback((at?: number) => {
+  /** What was heard in a stored recording. Listening is slow, so each one is heard once. */
+  const hearAudio = useCallback((audioId: string): Heard | undefined => {
+    const known = heardAudio.current.get(audioId)
+    const buffer = known ? undefined : buffers.current.get(audioId)
+    if (known || !buffer) return known
+    const heard = hearVoice(buffer.getChannelData(0), buffer.sampleRate)
+    heardAudio.current.set(audioId, heard)
+    return heard
+  }, [])
+  /** The song as lines with their own stretch of time. */
+  const songLines = useCallback(() => {
+    const { times, lines } = lyricsViewRef.current
+    const current = projectRef.current
+    return { windows: lineWindows(times, current.sing?.notes, projectDuration(current)), lines, was: current.sing?.was }
+  }, [])
+  /** Scores every take of every line that hasn't been yet, and keeps the scores. */
+  const scoreTakes = useCallback(async (trackId: string) => {
+    const session = projectRef.current.id
+    const song = songLines()
+    const notes = projectRef.current.sing?.notes
+    const passes = passesOf(projectRef.current.tracks.find((track) => track.id === trackId))
+    const scored = new Map<string, Pass['scores']>()
+    for (const pass of passes) {
+      const missing = song.windows.flatMap((window, line) => (takesOfLine([pass], line, window).length && !knownScore(pass, line, window) ? [line] : []))
+      if (!missing.length) continue
+      if (!heardAudio.current.has(pass.take.audioId)) { setBusy('Comparing your takes…'); await new Promise((resolve) => setTimeout(resolve, 30)) }
+      const heard = hearAudio(pass.take.audioId)
+      if (heard) scored.set(pass.take.id, { ...pass.scores, ...Object.fromEntries(missing.map((line) => [line, scoreLine(heard, pass, song.windows[line], notes)])) })
+    }
+    if (!scored.size || projectRef.current.id !== session) return
+    const track = projectRef.current.tracks.find((other) => other.id === trackId)
+    const next = updateTrack(projectRef.current, trackId, { passes: passesOf(track).map((pass) => (scored.has(pass.take.id) ? { ...pass, scores: scored.get(pass.take.id) } : pass)) })
+    projectRef.current = next
+    setProject(next)
+  }, [hearAudio, songLines])
+  /** Changes a vocal track right away, so the next step of the same job sees it. */
+  const changeTrack = useCallback((trackId: string, change: (track: Track) => Track) => {
+    const track = projectRef.current.tracks.find((other) => other.id === trackId)
+    if (!track) return
+    const { clips, passes, picks } = change(track)
+    const next = updateTrack(projectRef.current, trackId, { clips, passes, picks })
+    projectRef.current = next
+    setProject(next)
+  }, [])
+  /** Keeps a new recording, then lets the best take of each line it covers play. */
+  const keepPass = useCallback(async (trackId: string, pass: Pass) => {
+    changeTrack(trackId, (track) => {
+      const picks = { ...track.picks }
+      if (pass.only !== undefined) delete picks[pass.only]
+      return { ...track, picks, passes: [...passesOf(track), pass] }
+    })
+    // Saved before the listening starts, so the recording survives a closed tab.
+    void saveProject(projectRef.current).catch(() => undefined)
+    await scoreTakes(trackId)
+    changeTrack(trackId, (track) => addPass(track, passesOf(track).find((other) => other.take.id === pass.take.id) ?? pass, songLines()))
+    void saveProject(projectRef.current).catch(() => undefined)
+  }, [changeTrack, scoreTakes, songLines])
+  keepPassRef.current = keepPass
+
+  /** Measures a take (the newest one when none is named) against the song. */
+  const listenTo = useCallback((takeId?: string) => {
     const current = projectRef.current
     const track = voiceTrack(current)
-    const clips = track?.clips ?? []
-    const clip = (at !== undefined ? clips.find((candidate) => Math.abs(candidate.start - at) < 0.02) : undefined)
-      ?? [...clips].sort((a, b) => activeTake(b).createdAt - activeTake(a).createdAt)[0]
-    const buffer = clip && buffers.current.get(activeTake(clip).audioId)
-    if (!track || !clip || !buffer) return undefined
-    const from = Math.floor(clip.offset * buffer.sampleRate)
-    const samples = buffer.getChannelData(0).subarray(from, from + Math.floor(clipLength(clip) * buffer.sampleRate))
-    const heard = checkVocal({ samples, sampleRate: buffer.sampleRate, start: clip.start, notes: current.sing?.notes, lineTimes: lyricsViewRef.current.times })
-    const report = { ...heard, fixes: fixesLeft(heard, track, Boolean(activeTake(clip).original)) }
-    return { track, clip, report }
-  }, [])
-  const hearTake = useCallback((at?: number, asked = false) => {
-    const heard = listenTo(at)
+    const passes = passesOf(track)
+    const pass = passes.find((candidate) => candidate.take.id === takeId) ?? passes.at(-1)
+    const buffer = pass && buffers.current.get(pass.take.audioId)
+    if (!track || !pass || !buffer) return undefined
+    const measured = checkVocal({ samples: buffer.getChannelData(0), sampleRate: buffer.sampleRate, start: pass.start, notes: current.sing?.notes, lineTimes: lyricsViewRef.current.times, heard: hearAudio(pass.take.audioId) })
+    return { track, pass, report: { ...measured, fixes: fixesLeft(measured, track, Boolean(pass.take.original)) } }
+  }, [hearAudio])
+  const hearTake = useCallback((takeId?: string, asked = false) => {
+    const heard = listenTo(takeId)
     if (!heard) { if (asked) addBot('Nothing recorded yet. Press Record, sing a line, and I’ll tell you how it sounded.', { peek: true }); return }
-    const { report } = heard
+    const { report, pass, track } = heard
     const { text, list } = describeReport(report, lyricsViewRef.current.lines)
+    // With more than one take of a line, say which one plays.
+    const song = songLines()
+    const passes = passesOf(track)
+    const shared = report.silent ? [] : song.windows.flatMap((window, line) => (takesOfLine([pass], line, window).length && takesOfLine(passes, line, window).length > 1 ? [line] : []))
+    const used = shared.filter((line) => playingTake(track.clips, song.windows[line]) === pass.take.id).length
+    if (shared.length === 1) list.push(used ? 'Best take (estimate): this one, so I used it.' : `Best take (estimate): an earlier one of “${song.lines[shared[0]]}”, so I kept that.`)
+    else if (shared.length && used === shared.length) list.push('This take plays on every line you’d already sung. The earlier takes are kept.')
+    else if (shared.length) list.push(`Best takes (estimate): this one on ${used} of ${shared.length} lines you’ve sung before, earlier ones on the rest.`)
     addBot(`👂 ${text}`, {
       peek: true,
       list,
@@ -860,17 +950,17 @@ export function Studio() {
         ...(report.fixes.length > 1 ? [{ kind: 'vocal' as const, label: 'Clean it all up', ask: { kind: 'fix' as const, fix: 'all' as const } }] : []),
         ...report.fixes.map((fix) => ({ kind: 'vocal' as const, label: fixLabel(fix), ask: { kind: 'fix' as const, fix } })),
         ...(projectRef.current.sing?.guideId && !heard.track.chain?.match ? [{ kind: 'vocal' as const, label: 'Match the original singer', ask: { kind: 'match' as const } }] : []),
+        ...(shared.length ? [{ kind: 'vocal' as const, label: 'Choose lines myself', ask: { kind: 'lines' as const } }] : []),
         ...(report.weakLine !== undefined ? [{ kind: 'vocal' as const, label: 'Redo the weakest line', ask: { kind: 'redo' as const, line: report.weakLine } }] : []),
       ],
     })
-  }, [listenTo])
+  }, [listenTo, songLines])
   const hearTakeRef = useRef(hearTake)
   hearTakeRef.current = hearTake
   /** A copy of the take with the background noise taken out. The recording itself stays as `original`. */
-  const cleanTake = useCallback(async (track: Track, clipId: string): Promise<boolean> => {
-    const take = track.clips.map((clip) => (clip.id === clipId ? activeTake(clip) : undefined)).find(Boolean)
-    const buffer = take && buffers.current.get(take.audioId)
-    if (!take || !buffer) return false
+  const cleanTake = useCallback(async (take: Take): Promise<boolean> => {
+    const buffer = buffers.current.get(take.audioId)
+    if (!buffer) return false
     setBusy('Taking the noise out…')
     try {
       await new Promise((resolve) => setTimeout(resolve, 30))
@@ -880,26 +970,31 @@ export function Studio() {
       const clean = new AudioBuffer({ length: buffer.length, numberOfChannels: channels.length, sampleRate: buffer.sampleRate })
       channels.forEach((channel, index) => clean.copyToChannel(channel, index))
       addBuffer(audioId, clean)
-      update((current) => updateTrack(current, track.id, { clips: current.tracks.find((other) => other.id === track.id)!.clips.map((clip) => ({ ...clip, takes: clip.takes.map((other) => (other.id === take.id ? { ...other, audioId, original: other.original ?? other.audioId, tuned: undefined } : other)) })) }))
+projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...other, audioId, original: other.original ?? other.audioId, tuned: undefined }))
+      setProject(projectRef.current)
       return true
     } finally {
       setBusy(undefined)
     }
-  }, [addBuffer, update])
+  }, [addBuffer])
 
   /** Works your effects toward the original singer's on the same lines. Returns how far apart they were and are. */
   const matchOriginal = useCallback(async (track: Track) => {
     const current = projectRef.current
     const guide = current.tracks.find((other) => other.id === current.sing?.guideId)?.clips[0]
     const theirs = guide && buffers.current.get(activeTake(guide).audioId)
-    const clip = [...track.clips].sort((a, b) => clipLength(b) - clipLength(a))[0]
-    const mine = clip && (buffers.current.get(activeTake(clip).audioId))
-    if (!guide || !theirs || !clip || !mine || !track.chain) return undefined
+    // The longest recording in use, whole: the lines picked from it can each be too short to judge.
+    const playing = new Set(track.clips.map((clip) => activeTake(clip).id))
+    const pass = passesOf(track).filter((other) => playing.has(other.take.id)).sort((a, b) => b.take.duration - a.take.duration)[0]
+    const mine = pass && buffers.current.get(pass.take.audioId)
+    if (!guide || !theirs || !pass || !mine || !track.chain) return undefined
+    const first = Math.max(0, pass.start)
+    const last = pass.start + pass.take.duration
     // The ten seconds of the take with the most singing in the original.
-    const length = Math.min(10, clipLength(clip))
+    const length = Math.min(10, last - first)
     const sungIn = (from: number) => (current.sing?.notes ?? []).reduce((sum, [start, end]) => sum + Math.max(0, Math.min(end, from + length) - Math.max(start, from)), 0)
-    let from = clip.start
-    for (let at = clip.start; at + length <= clipEnd(clip) + 0.01; at += 1) if (sungIn(at) > sungIn(from)) from = at
+    let from = first
+    for (let at = first; at + length <= last + 0.01; at += 1) if (sungIn(at) > sungIn(from)) from = at
     if (length < 3 || sungIn(from) < 1.5) return undefined
     const mono = (buffer: AudioBuffer | { getChannelData: (channel: number) => Float32Array; numberOfChannels: number; sampleRate: number }, at: number) => {
       const start = Math.max(0, Math.round(at * buffer.sampleRate))
@@ -911,12 +1006,73 @@ export function Studio() {
     try {
       await new Promise((resolve) => setTimeout(resolve, 30))
       const { renderThrough } = await (mixModule.current ??= import('../../studio/engine/mixdown'))
-      const voice = mono(mine, from - clip.start + clip.offset)
+      const voice = mono(mine, from - pass.start)
       const target = voicePrint(mono(theirs, from - guide.start + guide.offset), theirs.sampleRate)
       return await matchSinger(target, track.chain, mine.sampleRate, async (chain) => (await renderThrough(chain, voice, mine.sampleRate, current.bpm)).samples)
     } finally {
       setBusy(undefined)
     }
+  }, [])
+
+  const songNow = useCallback(() => {
+    const engine = engineRef.current
+    return engine?.playing ? engine.position : playheadRef.current
+  }, [])
+  /** Records just this line: a run-up, then it stops by itself. */
+  const redoLine = useCallback((line: number) => {
+    const window = songLines().windows[line]
+    if (!window || engineRef.current?.isRecording) return
+    seek(Math.max(0, window.from - 1.5))
+    onlyLine.current = line
+    stopAt.current = { at: window.to + 0.6, armed: false }
+    void record()
+  }, [record, seek, songLines])
+  const playLine = useCallback((line: number) => {
+    const window = songLines().windows[line]
+    if (!window) return
+    seek(Math.max(0, window.start))
+    stopAt.current = { at: window.to + 0.4, armed: false }
+    void play()
+  }, [play, seek, songLines])
+  /** Plays one take on a line from now on, and lets you hear it. */
+  const chooseTake = useCallback((line: number, takeId: string) => {
+    const track = voiceTrack(projectRef.current)
+    if (!track) return
+    if (playingTake(track.clips, songLines().windows[line]) !== takeId || track.picks?.[line] !== takeId) {
+      setUndoTakes((list) => [...list, { ...takesNow(track), picked: true }].slice(-20))
+      changeTrack(track.id, (current) => pickLines({ ...current, picks: { ...current.picks, [line]: takeId } }, songLines(), [line]))
+      engineRef.current?.sync(projectRef.current)
+    }
+    playLine(line)
+  }, [changeTrack, playLine, songLines])
+  /** Back to Fret's choice on every line. */
+  const pickBest = useCallback(async () => {
+    const track = voiceTrack(projectRef.current)
+    if (!track) return
+    setUndoTakes((list) => [...list, { ...takesNow(track), picked: true }].slice(-20))
+    try {
+      await scoreTakes(track.id)
+      changeTrack(track.id, (current) => pickLines({ ...current, picks: undefined }, songLines()))
+    } finally {
+      setBusy(undefined)
+    }
+  }, [changeTrack, scoreTakes, songLines])
+  const dropTakes = useCallback(() => {
+    const track = voiceTrack(projectRef.current)
+    if (!track) return
+    setUndoTakes((list) => [...list, { ...takesNow(track), picked: true }].slice(-20))
+    changeTrack(track.id, dropUnused)
+    setNotice('Deleted the takes no line uses. Undo brings them back until you start another song.')
+  }, [changeTrack])
+  /** New words for a line, and for the other places it's sung when `everywhere`. Returns how many lines changed. */
+  const changeWords = useCallback((line: number, words: string, everywhere: boolean): number => {
+    const { lines, times } = lyricsViewRef.current
+    const which = [line, ...(everywhere ? sameLines(lines, line) : [])]
+    const next = setLineWords(projectRef.current, which, words, lines, times)
+    if (!next) return 0
+    projectRef.current = next
+    setProject(next)
+    return which.length
   }, [])
 
   const handleVocal = useCallback(async (ask: VocalAsk) => {
@@ -928,16 +1084,44 @@ export function Studio() {
       say('Done, that’s back how it was.')
       return
     }
-    if (ask.kind === 'redo') {
-      const time = lyricsViewRef.current.times[ask.line]
-      if (time === undefined || engineRef.current?.isRecording) return
-      seek(Math.max(0, time - 1.5))
-      void record()
+    const { lines, times } = lyricsViewRef.current
+    const here = () => { const now = songNow() + 0.3; return Math.max(0, times.filter((time) => time <= now).length - 1) }
+    if (ask.kind === 'lines') { setLineAsk({ id: Date.now() }); return }
+    if (ask.kind === 'redo') { redoLine(ask.line !== undefined && lines[ask.line] ? ask.line : here()); return }
+    if (ask.kind === 'words') {
+      if (!lines.length) { say('There are no words here yet. Add them on the sing screen first.'); return }
+      const found = ask.find ? findLine(lines, ask.find) : ask.line
+      if ((ask.find && found === undefined) || (ask.line !== undefined && !lines[ask.line])) { say('I can’t find that line in this song. Open your lines and tap the one you mean.'); setLineAsk({ id: Date.now() }); return }
+      const line = found ?? here()
+      if (ask.to) {
+        const change = changeWords(line, ask.to, true)
+        say(change ? `“${lines[line]}” is now “${ask.to}”${change > 1 ? `, everywhere it’s sung (${change} times)` : ''}. The AI singer still sings the old words, so sing this one yourself.` : 'I can’t use that as a sung line. Try it without brackets, and not as a section name like “chorus”.')
+        return
+      }
+      const seed = ask.seed ?? 0
+      const { ideas, live, rhymes } = await lineIdeas(lines[line], { lyrics: projectRef.current.lyrics?.text ?? '', genre: projectRef.current.genre, bpm: projectRef.current.bpm, dict: await loadDict().catch(() => undefined), seed })
+      setLineAsk({ id: Date.now(), line, edit: true })
+      const rhyming = rhymes.length ? ` Rhymes for the last word: ${rhymes.slice(0, 6).join(', ')}.` : ''
+      addBot(ideas.length ? `Other ways to sing “${lines[line]}”:${live ? '' : ' These are quick word swaps.'} Or type your own on the sing screen.${rhyming}` : `I’ve got nothing good for “${lines[line]}” without live AI. Type your own on the sing screen, or copy the prompt there into any AI chat.${rhyming}`, {
+        peek: true,
+        actions: [...ideas.map(({ text }) => ({ kind: 'vocal' as const, label: text, ask: { kind: 'words' as const, line, to: text } })), ...(ideas.length ? [{ kind: 'vocal' as const, label: 'More ideas', ask: { kind: 'words' as const, line, seed: seed + 1 } }] : [])],
+      })
       return
     }
     const track = voiceTrack(projectRef.current)
     if (!track?.chain) { say('I need a vocal track first.'); return }
-    const before = { trackId: track.id, clips: track.clips, sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }
+    if (ask.kind === 'best') {
+      const passes = passesOf(track)
+      if (passes.length < 2) { say(passes.length ? 'You’ve only got one take so far. Sing it again and I’ll pick the best of each line.' : 'Nothing recorded yet. Sing it a couple of times and I’ll pick the best of each line.'); return }
+      await pickBest()
+      const now = voiceTrack(projectRef.current)
+      const song = songLines()
+      const counts = new Map<string, number>()
+      for (const window of song.windows) { const take = playingTake(now?.clips ?? [], window); if (take) counts.set(take, (counts.get(take) ?? 0) + 1) }
+      addBot('Done. Every line now plays its best take, by my ears (an estimate, so trust yours).', { peek: true, list: passes.flatMap((pass, index) => (counts.has(pass.take.id) ? [`Take ${index + 1}: ${counts.get(pass.take.id)} ${counts.get(pass.take.id) === 1 ? 'line' : 'lines'}`] : [])), actions: [{ kind: 'vocal', label: 'Choose lines myself', ask: { kind: 'lines' } }, { kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] })
+      return
+    }
+    const before = { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }
     const remember = () => setUndoTakes((list) => [...list, before].slice(-20))
     if (ask.kind === 'sound') {
       remember()
@@ -963,7 +1147,7 @@ export function Studio() {
     }
     const heard = listenTo()
     if (!heard || heard.report.silent) { hearTake(undefined, true); return }
-    const { clip, report } = heard
+    const { pass, report } = heard
     const wanted: VocalFix[] = ask.fix === 'all' ? report.fixes : [ask.fix]
     if (!wanted.length) { say('I checked it again and there’s nothing I’d clean up.'); return }
     if (ask.fix === 'timing' && !report.late) { say(report.late === undefined ? 'I can’t tell how far off the timing is on this take, so I left it alone. You can move it by hand in the Full Studio.' : 'Your timing is already right on the melody.'); return }
@@ -971,9 +1155,8 @@ export function Studio() {
     let next = projectRef.current
     for (const fix of wanted) {
       if (fix === 'timing' && report.late) {
-        // Moving earlier than the song's start trims the front instead.
-        const start = clip.start - report.late
-        next = updateTrack(next, track.id, { clips: track.clips.map((other) => (other.id === clip.id ? { ...other, start: Math.max(0, start), offset: other.offset + Math.max(0, -start) } : other)) })
+        const { clips, passes } = moveTake(next.tracks.find((other) => other.id === track.id)!, pass.take.id, -report.late)
+        next = updateTrack(next, track.id, { clips, passes })
         did.push(`moved it ${Math.round(Math.abs(report.late) * 1000)} ms ${report.late > 0 ? 'earlier' : 'later'}`)
       } else if (fix === 'quiet') {
         const boost = boostFor(report, track.volume)
@@ -988,10 +1171,16 @@ export function Studio() {
     remember()
     projectRef.current = next
     update(() => next)
-    if (wanted.includes('noise') && await cleanTake(next.tracks.find((other) => other.id === track.id)!, clip.id)) did.push('took out the background noise')
+    if (wanted.includes('noise') && await cleanTake(pass.take)) did.push('took out the background noise')
     if (wanted.includes('tune')) setTune(track.id, tuneFor(report))
+    // A fixed take can now be the best one of a line.
+    if (wanted.includes('timing') || wanted.includes('noise')) {
+      await scoreTakes(track.id)
+      changeTrack(track.id, (current) => pickLines(current, songLines()))
+      setBusy(undefined)
+    }
     say(`Done: ${did.join(', ')}. Your original recording is safe.`, true)
-  }, [cleanTake, hearTake, listenTo, matchOriginal, record, seek, setTune, undoTake, undoTakes.length, update])
+  }, [changeTrack, changeWords, cleanTake, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
   /** A vocal recorded somewhere else, lined up with the song when it's about as long, else at the playhead. */
   const addMyVocal = useCallback(async (audio: Blob, name: string) => {
     const track = voiceTrack(projectRef.current)
@@ -1005,19 +1194,20 @@ export function Studio() {
       await saveAudio(audioId, stored).catch(() => setError('Your vocal plays, but this browser could not save it for next time (storage full?).'))
       addBuffer(audioId, buffer)
       const start = buffer.duration > projectDuration(projectRef.current) * 0.8 ? 0 : playheadRef.current
-      setUndoTakes((list) => [...list, { trackId: track.id, clips: track.clips }].slice(-20))
-      const added = addTakes(clearRegion(projectRef.current, track.id, start, start + buffer.duration), track.id, start, [{ id: newId('take'), audioId, duration: buffer.duration, name: name.slice(0, 40), createdAt: Date.now() }])
+      setUndoTakes((list) => [...list, takesNow(track)].slice(-20))
+      const take: Take = { id: newId('take'), audioId, duration: buffer.duration, name: name.slice(0, 40), createdAt: Date.now() }
       const guideId = projectRef.current.sing?.guideId
-      const next = guideId && !track.clips.length ? updateTrack(added, guideId, { mute: true }) : added
-      projectRef.current = next
-      update(() => next)
-      window.setTimeout(() => hearTakeRef.current(start), 60)
+      if (guideId && !track.clips.length) projectRef.current = updateTrack(projectRef.current, guideId, { mute: true })
+      // You chose this file, so all of it plays. What you'd sung stays in your takes.
+      changeTrack(track.id, (current) => addPass({ ...current, picks: undefined }, { start, take, words: { ...lyricsViewRef.current.lines } }, { windows: [], lines: [] }))
+      await scoreTakes(track.id)
+      window.setTimeout(() => hearTakeRef.current(take.id), 60)
     } catch {
       addBot(`I couldn't open "${name}". Try a WAV, MP3 or M4A.`, { peek: true })
     } finally {
       setBusy(undefined)
     }
-  }, [addBuffer, loadEngineModule, update])
+  }, [addBuffer, changeTrack, loadEngineModule, scoreTakes])
 
   const handleAction = useCallback((action: StudioAction) => {
     switch (action.type) {
@@ -1216,6 +1406,15 @@ export function Studio() {
             onLatency={(latencyMs) => update((current) => ({ ...current, latencyMs }))}
             onMicCheck={() => void checkMic()}
             onUndo={undoTake}
+            undoIsPick={Boolean(undoTakes.at(-1)?.picked)}
+            lineAsk={lineAsk}
+            onLines={() => { const track = voiceTrack(projectRef.current); if (track) void scoreTakes(track.id).finally(() => setBusy(undefined)) }}
+            onChooseTake={chooseTake}
+            onBest={() => void pickBest()}
+            onDropTakes={dropTakes}
+            onRedoLine={redoLine}
+            onPlayLine={playLine}
+            onLineWords={changeWords}
             onExport={(what) => void exportAudio(what)}
             onOtherSong={() => { void stop(); setSettingUp(true) }}
           />
