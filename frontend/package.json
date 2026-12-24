@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@spotify/basic-pitch": "^1.0.1",
     "@tonejs/midi": "^2.0.28",
     "@vitejs/plugin-react": "latest",
@@ -29,6 +30,7 @@
     "wavesurfer.js": "^7.10.1"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@tailwindcss/postcss": "latest",
     "@testing-library/jest-dom": "latest",
     "@testing-library/react": "latest",

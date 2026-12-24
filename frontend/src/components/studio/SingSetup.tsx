@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GENRES, getGenre } from '../../beatmaker/genres'
-import { claudePrompt, loadDraft, readSongReply, saveDraft, songPrompt, SUNO_LIMITS, type SongDraft } from '../../studio/songDraft'
+import { assistantPrompt, hasSpareDraft, loadDraft, onDraftArrival, readSongReply, saveDraft, songPrompt, SUNO_LIMITS, swapSpareDraft, type SongDraft } from '../../studio/songDraft'
 import { findWords, wordsFromBox, type FoundWords } from '../../studio/findWords'
 import { stemKind, sunoIdFrom, sunoShareCode } from '../../studio/sunoSong'
+import { AskAi, UseYourAiLink } from '../ui/AskAi'
 import { PAGE_TITLE } from '../ui/PlayButton'
 import { SUNO_STUDIO_URL, SUNO_URL, SunoLinks } from '../ui/SunoLinks'
 import { MakeArt, SingArt } from '../art/Scenes'
@@ -70,6 +71,10 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
   const asked = useRef('')
   const started = useRef('')
   const fromDraft = useRef('')
+
+  // A song from your AI, by link or from this page's own tools, opens ready to make.
+  const [spare, setSpare] = useState(hasSpareDraft)
+  useEffect(() => onDraftArrival(() => { setDraft(loadDraft(startGenre)); setSpare(hasSpareDraft()); setStep(1); window.scrollTo({ top: 0 }) }), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const goTo = (next: SingStep) => {
     // Coming from your own draft, its words go along. A song from elsewhere brings its own.
@@ -178,8 +183,8 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
             <div className="flex flex-wrap items-center gap-4">
               {genrePick}
               <CopyButton big label="Copy the prompt" text={songPrompt(draft.idea, getGenre(draft.genre).name)} />
-              <span className="text-sm text-foreground/60">Paste it into <a className="underline" href="https://claude.ai/new" target="_blank" rel="noreferrer">Claude</a>, <a className="underline" href="https://chatgpt.com/" target="_blank" rel="noreferrer">ChatGPT</a> or any other AI.</span>
             </div>
+            <AskAi prompt={songPrompt(draft.idea, getGenre(draft.genre).name)} label="Or open it in" />
           </div>
           <div className="space-y-3">
             <label htmlFor="song-reply" className={LABEL}>Paste what it wrote</label>
@@ -206,10 +211,12 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
           back={<button type="button" onClick={() => goTo(0)} className={link2}>Back to the words</button>}
           next={<button type="button" onClick={() => goTo(2)} className="btn-primary px-8 py-4">I have the files</button>}>
           <div className="rounded-3xl bg-foreground/[0.06] p-6">
-            <h2 className="text-lg font-black text-foreground">Let Claude do it</h2>
-            <p className="mt-1 max-w-lg text-sm leading-6 text-foreground/65">If Claude can use your browser, paste this in. It fills in Suno, asks before spending credits, and downloads the right files.</p>
-            <div className="mt-4 flex flex-wrap items-center gap-4"><CopyButton big label="Copy the instructions" text={ready ? claudePrompt(draft) : ''} /><a href="https://claude.ai/new" target="_blank" rel="noreferrer" className={link2}>Open Claude</a></div>
+            <h2 className="text-lg font-black text-foreground">Let your AI do it</h2>
+            <p className="mt-1 max-w-lg text-sm leading-6 text-foreground/65">Give these instructions to an AI that can use your browser. They tell it to fill in Suno, ask before spending credits, and download the right files. <UseYourAiLink className="font-bold text-primary underline underline-offset-4">How to set one up</UseYourAiLink></p>
+            <div className="mt-4"><CopyButton big label="Copy the instructions" text={ready ? assistantPrompt(draft) : ''} /></div>
+            <AskAi prompt={assistantPrompt(draft)} disabled={!ready} label="Or open it in" className="mt-4" />
           </div>
+          {spare && <button type="button" onClick={() => { setDraft(swapSpareDraft(startGenre)) }} className={link2}>Swap back to my other draft</button>}
           <div>
             <h2 className="text-lg font-black text-foreground">Or do it yourself</h2>
             <p className="mt-1 text-sm leading-6 text-foreground/65"><a href={SUNO_URL} target="_blank" rel="noreferrer" className={link2}>Open Suno</a>, choose Advanced, and paste each one in.</p>

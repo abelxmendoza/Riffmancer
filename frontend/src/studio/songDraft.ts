@@ -88,7 +88,7 @@ export function readSongReply(reply: string): Pick<SongDraft, 'title' | 'style' 
 }
 
 /** Everything Claude needs to do the Suno part in a browser, stopping before it spends anything. */
-export function claudePrompt(draft: SongDraft): string {
+export function assistantPrompt(draft: SongDraft): string {
   return `Use your browser to set up this song in Suno for me, then get the files so I can sing it myself.
 
 1. Open https://suno.com/create in Advanced mode. If I'm signed out, let me sign in.
@@ -124,4 +124,47 @@ export function loadDraft(genre: string): SongDraft {
 
 export function saveDraft(draft: SongDraft) {
   try { window.localStorage.setItem(KEY, JSON.stringify(draft)) } catch { /* private mode: the draft lasts until the page closes */ }
+}
+
+const SPARE = 'riffmancer.songDraft.spare'
+const arrivals = new Set<() => void>()
+let waiting = false
+
+/**
+ * A song written somewhere else (an AI's link, or an AI on this page) becomes the draft. A different
+ * draft you'd already written is set aside, never lost. Returns whether one was.
+ */
+export function receiveDraft(song: { title?: string; style?: string; exclude?: string; lyrics: string; genre?: string }, genre: string): boolean {
+  const before = loadDraft(genre)
+  const next: SongDraft = { ...emptyDraft(song.genre ?? before.genre), title: song.title ?? '', style: song.style ?? '', exclude: song.exclude ?? '', lyrics: song.lyrics }
+  const aside = Boolean(before.lyrics.trim()) && before.lyrics !== next.lyrics
+  if (aside) try { window.localStorage.setItem(SPARE, JSON.stringify(before)) } catch { /* private mode */ }
+  saveDraft(next)
+  waiting = true
+  arrivals.forEach((tell) => tell())
+  return aside
+}
+
+/** Tells the setup screen when a song arrives, or straight away if one is already waiting. */
+export function onDraftArrival(tell: () => void): () => void {
+  const hear = () => { waiting = false; tell() }
+  arrivals.add(hear)
+  if (waiting) hear()
+  return () => { arrivals.delete(hear) }
+}
+
+export const hasSpareDraft = () => { try { return Boolean(window.localStorage.getItem(SPARE)) } catch { return false } }
+
+/** Swaps the draft with the one set aside, so this undoes itself too. */
+export function swapSpareDraft(genre: string): SongDraft {
+  const now = loadDraft(genre)
+  try {
+    const spare = JSON.parse(window.localStorage.getItem(SPARE) ?? 'null') as SongDraft | null
+    if (!spare) return now
+    window.localStorage.setItem(SPARE, JSON.stringify(now))
+    window.localStorage.setItem(KEY, JSON.stringify(spare))
+    return loadDraft(genre)
+  } catch {
+    return now
+  }
 }

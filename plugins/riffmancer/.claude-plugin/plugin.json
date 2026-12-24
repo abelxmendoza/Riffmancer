@@ -1,0 +1,9 @@
+{
+  "name": "riffmancer",
+  "version": "1.0.0",
+  "description": "Helps someone make a song in Suno and sing it themselves in Riffmancer.",
+  "author": { "name": "Abel Mendoza", "url": "https://github.com/abelxmendoza" },
+  "homepage": "https://riffmancer.vercel.app",
+  "repository": "https://github.com/abelxmendoza/riffmancer",
+  "keywords": ["music", "suno", "singing", "karaoke"]
+}

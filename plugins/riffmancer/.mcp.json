@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "riffmancer": { "type": "http", "url": "https://riffmancer.vercel.app/api/mcp" }
+  }
+}

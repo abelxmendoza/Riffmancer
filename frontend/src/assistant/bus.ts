@@ -76,7 +76,7 @@ export type StudioAction =
   | { type: 'genre'; id: string }
   | { type: 'preset'; id: string }
   | { type: 'addTrack'; role: 'lead' | 'double' | 'ad-lib' | 'scream' | 'gang' | 'harmony' | 'fx' }
-  | { type: 'export'; what: 'mix' | 'stems' | 'dawPack' }
+  | { type: 'export'; what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal' }
   | { type: 'metronome'; on: boolean }
   | { type: 'countIn'; bars: number }
   | { type: 'loop'; on: boolean }
@@ -108,6 +108,8 @@ export type StudioAction =
   | { type: 'myVocal'; audio: Blob; name: string }
   /** Shows sing mode. */
   | { type: 'sing' }
+  /** Shows the way in to a new song. The session you had stays until a new one is set up. */
+  | { type: 'newSong' }
   /** Files for a new song to sing. */
   | { type: 'singFiles'; files: File[] }
   /** Volume automation from words: fade the song out, duck the beat, push the vocal up for a part. */
@@ -125,6 +127,28 @@ export interface StudioStatus {
   singing?: boolean
   /** There's a take to listen to. */
   hasTake?: boolean
+}
+
+/** The sing page as an AI assistant reads it (agent/pageTools.ts). Asked for when needed, never published. */
+export interface StudioView {
+  loaded: boolean
+  song?: string
+  settingUp: boolean
+  lines: { words: string; at?: number }[]
+  takes: number
+  finish?: 'light' | 'medium' | 'tight' | 'out of date'
+  playing: boolean
+  recording: boolean
+  busy?: string
+  error?: string
+  notice?: string
+}
+
+let studioView: (() => StudioView) | undefined
+export const readStudioView = () => studioView?.()
+export function registerStudioView(read: () => StudioView): () => void {
+  studioView = read
+  return () => { if (studioView === read) studioView = undefined }
 }
 
 type StudioHandler = (action: StudioAction) => void

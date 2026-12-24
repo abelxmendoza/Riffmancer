@@ -1,0 +1,12 @@
+{
+  "name": "riffmancer",
+  "description": "Make a song in Suno and sing it yourself in Riffmancer, with your AI doing the clicking.",
+  "owner": { "name": "Abel Mendoza", "url": "https://github.com/abelxmendoza" },
+  "plugins": [
+    {
+      "name": "riffmancer",
+      "source": "./plugins/riffmancer",
+      "description": "Helps someone make a song in Suno and sing it themselves in Riffmancer: the steps, the page tools and the MCP server."
+    }
+  ]
+}
