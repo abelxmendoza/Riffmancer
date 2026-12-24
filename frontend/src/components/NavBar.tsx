@@ -40,7 +40,7 @@ export function NavBar({ route }: { route: Route }) {
     <header ref={headerRef} className="sticky top-0 z-[60] border-b border-foreground/10 bg-background/85 backdrop-blur">
       <nav aria-label="Main" className="mx-auto flex max-w-[1500px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <a href={hrefFor('home')} className="flex items-center gap-3" onClick={() => setOpen(false)}>
-          <span className="text-primary"><BrandMark className="h-10 w-10" /></span>
+          <BrandMark />
           <span>
             <span className="block font-display text-base font-black uppercase tracking-wider text-foreground">Riffmancer</span>
             <span className="block text-[10px] font-bold uppercase tracking-[0.22em] text-foreground/35">Theory built in</span>

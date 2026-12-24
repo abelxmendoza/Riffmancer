@@ -305,7 +305,7 @@ export function PracticeWorkspace({
         {!loading && !selected && (
           <section className="grid min-h-64 place-items-center rounded-3xl border border-dashed border-foreground/10 bg-foreground/[0.015] p-8 text-center">
             <div>
-              <img src="/riffmancer-emblem.webp" width={128} height={128} alt="" className="mx-auto mb-4 w-32 rounded-2xl" />
+              <img src="/riffmancer-emblem.webp" width={128} height={128} alt="" className="emblem mx-auto mb-4 w-32 rounded-2xl" />
               <p className="text-2xl font-black text-foreground">Your rehearsal workspace starts here.</p>
               <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-foreground/55">
                 Import a song above (including audio downloaded from Suno or any local WAV/MP3/FLAC/M4A/WEBM). Riffmancer keeps the original immutable and unlocks tempo/key analysis, local synced lyrics, A/B loops, speed/pitch practice, and vocal overdubbing.

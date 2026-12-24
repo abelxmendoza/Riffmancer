@@ -130,7 +130,7 @@ export function Landing() {
       </section>
 
       <section className="rounded-[2rem] border border-primary/25 bg-primary/10 px-6 py-12 text-center">
-        <img src="/riffmancer-emblem.webp" width={220} height={220} alt="" className="mx-auto mb-6 w-44 rounded-2xl sm:w-56" />
+        <img src="/riffmancer-emblem.webp" width={220} height={220} alt="" className="emblem mx-auto mb-6 w-44 rounded-2xl sm:w-56" />
         <p className="font-display text-3xl font-black uppercase text-foreground">Plug in. Press play. Riff.</p>
         <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className="btn-primary mt-6 inline-block">Sing a Suno song</a>
         <p className="mx-auto mt-6 max-w-xl text-sm text-foreground/60">Only use songs you have the rights to.</p>

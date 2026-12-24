@@ -12,5 +12,5 @@ The canonical palette is **Toxic Signal**:
 
 The logo direction is a skull constructed from musical notation. It uses the dark background with primary and secondary accents; it must not contain purple, white logo fills, or alternate product names.
 
-- `frontend/public/riffmancer-mark.svg` is the simplified header and favicon mark.
+- There is one logo: the emblem below. `frontend/public/riffmancer-skull.webp` (header) and `favicon.png` (browser tab) are its skull cut out without the lettering, which is unreadable that small. Don't redraw a simplified mark.
 - `frontend/public/riffmancer-emblem.png` is the full-resolution branded emblem for sharing and large-format use.
