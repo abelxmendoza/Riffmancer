@@ -15,7 +15,18 @@ export const maxDuration = 20
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
 const MAX_HOPS = 4
 
+/** A copy of the app on someone's own computer may read the answer too. No other site can. */
+const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+
 export async function GET(request: Request) {
+  const response = await answer(request)
+  const origin = request.headers.get('origin') ?? ''
+  response.headers.set('vary', 'origin')
+  if (LOCAL.test(origin)) response.headers.set('access-control-allow-origin', origin)
+  return response
+}
+
+async function answer(request: Request) {
   const query = new URL(request.url).searchParams
   const id = query.get('id') ?? ''
   const share = query.get('share') ?? ''

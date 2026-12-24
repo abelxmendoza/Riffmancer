@@ -120,7 +120,7 @@ export interface StudioProject {
   /** Preset copied from the original singer when a song's vocals were split off. */
   referencePresetId?: string
   /** Set when this session is for singing over a finished song (sing mode). */
-  sing?: { guideId?: string; backingId?: string; songId?: string; timesEstimated?: boolean; notes?: VoiceNote[] }
+  sing?: { guideId?: string; backingId?: string; songId?: string; /** The same song on Learn (rehearse/store). */ rehearsalId?: string; timesEstimated?: boolean; notes?: VoiceNote[] }
   updatedAt: number
 }
 

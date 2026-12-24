@@ -1,3 +1,5 @@
+import type { FoundWords } from '../../studio/findWords'
+import { AddWords } from '../studio/AddWords'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bassUnderBeats, findDownbeat, onsetBands, trackBeats } from '../../rehearse/beats'
 import { DRUMS, readDrums, type DrumHit } from '../../rehearse/drums'
@@ -38,7 +40,7 @@ function save(blob: Blob, name: string) {
 }
 
 /** Learn your part of a finished song from its own stems: tab or notes that follow the real track. */
-export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () => void }) {
+export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onOther: () => void; onWords: (words: FoundWords) => Promise<void> }) {
   const [stems, setStems] = useState<StemSource[]>([])
   const [parts, setParts] = useState<PartInfo[]>([])
   const [part, setPart] = useState<PartInfo>()
@@ -123,7 +125,7 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
       }
     })()
     return () => { alive = false; band.current = new Float32Array(0); singer.current = new Float32Array(0) }
-  }, [song])
+  }, [song.id]) // eslint-disable-line react-hooks/exhaustive-deps -- words arriving later must not reopen the stems
 
   // Pick a part: take it out of the band, then read its notes.
   useEffect(() => {
@@ -335,6 +337,7 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
         {hasMine && <button type="button" aria-pressed={voice === 'me'} disabled={reading !== undefined || Boolean(busy)} onClick={() => setVoice((now) => (now === 'me' ? 'ai' : 'me'))} className={`mt-4 ${voice === 'me' ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}`}>{voice === 'me' ? 'Hearing your vocal' : 'Use my recorded vocal'}</button>}
       </div>
 
+      {!song.lines.length && <div className="rounded-3xl bg-surface px-5 py-6"><AddWords onWords={onWords} /></div>}
       <p className="max-w-3xl text-sm leading-6 text-foreground/60">Riffmancer works the notes, beats and fingering out by ear, so some will be wrong. Pause and tap one to fix it. Everything stays on this computer.</p>
     </section>
   )

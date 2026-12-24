@@ -9,7 +9,8 @@ import { useSongPlayer } from '../create/useSongPlayer'
 import { PianoRoll } from '../riff/PianoRoll'
 import { PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
 import { fetchLocalSong } from '../../studio/localSong'
-import { rehearse } from '../../rehearse/open'
+import { giveWords, rehearse } from '../../rehearse/open'
+import { findWords } from '../../studio/findWords'
 import { loadRehearsal, type RehearsalSong } from '../../rehearse/store'
 import { SunoLinks } from '../ui/SunoLinks'
 import { LearnArt } from '../art/Scenes'
@@ -26,7 +27,7 @@ const write = (key: string, value: string) => { try { localStorage.setItem(key, 
 
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-bold transition ${on ? 'border-primary bg-primary text-background' : 'border-foreground/15 text-foreground/70 hover:border-primary hover:text-foreground'}`
 
-const FILES = /\.(zip|wav|mp3|m4a|flac|ogg)$/i
+const FILES = /\.(zip|wav|mp3|m4a|flac|ogg|txt|lrc)$/i
 
 /** Learn: a Suno song with your band, or the bass of a song Fret wrote. */
 export function LearnScreen() {
@@ -47,16 +48,25 @@ export function LearnScreen() {
     })()
   }, [])
 
+  // A song without its words: find them in its own files. The part shows meanwhile.
+  const looked = useRef('')
+  useEffect(() => {
+    if (!song || song.lines.length || looked.current === song.id) return
+    looked.current = song.id
+    void findWords(song.files).then((words) => (words ? giveWords(song, words) : undefined)).then((next) => { if (next) setSong((now) => (now?.id === next.id ? next : now)) }).catch(() => undefined)
+  }, [song])
+
   const take = async (files: File[]) => {
     const good = files.filter((file) => FILES.test(file.name))
     if (!good.length) { setProblem('Add the stems zip from Suno, or the stems as WAV or MP3.'); return }
     setProblem(undefined)
-    setSong(await rehearse(good, ''))
+    const next = await rehearse(good, '')
+    setSong(next)
     setOther(false)
   }
 
   if (fret) return <FretBass onBack={() => setFret(false)} />
-  if (song && !other) return <SongLearn key={song.id} song={song} onOther={() => setOther(true)} />
+  if (song && !other) return <SongLearn key={song.id} song={song} onWords={async (words) => setSong(await giveWords(song, words))} onOther={() => setOther(true)} />
   if (song === undefined) return <p role="status" className="py-20 text-center text-foreground/65">Opening your song…</p>
   return (
     <section aria-label="Learn a song" className="mx-auto max-w-3xl space-y-7 py-6">
@@ -69,7 +79,7 @@ export function LearnScreen() {
         className={`rounded-3xl border-2 border-dashed px-6 py-10 ${over ? 'border-primary bg-primary/10' : 'border-foreground/20'}`}>
         <button type="button" onClick={() => picker.current?.click()} className="btn-primary">Choose the stems</button>
         <span className="ml-4 text-sm text-foreground/60">or drop the zip here</span>
-        <input ref={picker} type="file" multiple hidden data-testid="learn-files" accept=".zip,audio/*,.wav,.mp3,.m4a,.flac,.ogg" onChange={(event) => { const list = Array.from(event.target.files ?? []); event.target.value = ''; void take(list) }} />
+        <input ref={picker} type="file" multiple hidden data-testid="learn-files" accept=".zip,.txt,.lrc,audio/*,.wav,.mp3,.m4a,.flac,.ogg" onChange={(event) => { const list = Array.from(event.target.files ?? []); event.target.value = ''; void take(list) }} />
       </div>
       {problem && <p role="alert" className="text-amber-300">{problem}</p>}
       <SunoLinks />
