@@ -7,6 +7,7 @@ import { clock } from '../../studio/timing'
 import { Slider } from '../beatmaker/Slider'
 import { Menu } from '../ui/Menu'
 import { PlayButton } from '../ui/PlayButton'
+import { hrefFor } from '../../lib/route'
 import { SUNO_STUDIO_URL } from '../ui/SunoLinks'
 import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
@@ -168,6 +169,7 @@ export function SingStage(props: SingStageProps) {
           <h1 className="min-w-0 truncate font-display text-xl font-black uppercase text-foreground sm:text-2xl">{project.name}</h1>
         </div>
         <div className="flex items-center gap-3">
+          <a href={hrefFor('learn')} className={`${small} ${recording ? 'pointer-events-none opacity-40' : ''}`}>Learn it</a>
           <button type="button" onClick={props.onOtherSong} disabled={recording} className={small}>Another song</button>
           <Menu label="Export" items={[
             { label: 'My vocal for Suno', hint: 'Your voice with effects, in time with the stems', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },

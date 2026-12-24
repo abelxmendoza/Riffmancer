@@ -7,7 +7,12 @@ import { absoluteStep, BASS_TUNINGS, DIFFICULTIES, learnPart, notesAround, sugge
 import { hrefFor } from '../../lib/route'
 import { useSongPlayer } from '../create/useSongPlayer'
 import { PianoRoll } from '../riff/PianoRoll'
-import { EYEBROW, PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
+import { PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
+import { fetchLocalSong } from '../../studio/localSong'
+import { rehearse } from '../../rehearse/open'
+import { loadRehearsal, type RehearsalSong } from '../../rehearse/store'
+import { SunoLinks } from '../ui/SunoLinks'
+import { SongLearn } from './SongLearn'
 import { Fretboard } from './Fretboard'
 import { TabStrip } from './TabStrip'
 
@@ -20,11 +25,65 @@ const write = (key: string, value: string) => { try { localStorage.setItem(key, 
 
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-bold transition ${on ? 'border-primary bg-primary text-background' : 'border-foreground/15 text-foreground/70 hover:border-primary hover:text-foreground'}`
 
+const FILES = /\.(zip|wav|mp3|m4a|flac|ogg)$/i
+
+/** Learn: a Suno song with your band, or the bass of a song Fret wrote. */
+export function LearnScreen() {
+  const [song, setSong] = useState<RehearsalSong | null>()
+  const [other, setOther] = useState(false)
+  const [fret, setFret] = useState(false)
+  const [over, setOver] = useState(false)
+  const [problem, setProblem] = useState<string>()
+  const picker = useRef<HTMLInputElement>(null)
+  const hasFretSong = useMemo(() => Boolean(currentVersion(loadHistory())?.song), [])
+
+  useEffect(() => {
+    void (async () => {
+      const saved = await loadRehearsal()
+      if (saved) { setSong(saved); return }
+      const local = await fetchLocalSong().catch(() => undefined)
+      setSong(local ? await rehearse(local.files, local.text, local.title) : null)
+    })()
+  }, [])
+
+  const take = async (files: File[]) => {
+    const good = files.filter((file) => FILES.test(file.name))
+    if (!good.length) { setProblem('Add the stems zip from Suno, or the stems as WAV or MP3.'); return }
+    setProblem(undefined)
+    setSong(await rehearse(good, ''))
+    setOther(false)
+  }
+
+  if (fret) return <FretBass onBack={() => setFret(false)} />
+  if (song && !other) return <SongLearn key={song.id} song={song} onOther={() => setOther(true)} />
+  if (song === undefined) return <p role="status" className="py-20 text-center text-foreground/65">Opening your song…</p>
+  return (
+    <section aria-label="Learn a song" className="mx-auto max-w-3xl space-y-7 py-6 sm:py-12">
+      <div>
+        <h1 className={PAGE_TITLE}>Learn it with your band</h1>
+        <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Drop in a Suno song’s stems and pick your instrument. You get tab or notes that follow the real track, slow it down, loop the hard part, then turn the recorded player off and take over.</p>
+      </div>
+      <div onDragOver={(event) => { event.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(event) => { event.preventDefault(); setOver(false); void take(Array.from(event.dataTransfer.files)) }}
+        className={`rounded-3xl border-2 border-dashed px-6 py-10 ${over ? 'border-primary bg-primary/10' : 'border-foreground/20'}`}>
+        <button type="button" onClick={() => picker.current?.click()} className="btn-primary">Choose the stems</button>
+        <span className="ml-4 text-sm text-foreground/60">or drop the zip here</span>
+        <input ref={picker} type="file" multiple hidden data-testid="learn-files" accept=".zip,audio/*,.wav,.mp3,.m4a,.flac,.ogg" onChange={(event) => { const list = Array.from(event.target.files ?? []); event.target.value = ''; void take(list) }} />
+      </div>
+      {problem && <p role="alert" className="text-amber-300">{problem}</p>}
+      <SunoLinks />
+      <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold">
+        {song && <button type="button" onClick={() => setOther(false)} className="min-h-10 text-primary underline underline-offset-4">Back to {song.title}</button>}
+        {hasFretSong && <button type="button" onClick={() => setFret(true)} className="min-h-10 text-primary underline underline-offset-4">Learn the bass of the song Fret wrote</button>}
+      </div>
+    </section>
+  )
+}
+
 /**
  * Learn the bass part of the song made on Create: a lit fretboard, tab and piano roll that follow
  * the playback, with slower speeds, a section loop, a count-in and the band without the bass.
  */
-export function LearnScreen() {
+function FretBass({ onBack }: { onBack: () => void }) {
   const [song] = useState<SongSpec | undefined>(() => currentVersion(loadHistory())?.song)
   const [difficulty, setDifficulty] = useState<Difficulty>(() => (read(DIFFICULTY_KEY) as Difficulty) ?? 'full')
   const [tuningId, setTuningId] = useState(() => read(TUNING_KEY) ?? (song ? suggestBassTuning(song) : 'bass'))
@@ -55,7 +114,6 @@ export function LearnScreen() {
   if (!song || !part || !playSong) {
     return (
       <div className="mx-auto max-w-2xl space-y-4 rounded-[2rem] border border-foreground/10 bg-surface p-8 text-center">
-        <p className={EYEBROW}>Learn</p>
         <h1 className={PAGE_TITLE}>Make a song first</h1>
         <p className="text-foreground/65">Learn shows you how to play the bass part of the song you make on Create: where your fingers go, the tab, and the notes, slowed down if you like.</p>
         <a href={hrefFor('create')} className="btn-primary inline-block">Make a song →</a>
@@ -108,7 +166,7 @@ export function LearnScreen() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className={EYEBROW}>Learn the bass</p>
+          <button type="button" onClick={onBack} className="min-h-10 text-sm font-bold text-primary underline underline-offset-4">Back to your songs</button>
           <h1 className={PAGE_TITLE}>{song.title}</h1>
           <p className="mt-1 text-sm text-foreground/60">{song.bpm} BPM{speed !== 1 ? `, playing at ${playSong.bpm}` : ''} · {part.notes.length} notes · {part.tuning.name}</p>
         </div>

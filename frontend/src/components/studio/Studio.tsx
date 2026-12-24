@@ -36,6 +36,7 @@ import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
 import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, soundChange, tuneFor, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
+import { rehearse } from '../../rehearse/open'
 import { fetchLocalSong } from '../../studio/localSong'
 import { clearRegion, createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
@@ -621,6 +622,8 @@ export function Studio() {
       setSettingUp(false)
       setView('sing')
       void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
+      // The same stems teach the band their parts on Learn.
+      if (!parts.singerInBand) void rehearse(request.files, text, next.name, { bpm, root: next.lyrics?.guide?.root, scale: next.lyrics?.guide?.scale, times: (next.lyrics?.times ?? []).map((time) => time ?? NaN) }).catch(() => undefined)
       setNotice(parts.singerInBand ? 'Ready, but the AI singer is still in the music. Add the stems zip from Suno to take it out.' : text ? 'Ready to sing.' : 'Ready. There were no lyrics, so add them in the full Studio.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not set up that song.')
