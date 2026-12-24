@@ -304,6 +304,7 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
             {SPEEDS.map((value) => <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)} className={`min-h-11 rounded-full px-4 text-sm font-bold ${speed === value ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>{value === 1 ? 'Full speed' : `${value * 100}%`}</button>)}
           </div>
           {sections.length > 1 && <button type="button" aria-pressed={looping !== undefined} onClick={() => setLooping((now) => (now === undefined ? Math.max(0, here) : undefined))} className={looping !== undefined ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}>{looping !== undefined ? `Looping ${sections[looping]?.name ?? ''}` : 'Loop this part'}</button>}
+          {grid.beats.length > 0 && <button type="button" onClick={() => { const next = { ...grid, downbeat: (grid.downbeat + 1) % 4 }; setGrid(next); void saveGrid(next) }} title="If the count starts in the wrong place, press until bar 1 lands on the one" className={small}>Move the bars</button>}
           {onStrings && (
             <label className="ml-auto flex items-center gap-2 text-sm text-foreground/70">Tuning
               <select value={tuning.id} onChange={(event) => saved && update({ ...saved, tuning: event.target.value })} disabled={!saved} className="min-h-11 rounded-full border border-foreground/20 bg-background px-4 text-sm font-semibold text-foreground">
