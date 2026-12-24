@@ -104,17 +104,6 @@ export function Landing() {
         <FretBot pose="full" mood="rocking" size={200} title="Fret, Riffmancer's skull-bot roadie, headbanging and throwing the horns" className="mx-auto drop-shadow-[0_24px_40px_rgba(0,0,0,0.55)]" />
       </section>
 
-      <section aria-labelledby="demo-title" className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
-        <video controls playsInline preload="none" poster="/demo/riffmancer-demo-poster.jpg" width={1280} height={800} className="w-full rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
-          <source src="/demo/riffmancer-demo.mp4" type="video/mp4" />
-        </video>
-        <div>
-          <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground">Watch a song get made</h2>
-          <p id="demo-body" className="mt-3 text-sm leading-6 text-foreground/65">One sentence to Fret: "make me a dark driving post punk song with a big chorus". It writes the whole song and plays it, then swaps in a picked bass, a clean chorus guitar and a heavier sound, each one on request. 50 seconds, sound on.</p>
-          <a href={hrefFor('create')} className="btn-primary mt-4 inline-block">Make your own →</a>
-        </div>
-      </section>
-
       <section aria-labelledby="features-title">
         <h2 id="features-title" className="sr-only">What you can do</h2>
         <div className="border-b border-foreground/15">
@@ -150,6 +139,14 @@ export function Landing() {
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-bold text-primary underline underline-offset-4">{MORE_GENRES.length} more kinds of metal, rock and beats</summary>
           <div className="mt-3"><GenreLinks genres={MORE_GENRES} /></div>
         </details>
+      </section>
+
+      <section aria-labelledby="demo-title">
+        <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">See it all in a minute</h2>
+        <p id="demo-body" className="mt-3 max-w-3xl text-base leading-7 text-foreground/70">Sing it, learn it, make one. Turn the sound on. The song was made in Riffmancer, and the singer is simulated.</p>
+        <video controls playsInline preload="none" poster="/demo/riffmancer-demo-poster.jpg" width={1440} height={900} className="mx-auto mt-6 w-full max-w-5xl rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
+          <source src="/demo/riffmancer-demo.mp4" type="video/mp4" />
+        </video>
       </section>
 
       <section className="relative overflow-hidden rounded-[2rem] bg-primary/10 px-6 pt-14 text-center">

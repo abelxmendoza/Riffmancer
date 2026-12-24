@@ -161,7 +161,7 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
           if (part.kind !== 'keys' && notes.length) made.tuning = suggestTuning({ notes: [{ midi: usualLowest(notes), step: 0, length: 1, velocity: 1 }], bpm: 120, root: 0, scale: 'minor', bars: 1 }, part.kind).id
           setSaved(made); void savePart(part.name, made)
           // The bass moves on the one, so it settles where the bars start.
-          if (part.kind === 'bass') setGrid((now) => { const next = { ...now, downbeat: findDownbeat(now.beats, new Float32Array(0), notes, snares.current) }; void saveGrid(next); return next })
+          if (part.kind === 'bass') setGrid((now) => { if (now.moved) return now; const next = { ...now, downbeat: findDownbeat(now.beats, new Float32Array(0), notes, snares.current) }; void saveGrid(next); return next })
         }
       } catch (reason) {
         if (current()) setError(reason instanceof Error ? reason.message : 'Could not read that part.')
@@ -304,6 +304,7 @@ export function SongLearn({ song, onOther }: { song: RehearsalSong; onOther: () 
             {SPEEDS.map((value) => <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)} className={`min-h-11 rounded-full px-4 text-sm font-bold ${speed === value ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>{value === 1 ? 'Full speed' : `${value * 100}%`}</button>)}
           </div>
           {sections.length > 1 && <button type="button" aria-pressed={looping !== undefined} onClick={() => setLooping((now) => (now === undefined ? Math.max(0, here) : undefined))} className={looping !== undefined ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}>{looping !== undefined ? `Looping ${sections[looping]?.name ?? ''}` : 'Loop this part'}</button>}
+          {grid.beats.length > 0 && <button type="button" onClick={() => { const next = { ...grid, downbeat: (grid.downbeat + 1) % 4, moved: true }; setGrid(next); void saveGrid(next) }} title="If the count starts in the wrong place, press until bar 1 lands on the one" className={small}>Move the bars</button>}
           {onStrings && (
             <label className="ml-auto flex items-center gap-2 text-sm text-foreground/70">Tuning
               <select value={tuning.id} onChange={(event) => saved && update({ ...saved, tuning: event.target.value })} disabled={!saved} className="min-h-11 rounded-full border border-foreground/20 bg-background px-4 text-sm font-semibold text-foreground">
