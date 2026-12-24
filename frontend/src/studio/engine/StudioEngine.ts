@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { activeTake, clipLength, playableAudioId, armedTrack, audibleTrackIds, type Clip, type StudioProject, type Track } from '../project'
+import { activeTake, clipLength, soundingClips, playableAudioId, armedTrack, audibleTrackIds, type Clip, type StudioProject, type Track } from '../project'
 import type { StoredAudio } from '../storage'
 import { secondsPerBar, splitPasses, takeStartSample } from '../timing'
 import { CaptureNode, loadCaptureWorklet } from './capture'
@@ -221,7 +221,7 @@ export class StudioEngine {
         this.graphs.set(track.id, graph)
       }
       graph.update(track, project.bpm, audible.has(track.id))
-      for (const clip of track.clips) {
+      for (const clip of soundingClips(track)) {
         const take = activeTake(clip)
         const audioId = playableAudioId(track, take)
         const buffer = this.buffers.get(audioId) ?? this.buffers.get(take.audioId)

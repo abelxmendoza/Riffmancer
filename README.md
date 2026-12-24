@@ -56,6 +56,7 @@ Riffmancer works, but it's early (as of December 23, 2026).
 - **Links:** audio from YouTube, SoundCloud and Bandcamp needs the local server with `pip install -e '.[links]'`, and was tested against a stand-in.
 - **Suno lyrics:** sing mode reads the song's public Suno page (`frontend/api/suno.ts`), so it breaks if Suno changes it. Pasting them always works.
 - **Best takes:** the pick for each line is an estimate from pitch, timing, noise and missing words, measured against the AI singer. You can swap any line. Takes are uncompressed, so many long ones fill the browser's storage; unused ones can be deleted.
+- **Finish my vocal:** follows the AI singer, so it's only as good as that vocal's timing and melody. The numbers it shows are estimates. It has been tested on computer-altered singing, not yet on a real person's takes. It can't repair distortion. The time and pitch method follows the MIT-licensed [audiotsm](https://github.com/Muges/audiotsm).
 - **Changing words:** you can change any line, but the AI singer still sings the old one. Without live AI, Fret only suggests word swaps and rhymes.
 
 **Needs setup.** These are off until someone adds them:

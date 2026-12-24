@@ -1,4 +1,4 @@
-import { activeTake, clipLength } from '../studio/project'
+import { activeTake, clipLength, soundingClips } from '../studio/project'
 import { voiceTrack } from '../studio/singMode'
 import { loadAudio, loadProject } from '../studio/storage'
 import { RATE } from './stems'
@@ -6,7 +6,8 @@ import { RATE } from './stems'
 /** The vocal you recorded for this song in sing mode, as one mono track, or nothing when there isn't one. */
 export async function myVoice(title: string): Promise<Float32Array<ArrayBuffer> | undefined> {
   const project = await loadProject()
-  const clips = project?.sing && project.name === title ? voiceTrack(project)?.clips ?? [] : []
+  const track = project?.sing && project.name === title ? voiceTrack(project) : undefined
+  const clips = track ? soundingClips(track) : []
   if (!clips.length) return undefined
   const context = new OfflineAudioContext(1, Math.ceil(Math.max(...clips.map((clip) => clip.start + clipLength(clip))) * RATE), RATE)
   for (const clip of clips) {
