@@ -8,6 +8,7 @@ import { Slider } from '../beatmaker/Slider'
 import { Menu } from '../ui/Menu'
 import { PlayButton } from '../ui/PlayButton'
 import { SingHighway } from './SingHighway'
+import { SingSteps, type SingStep } from './SingSteps'
 
 export interface SingLine { text: string; section: string }
 
@@ -23,6 +24,7 @@ interface SingStageProps {
   micLevel: number
   micOpen: boolean
   canUndo: boolean
+  exported: boolean
   getPosition: () => number
   getPitch: () => number | undefined
   onTogglePlay: () => void
@@ -132,6 +134,22 @@ export function SingStage(props: SingStageProps) {
   const advice = micAdvice(peak.current.level)
   const adviceTone = { wait: 'text-foreground/65', low: 'text-amber-400', good: 'text-primary', hot: 'text-red-400' }[advice.tone]
 
+  // The one thing to do next. Each step ticks itself off when it really happened.
+  const [micGood, setMicGood] = useState(false)
+  useEffect(() => { if (micOpen && advice.tone === 'good') setMicGood(true) }, [micOpen, advice.tone])
+  const [heardBack, setHeardBack] = useState(false)
+  const firstTake = voice?.clips[0]
+  const checked = micGood || Boolean(firstTake)
+  const step: SingStep = !checked ? 3 : !firstTake ? 4 : 5
+  const coach: { text: string; action: string; go: () => void } | undefined = recording ? undefined
+    : !checked ? (panel === 'mic' && micOpen
+      ? { text: 'Sing a loud line. This ticks itself off when the level is right.', action: 'Skip', go: () => setMicGood(true) }
+      : { text: 'First, make sure Riffmancer hears you. Put your headphones on.', action: 'Check my mic', go: () => { if (!micOpen) props.onMicCheck(); setPanel('mic') } })
+    : !firstTake ? { text: 'You get a count-in, then sing. You can redo any part, so just go for it.', action: 'Record from the top', go: () => { setPanel(undefined); onSeek(0); props.onToggleRecord() } }
+    : !heardBack ? { text: 'Got it. Hear yourself with the band.', action: 'Listen back', go: () => { setHeardBack(true); onPlayFrom(Math.max(0, firstTake.start - 1)) } }
+    : props.exported ? { text: 'Saved to your downloads. Keep improving it, or start another song.', action: 'Start a new one', go: props.onOtherSong }
+    : { text: 'To redo a part, pick it above and press Record. Happy with it?', action: 'Save the finished song', go: () => props.onExport('mix') }
+
   const sections = lines.flatMap((line, index) => (index === 0 || line.section !== lines[index - 1].section ? [{ name: line.section.split(/\s[–-]\s/)[0], index }] : []))
   const inSection = sections.filter((section) => section.index <= Math.max(0, shown)).at(-1)
   const takes = voice?.clips ?? []
@@ -155,6 +173,14 @@ export function SingStage(props: SingStageProps) {
           ]} />
         </div>
       </div>
+
+      <div className="mt-5"><SingSteps now={step} done={(index) => index < step || (index === 5 && props.exported)} /></div>
+      {coach && (
+        <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-primary/10 px-5 py-3">
+          <p className="text-base text-foreground">{coach.text}</p>
+          <button type="button" onClick={coach.go} disabled={Boolean(busy)} className="btn-primary disabled:opacity-40">{coach.action}</button>
+        </div>
+      )}
 
       {sections.length > 1 && (
         <nav aria-label="Parts of the song" className="mt-4 flex gap-1 overflow-x-auto pb-1">

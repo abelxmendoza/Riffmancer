@@ -35,7 +35,7 @@ import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
-import { clearRegion, createSingProject, easeCopiedChain, voiceTrack } from '../../studio/singMode'
+import { clearRegion, createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
 import { readTimedLyrics } from '../../studio/lyrics'
 import { notesFromVoice } from '../../studio/voiceNotes'
@@ -91,6 +91,7 @@ export function Studio() {
   const [settingUp, setSettingUp] = useState(false)
   const [undoTakes, setUndoTakes] = useState<{ trackId: string; clips: Track['clips'] }[]>([])
   const [micOpen, setMicOpen] = useState(false)
+  const [exportedMix, setExportedMix] = useState<unknown[]>()
   const [matching, setMatching] = useState(false)
   const [matchAudio, setMatchAudio] = useState<AudioHandOff>()
   const buffers = useRef(new Map<string, AudioBuffer>())
@@ -290,6 +291,9 @@ export function Studio() {
       if (singing) {
         const before = projectRef.current.tracks.find((candidate) => candidate.id === result.trackId)?.clips ?? []
         setUndoTakes((list) => [...list, { trackId: result.trackId, clips: before }].slice(-20))
+        // From here on you want to hear yourself, so the AI singer steps back after the first take.
+        const guideId = projectRef.current.sing?.guideId
+        if (guideId && !before.length) projectRef.current = updateTrack(projectRef.current, guideId, { mute: true })
       }
       const base = singing ? clearRegion(projectRef.current, result.trackId, result.start, result.start + takes[takes.length - 1].duration) : projectRef.current
       const next = addTakes(base, result.trackId, result.start, takes)
@@ -470,6 +474,7 @@ export function Studio() {
       setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'vocal' || what === 'dryVocal' ? 'Rendering your vocal…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
       // In sing mode the AI singer is only a guide, so it never ends up in the finished song.
       const guideId = viewRef.current === 'sing' ? projectRef.current.sing?.guideId : undefined
+      const parts = mixParts(projectRef.current)
       const result = what === 'mix'
         ? await mix.exportMix(guideId ? updateTrack(projectRef.current, guideId, { mute: true }) : projectRef.current, engine.buffers)
         : what === 'vocal' || what === 'dryVocal'
@@ -478,6 +483,7 @@ export function Studio() {
           ? await (await import('../../export/engine/dawPackAudio')).exportStudioDawPack(projectRef.current, engine.buffers, (done, total) => setBusy(`Building DAW export pack… ${done}/${total}`))
           : await mix.exportStems(projectRef.current, engine.buffers, (done, total) => setBusy(`Rendering stems… ${done}/${total}`))
       mix.download(result.blob, result.name)
+      if (viewRef.current === 'sing' && what === 'mix') setExportedMix(parts)
       setNotice(`Exported ${result.name}.`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Export failed.')
@@ -604,13 +610,14 @@ export function Studio() {
       projectRef.current = next
       setProject(next)
       setUndoTakes([])
+      setExportedMix(undefined)
       setSelectedTrackId(voice?.id)
       setSelectedClip(undefined)
       setPlayhead(0)
       setSettingUp(false)
       setView('sing')
       void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
-      setNotice(parts.singerInBand ? 'Ready, but the AI singer is still in the music. Add the stems zip from Suno to take it out.' : text ? 'Ready. Play it once to check the words, then record.' : 'Ready. There were no lyrics, so add them in the full Studio.')
+      setNotice(parts.singerInBand ? 'Ready, but the AI singer is still in the music. Add the stems zip from Suno to take it out.' : text ? 'Ready to sing.' : 'Ready. There were no lyrics, so add them in the full Studio.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not set up that song.')
     } finally {
@@ -903,7 +910,7 @@ export function Studio() {
   const messages = (
     <>
       {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
-      {(busy || notice) && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{busy ?? notice}</div>}
+      {(busy || notice) && <div role="status" className={view === 'sing' && project.sing && !settingUp ? 'pointer-events-none fixed inset-x-4 top-3 z-[60] mx-auto w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-background shadow-2xl' : 'rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary'}>{busy ?? notice}</div>}
     </>
   )
   const viewSwitch = (
@@ -921,8 +928,8 @@ export function Studio() {
         {messages}
         {!project.sing || settingUp ? (
           <>
-            {project.sing && <button type="button" onClick={() => setSettingUp(false)} className="text-sm font-bold text-primary underline">Back to {project.name}</button>}
-            <SingSetup genre={project.genre} busy={busy} onStart={(request) => void setUpSong(request)} />
+            <SingSetup genre={project.genre} busy={busy} failed={error} onStart={(request) => void setUpSong(request)}
+              onStop={project.sing && <button type="button" onClick={() => setSettingUp(false)} className="mt-4 text-sm font-bold text-primary underline underline-offset-4">Back to {project.name}</button>} />
           </>
         ) : (
           <SingStage
@@ -936,6 +943,7 @@ export function Studio() {
             micLevel={levels.mic}
             micOpen={micOpen}
             canUndo={undoTakes.length > 0}
+            exported={sameParts(exportedMix, mixParts(project))}
             getPosition={getPosition}
             getPitch={getPitch}
             onTogglePlay={togglePlay}

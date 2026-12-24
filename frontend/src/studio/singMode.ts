@@ -8,6 +8,12 @@ import { addInstrumentalTrack, armedTrack, clipEnd, createProject, emptyLyrics, 
  * Pure functions over the project model.
  */
 
+/** Everything that shapes the finished song. The AI singer is left out: it's never in the export. */
+export const mixParts = (project: StudioProject): unknown[] => [...project.tracks.filter((track) => track.id !== project.sing?.guideId), project.master, project.masterVolume]
+
+/** Whether the downloaded song still matches what's in the project. */
+export const sameParts = (saved: unknown[] | undefined, now: unknown[]) => Boolean(saved) && saved!.length === now.length && saved!.every((part, index) => part === now[index])
+
 export interface SingSetup {
   name: string
   genre: string
