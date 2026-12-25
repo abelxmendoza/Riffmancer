@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { recordingsIn, SFX_PRESETS, snapshotMeta, type SampleItem, type SfxPreset } from '../../library/catalog'
+import { recordingsIn, SFX_PRESETS, type SampleItem, type SfxPreset } from '../../library/catalog'
+import { SongShelf } from './SongShelf'
 import { newId, type StudioProject } from '../../studio/project'
 import { listSavedSongs, openSavedSong, removeSavedSong, SAVED_SONGS_EVENT, type SavedSong } from '../../song/savedSongs'
 import { getGenre } from '../../beatmaker/genres'
 import { formatDuration } from '../../song/spec'
 import {
-  addSample, deleteSample, deleteSnapshot, listSamples, listSnapshots, loadAudio, loadProject,
-  saveProject, saveSnapshot, sendToStudio,
+  addSample, deleteSample, listSamples, loadAudio, loadProject, sendToStudio,
 } from '../../studio/storage'
 
 /**
@@ -15,7 +15,8 @@ import {
  */
 export function Library() {
   const [current, setCurrent] = useState<StudioProject>()
-  const [snapshots, setSnapshots] = useState<StudioProject[]>([])
+  const [room, setRoom] = useState('')
+  useEffect(() => { void navigator.storage?.estimate?.().then(({ usage = 0 }) => { if (usage > 5e6) setRoom(`Using ${usage > 1e9 ? `${(usage / 1e9).toFixed(1)} GB` : `${Math.round(usage / 1e6)} MB`} of this computer.`) }).catch(() => undefined) }, [])
   const [samples, setSamples] = useState<SampleItem[]>([])
   const [songs, setSongs] = useState<SavedSong[]>(() => listSavedSongs())
   useEffect(() => {
@@ -28,13 +29,11 @@ export function Library() {
   const fileInput = useRef<HTMLInputElement>(null)
 
   const refresh = useCallback(async () => {
-    const [project, snaps, samps] = await Promise.all([
+    const [project, samps] = await Promise.all([
       loadProject().catch(() => undefined),
-      listSnapshots().catch(() => []),
       listSamples().catch(() => []),
     ])
     setCurrent(project)
-    setSnapshots(snaps)
     setSamples(samps)
   }, [])
 
@@ -98,22 +97,26 @@ export function Library() {
   }
 
   const recordings = recordingsIn(current)
-  const projects = [...(current ? [current] : []), ...snapshots.filter((snapshot) => snapshot.id !== current?.id)]
 
   return (
     <main className="space-y-6">
       <header>
-        <h1 className="text-3xl font-black">📚 Library</h1>
+        <h1 className="text-3xl font-black">Library</h1>
         <p className="mt-1 max-w-2xl text-sm text-foreground/60">
-          Songs from Create, projects, recordings, sound effects and your samples — all stored locally in this browser. Nothing uploads.
-          Sound effects are synthesized on the spot, so there are no sample packs or license questions.
+          Everything you’ve made, saved in this browser only. Nothing is uploaded. Clearing this site’s data deletes it, so export what matters.
         </p>
       </header>
       {notice && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{notice}</div>}
       {error && <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200">{error}</div>}
 
-      <section aria-label="Songs" className="rounded-3xl border border-foreground/10 bg-surface p-5">
-        <h2 className="text-lg font-black">Songs</h2>
+      <section aria-label="Your songs" className="rounded-3xl border border-foreground/10 bg-surface p-6">
+        <h2 className="text-2xl font-black">Your songs</h2>
+        <p className="mt-1 leading-7 text-foreground/70">Every song you set up to sing or record is saved here by itself, with your takes, sound and words.{room && ` ${room}`}</p>
+        <SongShelf onOpened={() => { window.location.hash = '#/studio' }} empty="Nothing here yet. Set up a song in the Studio and it stays here." />
+      </section>
+
+      <section aria-label="Made in Create" className="rounded-3xl border border-foreground/10 bg-surface p-5">
+        <h2 className="text-lg font-black">Made in Create</h2>
         {songs.length === 0 ? (
           <p className="mt-3 text-sm text-foreground/55">No saved songs yet. Make one in <a href="#/create" className="font-bold text-primary underline underline-offset-2">Create</a> and hit Save, or tell Fret "save the song".</p>
         ) : (
@@ -131,49 +134,6 @@ export function Library() {
                 </div>
               </li>
             ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-label="Projects" className="rounded-3xl border border-foreground/10 bg-surface p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-black">Projects</h2>
-          {current && (
-            <button type="button" className="ml-auto rounded-full border border-primary/50 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background"
-              onClick={() => { void saveSnapshot({ ...current, updatedAt: Date.now() }).then(refresh).then(() => say('Snapshot saved to the Library.')).catch(fail) }}>
-              Save snapshot of current
-            </button>
-          )}
-        </div>
-        {projects.length === 0 ? (
-          <p className="mt-3 text-sm text-foreground/55">No Studio project yet. Open the Studio, record something, and it shows up here.</p>
-        ) : (
-          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((project) => {
-              const meta = snapshotMeta(project)
-              const isCurrent = project.id === current?.id
-              return (
-                <li key={project.id} className="rounded-2xl border border-foreground/10 p-4">
-                  <p className="font-black">{meta.name} {isCurrent && <span className="text-xs font-bold text-primary">(current)</span>}</p>
-                  <p className="mt-1 text-xs text-foreground/50">{meta.genre} · {meta.tracks} tracks · {meta.takes} takes · {new Date(meta.updatedAt).toLocaleDateString()}</p>
-                  <div className="mt-3 flex gap-2">
-                    {!isCurrent && (
-                      <button type="button" className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold hover:border-primary"
-                        onClick={() => { void saveProject(project).then(refresh).then(() => say(`"${meta.name}" is now the current Studio project.`)).catch(fail) }}>
-                        Open in Studio
-                      </button>
-                    )}
-                    <a href="#/studio" className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold hover:border-primary">Go to Studio</a>
-                    {!isCurrent && (
-                      <button type="button" className="rounded-full px-3 py-1 text-xs font-bold text-foreground/45 hover:bg-red-500/15 hover:text-red-200"
-                        onClick={() => { void deleteSnapshot(project.id).then(refresh).catch(fail) }}>
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
           </ul>
         )}
       </section>

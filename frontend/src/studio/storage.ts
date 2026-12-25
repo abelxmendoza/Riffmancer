@@ -1,4 +1,4 @@
-import { createStore, del, get, keys, set, type UseStore } from 'idb-keyval'
+import { createStore, del, get, keys, set, update, type UseStore } from 'idb-keyval'
 import { audioIdsIn, migrateProject, type StudioProject } from './project'
 import type { SampleItem } from '../library/catalog'
 
@@ -21,9 +21,45 @@ function db(): UseStore | undefined {
   return store
 }
 
+/** Something worth keeping: a song or a recording, not an empty session. */
+const isKept = (project: StudioProject) => project.tracks.some((track) => track.clips.length > 0)
+
+/**
+ * Saves the open session. Once it holds a song or a recording it's kept in the Library too, so opening
+ * or setting up another song never replaces it.
+ */
 export async function saveProject(project: StudioProject): Promise<void> {
   const target = db()
-  if (target) await set(PROJECT_KEY, project, target)
+  if (!target) return
+  await set(PROJECT_KEY, project, target)
+  if (isKept(project)) await saveSnapshot(project)
+}
+
+/** Fired when a song is added to the Library, removed or opened. */
+export const SONGS_EVENT = 'riffmancer:studio-songs'
+const songsChanged = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(SONGS_EVENT)) }
+
+/** Makes a kept song the open one, keeping whatever was open. */
+export async function openSong(id: string): Promise<StudioProject | undefined> {
+  const target = db()
+  if (!target) return undefined
+  const current = await loadProject()
+  if (current && current.id !== id && isKept(current)) await saveSnapshot(current)
+  const song = current?.id === id ? current : migrateProject(await get(`project:${id}`, target))
+  if (!song) return undefined
+  await set(PROJECT_KEY, song, target)
+  songsChanged()
+  return song
+}
+
+/** Deletes a kept song, with the audio nothing else uses. Never the one that's open. */
+export async function removeSong(id: string): Promise<void> {
+  const current = await loadProject()
+  if (current?.id === id) throw new Error('That song is open.')
+  await deleteSnapshot(id)
+  // Everything still kept is counted by pruneAudio itself; the open song has to be handed in.
+  if (current) await pruneAudio(current)
+  songsChanged()
 }
 
 export async function loadProject(): Promise<StudioProject | undefined> {
@@ -109,8 +145,12 @@ export async function saveSnapshot(project: StudioProject): Promise<void> {
   const target = db()
   if (!target) throw new Error('This browser has no local storage.')
   await set(`project:${project.id}`, project, target)
-  const ids = (await get<string[]>(SNAPSHOTS_KEY, target)) ?? []
-  await set(SNAPSHOTS_KEY, [project.id, ...ids.filter((id) => id !== project.id)], target)
+  let isNew = false
+  await update<string[]>(SNAPSHOTS_KEY, (ids = []) => { isNew = !ids.includes(project.id); return isNew ? [project.id, ...ids] : ids }, target)
+  if (!isNew) return
+  // Asks the browser not to clear songs when the disk runs low. It decides by itself, without a question in most.
+  void navigator.storage?.persist?.().catch(() => undefined)
+  songsChanged()
 }
 
 export async function listSnapshots(): Promise<StudioProject[]> {
@@ -129,6 +169,5 @@ export async function deleteSnapshot(id: string): Promise<void> {
   const target = db()
   if (!target) return
   await del(`project:${id}`, target)
-  const ids = (await get<string[]>(SNAPSHOTS_KEY, target)) ?? []
-  await set(SNAPSHOTS_KEY, ids.filter((item) => item !== id), target)
+  await update<string[]>(SNAPSHOTS_KEY, (ids = []) => ids.filter((item) => item !== id), target)
 }

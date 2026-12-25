@@ -214,7 +214,7 @@ export function SingStage(props: SingStageProps) {
         </div>
         <div className="flex items-center gap-3">
           <a href={hrefFor('learn')} className={`${small} ${recording ? 'pointer-events-none opacity-40' : ''}`}>Learn it</a>
-          <button type="button" onClick={props.onOtherSong} disabled={recording} className={small}>Another song</button>
+          <button type="button" onClick={props.onOtherSong} disabled={recording} className={small}>My songs</button>
           <Menu label="Export" items={[
             { label: 'My vocal for Suno', hint: 'Your voice with effects. Add it to Suno Studio together with the stems, so it stays in time', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
             { label: 'My vocal, no effects', hint: 'For mixing somewhere else', onClick: () => props.onExport('dryVocal'), disabled: Boolean(busy) || !takes.length },

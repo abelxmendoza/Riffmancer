@@ -12,7 +12,7 @@ import {
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
-import { loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
+import { listSnapshots, loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
 import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
@@ -22,6 +22,7 @@ import { SingAlong } from './SingAlong'
 import { draftLyrics, editLyrics } from '../../studio/lyricEdit'
 import { LevelMeter } from './Waveform'
 import { decodeAudio } from '../../mix/run'
+import { SongShelf } from '../library/SongShelf'
 import { loadDraft } from '../../studio/songDraft'
 import { openMixCheck, registerOpenSong, type OpenSong, type TrackSource } from '../../mix/tracks'
 import { followGenre } from '../../theme/store'
@@ -49,7 +50,7 @@ import { runFinish } from '../../studio/finish/run'
 import { findLine, lineIdeas, sameLines, setLineWords } from '../../studio/lineWords'
 import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, hearVoice, soundChange, tuneFor, type Heard, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
 import { rehearse } from '../../rehearse/open'
-import { fetchLocalSong } from '../../studio/localSong'
+import { doneWithLocalSong, fetchLocalSong } from '../../studio/localSong'
 import { createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
 import { readTimedLyrics } from '../../studio/lyrics'
@@ -104,7 +105,13 @@ async function sameSong(project: StudioProject) {
 type StudioPanel = 'lyrics' | 'voice' | 'master'
 const STUDIO_PANELS: [StudioPanel, string][] = [['voice', '🎚️ Vocal sound'], ['lyrics', '✍️ Lyrics'], ['master', '🔊 Master']]
 
+/** The Studio, started afresh for each song so nothing from the last one lingers. */
 export function Studio() {
+  const [song, setSong] = useState(0)
+  return <StudioSession key={song} onReopen={() => setSong((count) => count + 1)} />
+}
+
+function StudioSession({ onReopen }: { onReopen: () => void }) {
   const [project, setProject] = useState<StudioProject>(() => { loadUserPresets(); return createProject() })
   const projectRef = useRef(project)
   projectRef.current = project
@@ -589,20 +596,20 @@ export function Studio() {
   }, [selectedTrackId])
 
   const newSession = useCallback(() => {
-    if (projectDuration(projectRef.current) > 0 && !window.confirm('Start a new session? The current one and its recordings will be cleared from this browser. Export first if you want to keep them.')) return
     engineRef.current?.stop()
-    const next = createProject(projectRef.current.genre)
+    const before = projectRef.current
+    const next = createProject(before.genre)
     setProject(next)
     setSelectedTrackId(next.tracks[0].id)
     setSelectedClip(undefined)
     setPlayhead(0)
     buffers.current.clear()
-    void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
+    void saveProject(before).then(() => saveProject(next)).then(() => pruneAudio(next)).catch(() => undefined)
+    if (projectDuration(before) > 0) setNotice(`“${before.name}” is saved in your Library.`)
   }, [])
 
   // ---- Sing mode ----
   const setUpSong = useCallback(async (request: SingRequest) => {
-    if (projectRef.current.tracks.some((track) => track.kind === 'vocal' && track.clips.length) && !window.confirm('Set up this song? It replaces the session in this browser, including your recordings. Export first if you want to keep them.')) return
     setError(undefined)
     setBusy('Opening your files…')
     try {
@@ -630,6 +637,8 @@ export function Studio() {
       const notes = parts.lead ? notesFromVoice(parts.lead.buffer.getChannelData(0), parts.lead.buffer.sampleRate) : undefined
 
       setBusy('Saving the song in this browser…')
+      // The song that's open goes to the Library first, with its takes.
+      await saveProject(projectRef.current)
       engineRef.current?.stop()
       setPlaying(false)
       buffers.current.clear()
@@ -724,12 +733,14 @@ export function Studio() {
   useEffect(() => {
     if (!loaded || lookedForSong.current) return
     lookedForSong.current = true
-    if (projectRef.current.sing || projectRef.current.tracks.some((track) => track.clips.length)) return
-    void fetchLocalSong().then((song) => {
+    void (async () => {
+      const known = [projectRef.current, ...await listSnapshots()].filter((song) => song.sing).map((song) => song.name)
+      const song = await fetchLocalSong({ skip: known })
       if (!song) return
       setView('sing')
-      return setUpSong({ files: song.files, text: song.text, title: song.title || undefined, genre: GENRES.some((genre) => genre.id === song.genre) ? song.genre : projectRef.current.genre })
-    }).catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not open the song folder.'))
+      await setUpSong({ files: song.files, text: song.text, title: song.title || undefined, genre: GENRES.some((genre) => genre.id === song.genre) ? song.genre : projectRef.current.genre })
+      doneWithLocalSong(song.key)
+    })().catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not open the song folder.'))
   }, [loaded, setUpSong])
 
   const undoTake = useCallback(() => {
@@ -1526,6 +1537,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         {!project.sing || settingUp ? (
           <>
             <SingSetup genre={project.genre} busy={busy} failed={error} handed={handed} onStart={(request) => void setUpSong(request)}
+              shelf={<SongShelf disabled={Boolean(busy)} onOpened={() => { stopRef.current(); onReopen() }} />}
               onStop={project.sing && <button type="button" onClick={() => setSettingUp(false)} className="mt-4 text-sm font-bold text-primary underline underline-offset-4">Back to {project.name}</button>} />
           </>
         ) : (

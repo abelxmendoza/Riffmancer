@@ -57,7 +57,7 @@ function StepPage({ title, intro, children, back, next }: { title: string; intro
  * The way in to sing mode: write a song, make it in Suno, bring the files back. Each step does what it
  * can by itself, and people who already have a song go straight to the files.
  */
-export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, onStop }: { /** Files given to Fret for a new song. */ handed?: File[]; genre: string; busy?: string; /** Changes when a setup fails, so it isn't retried by itself. */ failed?: string; onStart: (request: SingRequest) => void; onStop?: ReactNode }) {
+export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, onStop, shelf }: { /** Files given to Fret for a new song. */ handed?: File[]; genre: string; busy?: string; /** Changes when a setup fails, so it isn't retried by itself. */ failed?: string; onStart: (request: SingRequest) => void; onStop?: ReactNode; /** Songs already in this browser. */ shelf?: ReactNode }) {
   const [step, setStep] = useState<SingStep | undefined>()
   const [draft, setDraft] = useState<SongDraft>(() => loadDraft(startGenre))
   const change = (changes: Partial<SongDraft>) => setDraft((current) => { const next = { ...current, ...changes }; saveDraft(next); return next })
@@ -155,7 +155,8 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
       <section aria-label="Set up a song to sing" className="mx-auto max-w-4xl py-6 sm:py-12">
         <h1 className={PAGE_TITLE}>Sing it yourself</h1>
         <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Make a song in Suno, then put your own voice on it. Riffmancer walks you through each step and does the fiddly parts.</p>
-        {onStop}
+        {shelf && <div className="mt-8 hidden has-[ul]:block"><h2 className="text-2xl font-black text-foreground">Your songs</h2>{shelf}</div>}
+        {!shelf && onStop}
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
           {doors.map((door, index) => (
             <button key={door.title} type="button" onClick={() => goTo(door.go === 0 && ready ? 1 : door.go)} {...tilt} className={`tilt flex flex-col items-start justify-start overflow-hidden rounded-3xl p-7 text-left ${index === 0 ? 'on-ink bg-primary text-background hover:bg-secondary' : 'border border-foreground/20 text-foreground hover:border-primary'}`}>
