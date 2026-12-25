@@ -52,6 +52,16 @@ export async function openSong(id: string): Promise<StudioProject | undefined> {
   return song
 }
 
+/** Suno's own files for a song, exactly as they came, so they can go back with your voice. */
+export async function saveSources(projectId: string, files: readonly File[]): Promise<void> {
+  const target = db()
+  if (target && files.length) await set(`source:${projectId}`, [...files], target)
+}
+export async function loadSources(projectId: string): Promise<File[]> {
+  const target = db()
+  return target ? (await get<File[]>(`source:${projectId}`, target)) ?? [] : []
+}
+
 /** Deletes a kept song, with the audio nothing else uses. Never the one that's open. */
 export async function removeSong(id: string): Promise<void> {
   const current = await loadProject()
@@ -169,5 +179,6 @@ export async function deleteSnapshot(id: string): Promise<void> {
   const target = db()
   if (!target) return
   await del(`project:${id}`, target)
+  await del(`source:${id}`, target)
   await update<string[]>(SNAPSHOTS_KEY, (ids = []) => ids.filter((item) => item !== id), target)
 }

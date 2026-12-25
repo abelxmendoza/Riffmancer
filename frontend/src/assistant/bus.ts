@@ -76,7 +76,7 @@ export type StudioAction =
   | { type: 'genre'; id: string }
   | { type: 'preset'; id: string }
   | { type: 'addTrack'; role: 'lead' | 'double' | 'ad-lib' | 'scream' | 'gang' | 'harmony' | 'fx' }
-  | { type: 'export'; what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal' }
+  | { type: 'export'; what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal' | 'sunoPack' | 'songFile' }
   | { type: 'metronome'; on: boolean }
   | { type: 'countIn'; bars: number }
   | { type: 'loop'; on: boolean }

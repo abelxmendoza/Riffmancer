@@ -1,3 +1,4 @@
+import { isSignedSong } from '../studio/signature'
 import { addPrints, BANDS, db, loudness, moments, TICK, type TrackPrint } from './listen'
 
 /**
@@ -39,8 +40,8 @@ export function mixKind(fileName: string): MixKind | undefined {
   const name = fileName.split('/').pop()!.toLowerCase()
   if (name.startsWith('.') || fileName.includes('__MACOSX') || !/\.(wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/.test(name)) return undefined
   const words = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
-  if (/\b(with vocals?|original|full (song|mix)|master|mix)\b/.test(words)) return undefined
   if (/\bmy (vocals?|voice|vox)\b/.test(words)) return 'mine'
+  if (isSignedSong(name) || /\b(with vocals?|original|full (song|mix)|master|mix)\b/.test(words)) return undefined
   if (/\b(instrumental|no vocals?|karaoke|backing track|band)\b/.test(words)) return 'band'
   if (/\b(backing|background|harmon(y|ies)|bgv|choir)\b/.test(words)) return 'backing'
   if (/\b(vocals?|voice|vox|acapella|singer)\b/.test(words)) return 'lead'

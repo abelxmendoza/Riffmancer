@@ -27,14 +27,15 @@ Suno runs an official MCP server at https://api.suno.com/mcp (beta, any Suno pla
 4. **Bring them in.** On https://riffmancer.vercel.app/#/studio, choose "Sing a Suno song", then "I have a Suno song", and add both files. If you can't attach files, ask the person to drop them in. The band, words and melody set themselves up.
 5. **Sing.** This part is theirs. They put on headphones, press "Check my mic", allow the microphone, then press "Record from the top". Every take is kept.
 6. **Finish.** Use pick_best_takes, then finish_vocal (light, medium or tight). It follows the AI singer's timing and melody and never changes the takes. Ask them to compare "How you sang it" with "Finished" and trust their ears: the numbers are estimates.
-7. **Export.** export_audio saves the finished song, just the voice, or the stems.
-8. **Mix it in Suno Studio (optional, needs Suno's Premier plan).** check_mix measures the voice against the band and writes a message for the chat in Suno Studio (https://suno.com/studio). The person adds their exported vocal together with the stems, so Studio keeps them in time, or turns off Stretch in Clip Settings. Then they press Enter in Studio and paste the message. Cmd+Z undoes a change. Ask before pasting it yourself, and don't judge the mix yourself: go by the measurements and the person's ears.
+7. **Export.** export_audio saves the finished song, just the voice, the stems, a pack for Suno Studio, or a song file that reopens in Riffmancer on any computer. Files Riffmancer saves have "(Riffmancer)" in the name, so they don't get mixed up with Suno's originals.
+8. **Mix it in Suno Studio (optional, needs Suno's Premier plan).** check_mix measures the voice against the band and writes a message for the chat in Suno Studio (https://suno.com/studio). export_audio can save a pack for Suno Studio: the person's vocal and Suno's original stems in one zip, all the same length. They unzip it and drag every WAV in together, so Studio keeps them in time, and leave out the AI singer's folder. Then they press Enter in Studio and paste the message. Cmd+Z undoes a change. Ask before pasting it yourself, and don't judge the mix yourself: go by the measurements and the person's ears.
 
 ## Running several apps
 
 When the person's session includes a DAW, you are the one moving between apps. Riffmancer is home base: it holds the song and does the measuring.
 
 - Start with a short plan: each step, which app, and whose turn it is. Wait for an OK, then do one step at a time.
+- Every song is kept in the Library with its takes, so setting up a new one is safe.
 - Pick the most reliable way in: an app's own connector first, then page tools, then a browser, and computer use last.
 - In a DAW, work in a new project. Set the tempo, bring in every stem at bar 1 with time-stretching off, then add the vocal at the same start.
 - You can't judge sound. Make the fixes check_mix lists, one small change at a time, then let the person listen. Export the tracks and add them to "Check my mix" to measure again.

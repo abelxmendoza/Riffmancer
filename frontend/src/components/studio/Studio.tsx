@@ -12,7 +12,7 @@ import {
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
-import { listSnapshots, loadAudio, loadProject, pruneAudio, saveAudio, saveProject, takeInbox, type StoredAudio } from '../../studio/storage'
+import { listSnapshots, loadAudio, loadProject, pruneAudio, saveAudio, saveProject, saveSources, takeInbox, type StoredAudio } from '../../studio/storage'
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
 import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
@@ -50,6 +50,8 @@ import { runFinish } from '../../studio/finish/run'
 import { findLine, lineIdeas, sameLines, setLineWords } from '../../studio/lineWords'
 import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, hearVoice, soundChange, tuneFor, type Heard, type VocalAsk, type VocalFix } from '../../studio/vocalCheck'
 import { rehearse } from '../../rehearse/open'
+import { findSources } from '../../studio/sources'
+import { cleanTitle, signedName } from '../../studio/signature'
 import { doneWithLocalSong, fetchLocalSong } from '../../studio/localSong'
 import { createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
@@ -521,7 +523,9 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
 
   // ---- Export ----
   const mixModule = useRef<Promise<MixModule> | undefined>(undefined)
-  const exportAudio = useCallback(async (what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal') => {
+  // A song set up before its files were kept: ask for them once.
+  const [needStems, setNeedStems] = useState(false)
+  const exportAudio = useCallback(async (what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal' | 'sunoPack' | 'songFile') => {
     setError(undefined)
     try {
       // Finish a take in progress first, so it's saved and included in the export.
@@ -533,6 +537,24 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       // Listening to the AI singer in Compare mutes you, which must never reach a file.
       if (viewRef.current === 'sing') endCompareRef.current()
       const mix = await (mixModule.current ??= import('../../studio/engine/mixdown'))
+      if (what === 'songFile') {
+        const { songFile } = await import('../../studio/pack'), current = projectRef.current
+        const blob = await songFile(current, loadAudio, await findSources(current), setBusy)
+        mix.download(blob, signedName(current.name, 'song-file'))
+        setNotice(`Saved ${signedName(current.name, 'song-file')}. Open it from Library on any computer.`)
+        return
+      }
+      if (what === 'sunoPack') {
+        const { openSources, sunoPack } = await import('../../studio/pack'), current = projectRef.current
+        setBusy('Finding the stems from Suno…')
+        const sources = await findSources(current)
+        if (!sources.length) { setNeedStems(true); return }
+        const blob = await sunoPack(cleanTitle(current.name), await openSources(sources), async (like) => (await mix.exportVocal(current, engine.buffers, false, like)).blob, setBusy)
+        mix.download(blob, signedName(current.name, 'suno-pack'))
+        setNeedStems(false)
+        setNotice('Saved the pack. Unzip it, then drag all its files into Suno Studio together.')
+        return
+      }
       setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'vocal' || what === 'dryVocal' ? 'Rendering your vocal…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
       // In sing mode the AI singer is only a guide, so it never ends up in the finished song.
       const guideId = viewRef.current === 'sing' ? projectRef.current.sing?.guideId : undefined
@@ -680,7 +702,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       setPlayhead(0)
       setSettingUp(false)
       setView('sing')
-      void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
+      void saveProject(next).then(() => saveSources(next.id, request.files.filter((file) => /\.(zip|wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/i.test(file.name)))).then(() => pruneAudio(next)).catch(() => undefined)
       // The same stems teach the band their parts on Learn.
       if (!parts.singerInBand) void rehearse(request.files, text, next.name, { bpm, root: next.lyrics?.guide?.root, scale: next.lyrics?.guide?.scale, times: (next.lyrics?.times ?? []).map((time) => time ?? NaN) })
         .then((song) => { if (projectRef.current.id === next.id) update((current) => ({ ...current, sing: current.sing && { ...current.sing, rehearsalId: song.id } })) }).catch(() => undefined)
@@ -1517,6 +1539,13 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
 
   const messages = (
     <>
+      {needStems && (
+        <div role="alert" className="flex flex-wrap items-center gap-4 rounded-2xl bg-primary/10 px-5 py-4">
+          <p className="min-w-0 flex-1 basis-72 leading-7 text-foreground">This song was set up before Riffmancer kept Suno’s own files. Add its stems zip once, and it can go back to Suno.</p>
+          <label className="btn-primary cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2">Add the stems<input type="file" multiple accept=".zip,audio/*" className="sr-only" data-testid="add-stems" onChange={(event) => { const files = [...(event.target.files ?? [])]; if (files.length) { setNeedStems(false); void saveSources(projectRef.current.id, files).then(() => exportAudio('sunoPack')) } }} /></label>
+          <button type="button" onClick={() => setNeedStems(false)} className="min-h-11 text-sm font-bold text-foreground/70 hover:text-foreground">Not now</button>
+        </div>
+      )}
       {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
       {(busy || notice) && <div role="status" className={view === 'sing' && project.sing && !settingUp ? 'pointer-events-none fixed inset-x-4 top-3 z-[60] mx-auto w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-background shadow-2xl' : 'rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary'}>{busy ?? notice}</div>}
     </>

@@ -42,3 +42,18 @@ export async function fetchLocalSong({ skip = [], host = window.location.hostnam
   }
   return undefined
 }
+
+/** The files behind a song that came from that folder, for one set up before they were kept with it. */
+export async function localSources(title: string, host = window.location.hostname, get: typeof fetch = fetch): Promise<File[]> {
+  if (!isLocal(host)) return []
+  const json = async (path: string): Promise<unknown> => { const response = await get(path, { cache: 'no-store' }).catch(() => undefined); return response?.ok && response.headers.get('content-type')?.includes('json') ? response.json().catch(() => undefined) : undefined }
+  const list = await json('/song/songs.json')
+  for (const folder of Array.isArray(list) ? list.filter(plain) : ['']) {
+    const base = folder ? `/song/${encodeURIComponent(folder)}` : '/song'
+    const about = await json(`${base}/song.json`) as About | undefined
+    if (about?.title !== title || !Array.isArray(about.files)) continue
+    const files = await Promise.all(about.files.filter(plain).map(async (name) => { const file = await get(`${base}/${encodeURIComponent(name)}`); return file.ok ? new File([await file.blob()], name) : undefined }))
+    return files.filter((file) => file !== undefined)
+  }
+  return []
+}
