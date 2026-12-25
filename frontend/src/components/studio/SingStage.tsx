@@ -12,6 +12,7 @@ import { hrefFor } from '../../lib/route'
 import type { FoundWords } from '../../studio/findWords'
 import { AddWords } from './AddWords'
 import { openDaws } from '../../lib/daws'
+import { openMixCheck } from '../../mix/tracks'
 import { SUNO_STUDIO_URL } from '../ui/SunoLinks'
 import { takeColor } from './takeColors'
 import { FinishPanel, type Compare } from './FinishPanel'
@@ -215,10 +216,11 @@ export function SingStage(props: SingStageProps) {
           <a href={hrefFor('learn')} className={`${small} ${recording ? 'pointer-events-none opacity-40' : ''}`}>Learn it</a>
           <button type="button" onClick={props.onOtherSong} disabled={recording} className={small}>Another song</button>
           <Menu label="Export" items={[
-            { label: 'My vocal for Suno', hint: 'Your voice with effects, in time with the stems', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
+            { label: 'My vocal for Suno', hint: 'Your voice with effects. Add it to Suno Studio together with the stems, so it stays in time', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
             { label: 'My vocal, no effects', hint: 'For mixing somewhere else', onClick: () => props.onExport('dryVocal'), disabled: Boolean(busy) || !takes.length },
             { label: 'Finished song', hint: 'The band and your voice, without the AI singer', onClick: () => props.onExport('mix'), disabled: Boolean(busy) },
-            { label: 'Open Suno Studio', hint: 'Drop your exported vocal in there, in a new tab', onClick: () => { window.open(SUNO_STUDIO_URL, '_blank', 'noopener') } },
+            { label: 'Check my mix', hint: 'Finds what to fix, and writes the message for Suno Studio', onClick: openMixCheck, disabled: Boolean(busy) || recording },
+            { label: 'Open Suno Studio', hint: 'If your vocal drifts there, turn off Stretch in its Clip Settings', onClick: () => { window.open(SUNO_STUDIO_URL, '_blank', 'noopener') } },
             { label: 'Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
           ]} />
         </div>

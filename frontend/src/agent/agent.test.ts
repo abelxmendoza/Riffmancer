@@ -94,7 +94,7 @@ describe('the page tools', () => {
   it('set up a song, and say so when Suno would refuse it', async () => {
     expect(await callPageTool('set_up_song', { title: 'T', style: 's', lyrics: '[Verse 1]\nla' })).toMatchObject({ ready: true })
     expect(did).toContainEqual({ type: 'newSong' })
-    expect(await callPageTool('get_suno_steps')).toContain('ask me before you press Create')
+    expect(await callPageTool('get_suno_steps')).toContain('ask me before you create it')
     expect(await callPageTool('set_up_song', { title: 'T', style: 's'.repeat(1001), lyrics: 'la' })).toMatchObject({ error: expect.stringContaining('Too long for Suno') })
   })
   it('never turn on the microphone, however Fret was asked', async () => {

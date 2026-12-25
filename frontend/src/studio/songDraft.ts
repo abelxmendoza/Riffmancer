@@ -89,13 +89,13 @@ export function readSongReply(reply: string): Pick<SongDraft, 'title' | 'style' 
 
 /** Everything Claude needs to do the Suno part in a browser, stopping before it spends anything. */
 export function assistantPrompt(draft: SongDraft): string {
-  return `Use your browser to set up this song in Suno for me, then get the files so I can sing it myself.
+  return `Set up this song in Suno for me, then help me get the files so I can sing it myself.
 
-1. Open https://suno.com/create in Advanced mode. If I'm signed out, let me sign in.
-2. Fill in the title, style, excluded styles and lyrics below. Check that every box kept its text.
-3. Stop and ask me before you press Create, because it spends my credits. Don't publish anything.
+1. If you have Suno's own connector, use it. If not, open https://suno.com/create in your browser, in Advanced mode. If I'm signed out, let me sign in.
+2. Fill in the title, style, excluded styles and lyrics below. Check that all of it went in.
+3. Stop and ask me before you create it, because it spends my credits. Don't publish anything.
 4. Suno makes two versions. Ask me which one I like.
-5. For that version, download the full song as WAV. Then download its stems as WAV with "Follow tempo changes". Splitting stems can cost credits, so ask first.
+5. For that version, download the full song as WAV. Then download its stems as WAV with "Follow tempo changes". Splitting stems can cost credits, so ask first. If you can't download files, tell me where to click.
 6. Tell me where the two files are. I'll drop them into Riffmancer.
 
 TITLE: ${draft.title || '(ask me)'}

@@ -32,7 +32,7 @@ describe('the Riffmancer MCP server', () => {
     const text = said(await client.callTool({ name: 'prepare_song', arguments: song }))
     const hash = text.match(/https:\/\/riffmancer\.vercel\.app\/(#\S+)/)![1]
     expect(songFromHash(hash)).toEqual(song)
-    expect(text).toContain('ask me before you press Create')
+    expect(text).toContain('ask me before you create it')
     await client.close()
   })
   it('refuses a song Suno would cut off', async () => {

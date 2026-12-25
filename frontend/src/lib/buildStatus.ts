@@ -7,7 +7,7 @@
 
 export const STATUS_UPDATED = '2026-12-24'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-24a'
+export const STATUS_VERSION = '2026-12-24b'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -31,8 +31,9 @@ export const STATUS_SECTIONS: StatusSection[] = [
     heading: 'Just added',
     items: [
       { title: 'Sing a Suno song', detail: 'Drop in a Suno song and sing it yourself, with the words and melody on screen.' },
-      { title: 'Use your own AI', detail: 'Claude, ChatGPT, Muse and coding agents can help run the app. New, and not tested with those apps yet.' },
+      { title: 'Run it with your own AI', detail: 'Claude, ChatGPT, Codex or Muse can work Suno, Riffmancer and a DAW for you. New, and not tested with those apps yet.' },
       { title: 'Finish my vocal', detail: 'Blends your best takes and moves them toward the original singer’s timing and melody. Not tried on real singers yet.' },
+      { title: 'Check my mix', detail: 'Finds what’s in the way of the voice and writes the message for Suno Studio’s chat. Not tried in Studio itself yet.' },
       { title: 'Learn your part', detail: 'Tab, notes and drums from a Suno song\'s stems, following the real track at any speed.' },
       { title: 'Fret works on your voice', detail: 'He matches the original singer\'s sound, takes out noise, and fixes timing and pitch. He can\'t repair distortion.' },
     ],
@@ -71,8 +72,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     id: 'missing',
     heading: 'Not built yet',
     items: [
-      { title: 'Pan and effect automation', detail: 'Only volume can change over time.' },
-      { title: 'Mastering and an arrangement view', detail: 'There are master presets, but no full mastering or timeline.' },
+      { title: 'Mastering, effect automation and a timeline', detail: 'There are master presets, and only volume can change over time.' },
       { title: 'Accounts and cloud saves', detail: 'No sign-in, sharing or saving across devices.' },
     ],
   },
