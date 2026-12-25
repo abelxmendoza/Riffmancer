@@ -5,6 +5,8 @@ import { GENRES } from '../beatmaker/genres'
 import { hrefFor, routeFromHash, type Route } from '../lib/route'
 import { assistantPrompt, loadDraft, receiveDraft, SUNO_LIMITS } from '../studio/songDraft'
 import { AGENT_GUIDE } from './guide'
+import { getGuest, guestWorks, STOPPED } from './guest'
+import { aiArrived, REACH, rememberReach, type Reach } from './session'
 import { cleanSong } from './songLink'
 
 /**
@@ -84,7 +86,7 @@ function nextStep(view: StudioView | undefined): string {
   if (!view.takes) return 'The song is ready to sing. This part is the person’s: headphones on, "Check my mic", then "Record from the top". You can’t record for them.'
   if (!view.finish) return `They have ${view.takes === 1 ? 'a take' : `${view.takes} takes`}. ${view.takes > 1 ? 'Call pick_best_takes, then ' : 'Call '}finish_vocal.`
   if (view.finish === 'out of date') return 'Their lines changed since the vocal was finished. Call finish_vocal again.'
-  return 'The vocal is finished. Ask the person to compare "How you sang it" with "Finished" under Finish. If they like it, call export_audio.'
+  return 'The vocal is finished. Ask the person to compare "How you sang it" with "Finished" under Finish. If they like it, call check_mix, then export_audio.'
 }
 
 export const PAGE_TOOLS: PageTool[] = [
@@ -109,6 +111,18 @@ export const PAGE_TOOLS: PageTool[] = [
         draft_song: draft.lyrics.trim() ? { title: draft.title, style: draft.style } : undefined,
         next: nextStep(view),
       }
+    },
+  },
+  {
+    name: 'remember_setup',
+    description: 'After checking which apps you can reach in the first session, save it here so the check is skipped next time. Also use it when something stops or starts working.',
+    inputSchema: { type: 'object', properties: Object.fromEntries((Object.keys(REACH) as Reach[]).map((key) => [key, { type: 'boolean', description: `You can use ${REACH[key]}.` }])), additionalProperties: false },
+    annotations: { readOnlyHint: false },
+    execute: async (input) => {
+      const found = Object.fromEntries((Object.keys(REACH) as Reach[]).filter((key) => typeof input[key] === 'boolean').map((key) => [key, input[key] as boolean]))
+      if (!Object.keys(found).length) throw new Error(`Say true or false for at least one of: ${Object.keys(REACH).join(', ')}.`)
+      rememberReach(found)
+      return 'Saved in this browser. The next session skips the check.'
     },
   },
   {
@@ -242,6 +256,26 @@ export const PAGE_TOOLS: PageTool[] = [
     },
   },
   {
+    name: 'check_mix',
+    description: 'Measure the open song: is the voice too quiet, covered, uneven or distorted, and is the low end clean? Returns what to fix and a message to paste into the chat in Suno Studio. Changes nothing. The numbers are estimates.',
+    inputSchema: none,
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: async () => {
+      const view = await song()
+      if (view.recording) throw new Error(RECORDING)
+      const [{ readOpenSong }, { runMixCheck }, { studioMessage }] = await Promise.all([import('../mix/tracks'), import('../mix/run'), import('../mix/mixCheck')])
+      const tracks = readOpenSong()?.tracks()
+      if (!tracks) throw new Error('This only works on a song set up to sing.')
+      const report = await runMixCheck(tracks, () => undefined)
+      return {
+        voice: view.takes ? 'their recording, compared with the AI singer' : 'the AI singer, because nothing is recorded yet',
+        findings: report.findings.map(({ title, why, byHand, level }) => ({ title, why, fix: byHand, optional: level === 'try' })),
+        message_for_suno_studio: studioMessage(report.findings) || undefined,
+        next: report.findings.length ? 'Tell the person in plain words. For a closer look at each instrument, they can choose "Check my mix" in the Export menu and add the stems.' : 'Nothing stands out. Tell them, and let their ears decide.',
+      }
+    },
+  },
+  {
     name: 'export_audio',
     description: 'Save audio to the person’s downloads: the finished song, only their voice, or every part.',
     inputSchema: { type: 'object', properties: { what: { type: 'string', enum: Object.keys(EXPORTS) } }, required: ['what'], additionalProperties: false },
@@ -276,6 +310,14 @@ export function openDraft(next: NonNullable<ReturnType<typeof cleanSong>>): bool
 export async function callPageTool(name: string, input: unknown = {}): Promise<unknown> {
   const tool = PAGE_TOOLS.find((item) => item.name === name)
   if (!tool) return { error: `No tool called "${name}". Tools: ${PAGE_TOOLS.map((item) => item.name).join(', ')}.` }
+  aiArrived()
+  // Stop on the screen means stop: nothing runs until the person lets it.
+  if (getGuest().stopped) return { error: STOPPED }
+  const done = guestWorks(name)
+  try { return await runTool(tool, input) } finally { done() }
+}
+
+async function runTool(tool: PageTool, input: unknown): Promise<unknown> {
   let given = input
   if (typeof given === 'string') try { given = JSON.parse(given) } catch { return { error: 'The input must be an object.' } }
   try {

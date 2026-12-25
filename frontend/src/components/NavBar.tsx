@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { dispatchStudio } from '../assistant/bus'
+import { openAiSession } from '../agent/session'
 import { hrefFor, type Route } from '../lib/route'
 import { groupOf, NAV_GROUPS, type NavGroup } from '../lib/navGroups'
 import { BrandMark } from './BrandMark'
@@ -43,24 +44,27 @@ export function NavBar({ route }: { route: Route }) {
           <BrandMark />
           <span>
             <span className="block font-display text-base font-black uppercase tracking-wider text-foreground">Riffmancer</span>
-            <span className="hidden whitespace-nowrap text-xs font-bold text-foreground/60 lg:block">Make the AI song yours</span>
+            <span className="hidden whitespace-nowrap text-xs font-bold text-foreground/60 xl:block">Make the AI song yours</span>
           </span>
         </a>
         <a href={hrefFor('status')} title="Riffmancer is still being built. See what's not done yet." aria-current={route === 'status' ? 'page' : undefined} onClick={() => setOpen(false)} className="mr-auto rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-amber-300 transition hover:bg-amber-400/20">
           Beta
         </a>
-        <div className="hidden items-center gap-1 rounded-full border border-foreground/10 bg-surface p-1 md:flex">
+        <div className="hidden items-center gap-1 rounded-full border border-foreground/10 bg-surface p-1 lg:flex">
           {NAV_GROUPS.map((group) => link(group))}
         </div>
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-2 lg:flex">
           <ThemePicker />
-          <button type="button" onClick={() => openAddAudio()} className="btn-primary">
+          <button type="button" onClick={openAiSession} title="Your own AI runs Suno, Riffmancer and your DAW" className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-full border-2 border-primary px-4 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background">
+            <svg viewBox="0 0 20 20" aria-hidden="true" className="h-4 w-4 fill-current"><path d="M3 2l14 7-6 2-2 6z" /></svg>Run it with AI
+          </button>
+          <button type="button" onClick={() => openAddAudio()} className="btn-primary whitespace-nowrap">
             + Add audio
           </button>
         </div>
         <button
           type="button"
-          className="grid h-10 w-10 place-items-center rounded-xl border border-foreground/10 text-foreground md:hidden"
+          className="grid h-10 w-10 place-items-center rounded-xl border border-foreground/10 text-foreground lg:hidden"
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
           aria-controls="mobile-menu"
@@ -82,8 +86,11 @@ export function NavBar({ route }: { route: Route }) {
         </div>
       )}
       {open && (
-        <div id="mobile-menu" className="space-y-1 border-t border-foreground/10 px-4 py-3 md:hidden">
+        <div id="mobile-menu" className="space-y-1 border-t border-foreground/10 px-4 py-3 lg:hidden">
           {NAV_GROUPS.map((group) => link(group, true))}
+          <button type="button" onClick={() => { setOpen(false); openAiSession() }} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-black uppercase tracking-wider text-primary hover:bg-foreground/5">
+            Run it with AI
+          </button>
           <button type="button" onClick={() => { setOpen(false); openAddAudio() }} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-black uppercase tracking-wider text-foreground hover:bg-foreground/5">
             + Add audio
           </button>

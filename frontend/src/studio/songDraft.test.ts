@@ -42,7 +42,7 @@ describe('the draft', () => {
   })
   it('makes the Claude instructions stop before spending credits', () => {
     const text = assistantPrompt({ ...emptyDraft('ska'), lyrics: '[Verse 1]\nla' })
-    expect(text).toMatch(/ask me before you press Create/)
+    expect(text).toMatch(/ask me before you create it/)
     expect(text).toContain('[Verse 1]\nla')
   })
 })

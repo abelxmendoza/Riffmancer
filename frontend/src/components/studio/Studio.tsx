@@ -21,6 +21,8 @@ import { Timeline } from './Timeline'
 import { SingAlong } from './SingAlong'
 import { draftLyrics, editLyrics } from '../../studio/lyricEdit'
 import { LevelMeter } from './Waveform'
+import { decodeAudio } from '../../mix/run'
+import { openMixCheck, registerOpenSong, type OpenSong, type TrackSource } from '../../mix/tracks'
 import { followGenre } from '../../theme/store'
 import { EYEBROW, PAGE_TITLE, PlayButton } from '../ui/PlayButton'
 import { registerAudioHandler, type AudioHandOff } from '../audio/addAudioBus'
@@ -1440,10 +1442,41 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
   }
   useEffect(() => registerStudioView(() => viewForAgents.current()), [])
 
+  // What the mix check listens to: the files as they'd land in another app, and your voice as it exports.
+  const openSongRef = useRef<() => OpenSong | undefined>(() => undefined)
+  openSongRef.current = () => {
+    const sing = project.sing
+    if (!loaded || !sing) return undefined
+    const file = (track: Track | undefined, name: string, kind: TrackSource['kind']): TrackSource[] => {
+      const audioId = track?.clips[0] && activeTake(track.clips[0]).audioId
+      return audioId ? [{ name, kind, read: async () => { const buffer = buffers.current.get(audioId); if (!buffer) throw new Error('missing'); return buffer } }] : []
+    }
+    const voice = voiceTrack(project)
+    return {
+      name: project.name,
+      sung: Boolean(voice?.clips.length),
+      tracks: () => [
+        ...(voice?.clips.length ? [{ name: 'My vocal', kind: 'mine' as const, read: async () => {
+          if (engineRef.current?.isRecording) throw new Error('Stop recording first, then check the mix.')
+          endCompareRef.current()
+          await ensureEngine()
+          const mix = await (mixModule.current ??= import('../../studio/engine/mixdown'))
+          return decodeAudio((await mix.exportVocal(projectRef.current, engineRef.current!.buffers, false)).blob)
+        } }] : []),
+        ...file(project.tracks.find((track) => track.id === sing.guideId), 'Lead Vocals', 'lead'),
+        ...file(project.tracks.find((track) => track.id === sing.backingId), 'Backing Vocals', 'backing'),
+        ...file(project.tracks.find((track) => track.kind !== 'vocal' && track.clips.length), 'Band', 'band'),
+      ],
+    }
+  }
+  useEffect(() => registerOpenSong(() => openSongRef.current()), [])
+
   // Keyboard: Space plays/stops, R records.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
+      // A dialog over the page has the keyboard: R must never start a recording behind it.
+      if (document.querySelector('dialog[open]')) return
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
       if (event.code === 'Space') { event.preventDefault(); togglePlay() }
       else if (event.key === 'r' || event.key === 'R') { event.preventDefault(); toggleRecord() }
@@ -1664,6 +1697,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             { label: 'Mix (WAV)', hint: 'One stereo file of the whole song', onClick: () => void exportAudio('mix'), disabled: Boolean(busy) },
             { label: 'Stems (zip)', hint: 'A WAV per track, lined up at bar 1', onClick: () => void exportAudio('stems'), disabled: Boolean(busy) },
             { label: 'Pack for any DAW', hint: 'Mix, stems, lyrics and a README for Ableton, FL Studio, GarageBand, Reaper, BandLab and more', onClick: () => void exportAudio('dawPack'), disabled: Boolean(busy) },
+            { label: 'Check my mix', hint: 'Finds what to fix, and writes the message for Suno Studio', onClick: openMixCheck, disabled: Boolean(busy) || recording },
             { label: 'Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
           ]} />
         </span>

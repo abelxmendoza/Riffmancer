@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AiHandScene, AiWayArt } from '../art/AiHands'
 import { tilt } from '../../lib/motion'
+import { claudeConnector, openAiSession, SUNO_MCP } from '../../agent/session'
 import { ASSISTANTS, MCP_URL, START_PROMPT, type Assistant } from '../../agent/assistants'
 
 /** Copies text and says so for a moment. */
@@ -55,25 +56,27 @@ function CopyLine({ text, name, mono = true }: { text: string; name: string; mon
   )
 }
 
-type Way = { id: string; name: string; does: string; steps: { text: string; copy?: string }[]; note?: string }
+type Way = { id: string; name: string; does: string; steps: { text: string; copy?: string; links?: { label: string; href: string }[] }[] }
 
 /** How each app connects. Checked against each company's own help pages in December 2026. */
 const WAYS: Way[] = [
-  { id: 'claude', name: 'Claude', does: 'With its Chrome extension, Claude can click through Suno and Riffmancer in your own browser.', steps: [
-    { text: 'Get the Claude desktop app and the Claude in Chrome extension.' },
-    { text: 'In Claude, open Settings, then Connectors. Add a custom connector with this address. It needs no sign-in.', copy: MCP_URL },
-    { text: 'Start a chat and say “use Claude in Chrome”, then paste the line above.' },
+  { id: 'claude', name: 'Claude', does: 'Claude makes the song through Suno’s own connector, then helps you sing and mix it in Riffmancer.', steps: [
+    { text: 'Add both connectors. Each button opens Claude with the details filled in. Suno asks you to sign in, Riffmancer doesn’t.', links: [{ label: 'Add Suno', href: claudeConnector('Suno', SUNO_MCP) }, { label: 'Add Riffmancer', href: claudeConnector('Riffmancer', MCP_URL) }] },
+    { text: 'Want Claude to press Riffmancer’s buttons too? Get the Claude desktop app and the Claude in Chrome extension.' },
+    { text: 'Start a chat and paste the line above.' },
   ] },
-  { id: 'chatgpt', name: 'ChatGPT', does: 'The browser inside the ChatGPT desktop app finds Riffmancer’s own controls by itself, so there’s nothing to install.', steps: [
+  { id: 'chatgpt', name: 'ChatGPT', does: 'ChatGPT makes the song with Suno’s own plugin. The browser in its desktop app finds Riffmancer’s controls by itself.', steps: [
+    { text: 'Add Suno’s plugin and sign in to Suno.', links: [{ label: 'Add Suno', href: 'https://chatgpt.com/plugins/suno?open_in_app=1' }] },
     { text: 'Get the ChatGPT desktop app and open its built-in browser.' },
     { text: 'Go to this page, then ask for what you want. “Site tools” in its address bar shows what it can do.', copy: 'https://riffmancer.vercel.app/#/studio' },
     { text: 'When it’s time to sing, use your own Chrome or Edge if the microphone doesn’t work there. Set the song up in the browser you’ll sing in.' },
   ] },
-  { id: 'muse', name: 'Muse', does: 'Muse works on its own computer in the cloud. It writes the song, then gives you a link that opens Riffmancer with the words filled in.', steps: [
+  { id: 'muse', name: 'Muse', does: 'Muse writes the song and gives you a link that opens Riffmancer with the words filled in. With its Chrome extension, it can work in your own browser.', steps: [
     { text: 'Paste this into a chat with Muse and approve it when it asks.', copy: `Create a custom connector for Riffmancer. Its MCP server is ${MCP_URL} and it needs no sign-in. Then help me write a song and use prepare_song to give me the link.` },
   ] },
   { id: 'code', name: 'Claude Code or Codex', does: 'For people who already use a coding agent.', steps: [
     { text: 'Claude Code: adds the plugin, with the MCP server and the know-how.', copy: '/plugin install riffmancer --marketplace abelxmendoza/riffmancer' },
+    { text: 'Claude Code: adds Suno’s own server. Then type /mcp to sign in.', copy: `claude mcp add --transport http suno ${SUNO_MCP}` },
     { text: 'Codex, Cursor and other agents: adds the skill.', copy: 'npx skills add abelxmendoza/riffmancer' },
     { text: 'Only the MCP server, in Codex.', copy: `codex mcp add riffmancer --url ${MCP_URL}` },
     { text: 'Only the MCP server, in Claude Code.', copy: `claude mcp add --transport http riffmancer ${MCP_URL}` },
@@ -94,6 +97,7 @@ export function UseYourAi() {
           <div className="mt-5 max-w-xl">
             <CopyLine text={START_PROMPT} name="the starting line" mono={false} />
             <AskAi big prompt={START_PROMPT} className="mt-3" />
+            <button type="button" onClick={openAiSession} className="mt-1 min-h-11 font-bold text-primary underline underline-offset-4">Or plan a whole session, with your DAW too</button>
           </div>
         </div>
       </div>
@@ -114,13 +118,14 @@ export function UseYourAi() {
             {now.steps.map((step, index) => (
               <li key={step.text}>
                 <p className="leading-7 text-foreground/80">{now.id !== 'code' && now.steps.length > 1 && <span className="mr-2 font-black text-primary">{index + 1}.</span>}{step.text}</p>
+                {step.links && <div className="mt-3 flex flex-wrap gap-3">{step.links.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-primary px-6 font-black text-background hover:bg-secondary">{link.label}<span className="sr-only"> to {now.name} (new tab)</span><Out /></a>)}</div>}
                 {step.copy && <div className="mt-2"><CopyLine text={step.copy} name={`${now.name} step ${index + 1}`} /></div>}
               </li>
             ))}
           </ol>
         </div>
       </div>
-      <p className="mt-7 max-w-3xl text-sm leading-6 text-foreground/65">You press Record yourself: Riffmancer’s AI tools can’t turn on your microphone. Your AI should ask before spending Suno credits, but assistants make mistakes, so watch the first few times. Suno’s terms ban robots and scraping and don’t mention assistants, so make one song at a time. These apps are independent, not partners.</p>
+      <p className="mt-7 max-w-3xl text-sm leading-6 text-foreground/65">You press Record yourself: Riffmancer’s AI tools can’t turn on your microphone. Making songs and splitting stems spends Suno credits. Your AI should ask first, but assistants make mistakes, so watch the first few times. Suno’s terms ban robots and scraping, so use its connector and make one song at a time. The connector is in beta. These apps are independent, not partners.</p>
     </section>
   )
 }

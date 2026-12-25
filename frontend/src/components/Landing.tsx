@@ -5,6 +5,7 @@ import { Logo3D } from './art/Logo3D'
 import { CrowdArt, LearnArt, MakeArt, RecordArt, SingArt, StemsArt } from './art/Scenes'
 import { UseYourAi } from './ui/AskAi'
 import { DawCards } from './ui/Daws'
+import { openMixCheck } from '../mix/tracks'
 import { SUNO_PRICING_URL, SunoLinks } from './ui/SunoLinks'
 import { dispatchSongPrompt, dispatchStudio, openAssistant } from '../assistant/bus'
 import { GENRES } from '../beatmaker/genres'
@@ -169,6 +170,14 @@ export function Landing() {
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-bold text-primary underline underline-offset-4">{MORE_GENRES.length} more kinds of metal, rock and beats</summary>
           <div className="mt-3"><GenreLinks genres={MORE_GENRES} /></div>
         </details>
+      </section>
+
+      <section aria-labelledby="mix-section" className="grid items-center gap-x-10 gap-y-5 rounded-[2rem] border border-foreground/15 bg-surface p-6 sm:p-10 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div>
+          <h2 id="mix-section" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">Find out what’s wrong with your mix</h2>
+          <p className="mt-3 max-w-2xl text-lg leading-8 text-foreground/80">Drop in your stems. Riffmancer hears if the voice is buried, the low end is muddy or something’s distorted, and tells you in plain words. Then it writes the message that gets it fixed in Suno Studio’s chat.</p>
+        </div>
+        <button type="button" onClick={openMixCheck} className="btn-primary justify-self-start px-8 py-4">Check my mix</button>
       </section>
 
       <section aria-labelledby="daw-title">

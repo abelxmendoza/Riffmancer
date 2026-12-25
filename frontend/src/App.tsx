@@ -15,8 +15,29 @@ import { BuildBanner } from './components/BuildBanner'
 import { BuildStatus } from './components/BuildStatus'
 import { LyricSheet } from './components/lyrics/LyricSheet'
 import { LearnScreen } from './components/learn/LearnScreen'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { GuestFret } from './components/assistant/GuestFret'
+import { onOpenAiSession } from './agent/session'
+import { onOpenMixCheck } from './mix/tracks'
 import { DawDialog } from './components/ui/Daws'
 import { PracticePage } from './components/practice/PracticePage'
+
+const MixCheck = lazy(() => import('./components/ui/MixCheck'))
+const AiSession = lazy(() => import('./components/ui/AiSession'))
+
+/** Loaded the first time someone asks for them, from any page. */
+function Dialogs() {
+  const [mix, setMix] = useState(0)
+  const [session, setSession] = useState(0)
+  useEffect(() => onOpenMixCheck(() => setMix(Date.now())), [])
+  useEffect(() => onOpenAiSession(() => setSession(Date.now())), [])
+  return (
+    <Suspense fallback={null}>
+      {mix > 0 && <MixCheck asked={mix} onClosed={() => setMix(0)} />}
+      {session > 0 && <AiSession asked={session} onClosed={() => setSession(0)} />}
+    </Suspense>
+  )
+}
 
 /**
  * Create (songs, incl. Play along), Riff Lab (your playing), Studio (vocals),
@@ -46,7 +67,9 @@ export default function App() {
       {route !== 'create' && route !== 'riff' && <FretChat route={route} />}
       <AddAudio />
       <DawDialog />
+      <Dialogs />
       <PilotOverlay />
+      <GuestFret />
     </div>
   )
 }
