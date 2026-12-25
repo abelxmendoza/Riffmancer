@@ -176,6 +176,20 @@ export function newId(prefix = 'id'): string {
 
 const GENRE_BPM: Record<string, number> = { 'post-punk': 142, metal: 160, punk: 180, 'drum-and-bass': 174, reggaeton: 95, darkwave: 128, ebm: 136, darksynth: 110, phonk: 140, norteno: 120, shoegaze: 94, 'boom-bap': 90, house: 124, 'metal-thrash': 190, 'metal-death': 210, 'metal-black': 190, 'metal-doom': 65, 'metal-metalcore': 165, 'metal-djent': 145, 'metal-nu': 110, 'metal-groove': 125, 'metal-heavy': 135, 'metal-power': 185 }
 
+/**
+ * How late a vocal chain is, in seconds: each of its two compressors looks 6 ms ahead, which browsers do
+ * by holding the sound back that long.
+ */
+export const CHAIN_DELAY = 0.012
+
+/** When to start a clip so that it's heard on time: a track with a chain starts early by what the chain adds. */
+export function clipTiming(track: Pick<Track, 'chain'>, clip: Pick<Clip, 'start' | 'offset'>, length: number): { at: number; offset: number; length: number } {
+  if (!track.chain) return { at: clip.start, offset: clip.offset, length }
+  // Nothing plays before the song starts, so there the first 12 ms of the clip are skipped instead.
+  const at = Math.max(0, clip.start - CHAIN_DELAY), skipped = Math.max(0, CHAIN_DELAY - clip.start)
+  return { at, offset: clip.offset + skipped, length: Math.max(0.01, length - skipped) }
+}
+
 export function createProject(genre = 'post-punk'): StudioProject {
   const masterPreset = MASTER_PRESETS.find((preset) => preset.genre === genre) ?? MASTER_PRESETS[0]
   const project: StudioProject = {

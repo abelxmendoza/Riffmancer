@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeTake, addInstrumentalTrack, addTakes, addVocalTrack, applyPreset, armedTrack, audibleTrackIds, createProject, migrateProject, moveClip, projectDuration, removeTake, setGenre, updateChain, updateTrack, type Take } from './project'
+import { CHAIN_DELAY, clipTiming, type Track, activeTake, addInstrumentalTrack, addTakes, addVocalTrack, applyPreset, armedTrack, audibleTrackIds, createProject, migrateProject, moveClip, projectDuration, removeTake, setGenre, updateChain, updateTrack, type Take } from './project'
 
 const take = (id: string, duration = 4): Take => ({ id, audioId: `audio-${id}`, duration, name: id, createdAt: 0 })
 
@@ -72,5 +72,17 @@ describe('studio project', () => {
     const saved = JSON.parse(JSON.stringify(createProject())) as unknown
     expect(migrateProject(saved)?.tracks).toHaveLength(1)
     expect(migrateProject({ nope: true })).toBeUndefined()
+  })
+})
+
+describe('hearing a vocal on time', () => {
+  const chain = {} as NonNullable<Track['chain']>
+  it('starts early by what the chain adds', () => {
+    expect(clipTiming({ chain }, { start: 10, offset: 2 }, 5)).toEqual({ at: 9.988, offset: 2, length: 5 })
+    expect(clipTiming({ chain: null }, { start: 10, offset: 2 }, 5)).toEqual({ at: 10, offset: 2, length: 5 })
+  })
+  it('skips the head of a clip that starts with the song', () => {
+    const { at, offset, length } = clipTiming({ chain }, { start: 0, offset: 0 }, 5)
+    expect([at, offset, length]).toEqual([0, CHAIN_DELAY, 5 - CHAIN_DELAY])
   })
 })

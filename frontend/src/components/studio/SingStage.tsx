@@ -59,7 +59,7 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   onLatency: (ms: number) => void
   onMicCheck: () => void
   onUndo: () => void
-  onExport: (what: 'vocal' | 'dryVocal' | 'mix') => void
+  onExport: (what: 'vocal' | 'dryVocal' | 'mix' | 'sunoPack' | 'songFile') => void
   onOtherSong: () => void
 }
 
@@ -214,13 +214,15 @@ export function SingStage(props: SingStageProps) {
         </div>
         <div className="flex items-center gap-3">
           <a href={hrefFor('learn')} className={`${small} ${recording ? 'pointer-events-none opacity-40' : ''}`}>Learn it</a>
-          <button type="button" onClick={props.onOtherSong} disabled={recording} className={small}>Another song</button>
+          <button type="button" onClick={props.onOtherSong} disabled={recording} className={small}>My songs</button>
           <Menu label="Export" items={[
-            { label: 'My vocal for Suno', hint: 'Your voice with effects. Add it to Suno Studio together with the stems, so it stays in time', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
-            { label: 'My vocal, no effects', hint: 'For mixing somewhere else', onClick: () => props.onExport('dryVocal'), disabled: Boolean(busy) || !takes.length },
             { label: 'Finished song', hint: 'The band and your voice, without the AI singer', onClick: () => props.onExport('mix'), disabled: Boolean(busy) },
+            { label: 'Everything for Suno Studio', hint: 'Your vocal and Suno’s own stems in one zip, lined up', onClick: () => props.onExport('sunoPack'), disabled: Boolean(busy) || !takes.length },
+            { label: 'My vocal', hint: 'Only your voice, with effects', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
+            { label: 'My vocal, no effects', hint: 'For mixing somewhere else', onClick: () => props.onExport('dryVocal'), disabled: Boolean(busy) || !takes.length },
+            { label: 'Song file', hint: 'The whole song with your takes, to back up or open on another computer', onClick: () => props.onExport('songFile'), disabled: Boolean(busy) || recording },
             { label: 'Check my mix', hint: 'Finds what to fix, and writes the message for Suno Studio', onClick: openMixCheck, disabled: Boolean(busy) || recording },
-            { label: 'Open Suno Studio', hint: 'If your vocal drifts there, turn off Stretch in its Clip Settings', onClick: () => { window.open(SUNO_STUDIO_URL, '_blank', 'noopener') } },
+            { label: 'Open Suno Studio', hint: 'Unzip the pack and drag all its files in together', onClick: () => { window.open(SUNO_STUDIO_URL, '_blank', 'noopener') } },
             { label: 'Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
           ]} />
         </div>

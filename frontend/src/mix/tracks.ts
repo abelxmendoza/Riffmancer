@@ -1,3 +1,4 @@
+import { readSignature } from '../studio/signature'
 import { mixKind, trackName, type MixKind } from './mixCheck'
 
 /** A track to check, read only when its turn comes. */
@@ -16,12 +17,17 @@ export function registerOpenSong(read: () => OpenSong | undefined): () => void {
 /** Finds the tracks in Suno's stems zip, Studio's multitrack export or loose files. */
 export async function tracksFrom(files: readonly File[], decode: (blob: Blob) => Promise<AudioBuffer>): Promise<TrackSource[]> {
   const found: TrackSource[] = []
-  const add = (path: string, read: () => Promise<Blob>) => {
-    const kind = mixKind(path)
+  const add = (path: string, read: () => Promise<Blob>, known?: MixKind) => {
+    const kind = known ?? mixKind(path)
     if (kind) found.push({ name: kind === 'mine' ? 'My vocal' : trackName(path), kind, read: async () => decode(await read()) })
   }
   for (const file of files) {
-    if (!/\.zip$/i.test(file.name)) { add(file.name, async () => file); continue }
+    if (!/\.zip$/i.test(file.name)) {
+      // A renamed file still says inside that it's your vocal.
+      const made = await readSignature(file)
+      if (made !== 'song') add(file.name, async () => file, made?.startsWith('my-vocal') ? 'mine' : undefined)
+      continue
+    }
     const { unzipSync } = await import('fflate')
     const bytes = new Uint8Array(await file.arrayBuffer())
     const names: string[] = []

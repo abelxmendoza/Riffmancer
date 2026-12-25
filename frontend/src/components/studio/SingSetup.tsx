@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GENRES, getGenre } from '../../beatmaker/genres'
-import { assistantPrompt, hasSpareDraft, loadDraft, onDraftArrival, readSongReply, saveDraft, songPrompt, SUNO_LIMITS, swapSpareDraft, type SongDraft } from '../../studio/songDraft'
+import { hasSpareDraft, loadDraft, onDraftArrival, readSongReply, saveDraft, songPrompt, SUNO_LIMITS, swapSpareDraft, type SongDraft } from '../../studio/songDraft'
 import { findWords, wordsFromBox, type FoundWords } from '../../studio/findWords'
 import { stemKind, sunoIdFrom, sunoShareCode } from '../../studio/sunoSong'
-import { AskAi, UseYourAiLink } from '../ui/AskAi'
+import { AskAi } from '../ui/AskAi'
 import { PAGE_TITLE } from '../ui/PlayButton'
-import { SUNO_STUDIO_URL, SUNO_URL, SunoLinks } from '../ui/SunoLinks'
+import { SUNO_STUDIO_URL, SunoLinks } from '../ui/SunoLinks'
 import { MakeArt, SingArt } from '../art/Scenes'
 import { tilt } from '../../lib/motion'
+import { CopyInTurn, SunoMaker } from './SunoMaker'
 import { SingSteps, type SingStep } from './SingSteps'
 
 export interface SingRequest { files: File[]; text: string; title?: string; genre: string }
@@ -56,7 +57,7 @@ function StepPage({ title, intro, children, back, next }: { title: string; intro
  * The way in to sing mode: write a song, make it in Suno, bring the files back. Each step does what it
  * can by itself, and people who already have a song go straight to the files.
  */
-export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, onStop }: { /** Files given to Fret for a new song. */ handed?: File[]; genre: string; busy?: string; /** Changes when a setup fails, so it isn't retried by itself. */ failed?: string; onStart: (request: SingRequest) => void; onStop?: ReactNode }) {
+export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, onStop, shelf }: { /** Files given to Fret for a new song. */ handed?: File[]; genre: string; busy?: string; /** Changes when a setup fails, so it isn't retried by itself. */ failed?: string; onStart: (request: SingRequest) => void; onStop?: ReactNode; /** Songs already in this browser. */ shelf?: ReactNode }) {
   const [step, setStep] = useState<SingStep | undefined>()
   const [draft, setDraft] = useState<SongDraft>(() => loadDraft(startGenre))
   const change = (changes: Partial<SongDraft>) => setDraft((current) => { const next = { ...current, ...changes }; saveDraft(next); return next })
@@ -154,7 +155,8 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
       <section aria-label="Set up a song to sing" className="mx-auto max-w-4xl py-6 sm:py-12">
         <h1 className={PAGE_TITLE}>Sing it yourself</h1>
         <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Make a song in Suno, then put your own voice on it. Riffmancer walks you through each step and does the fiddly parts.</p>
-        {onStop}
+        {shelf && <div className="mt-8 hidden has-[ul]:block"><h2 className="text-2xl font-black text-foreground">Your songs</h2>{shelf}</div>}
+        {!shelf && onStop}
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
           {doors.map((door, index) => (
             <button key={door.title} type="button" onClick={() => goTo(door.go === 0 && ready ? 1 : door.go)} {...tilt} className={`tilt flex flex-col items-start justify-start overflow-hidden rounded-3xl p-7 text-left ${index === 0 ? 'on-ink bg-primary text-background hover:bg-secondary' : 'border border-foreground/20 text-foreground hover:border-primary'}`}>
@@ -207,19 +209,15 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
       )}
 
       {step === 1 && (
-        <StepPage title="Make it in Suno" intro="Riffmancer can’t press Suno’s buttons for you, so pick whichever is easier."
+        <StepPage title="Make it in Suno" intro="Have your AI make it, or do it yourself."
           back={<button type="button" onClick={() => goTo(0)} className={link2}>Back to the words</button>}
           next={<button type="button" onClick={() => goTo(2)} className="btn-primary px-8 py-4">I have the files</button>}>
-          <div className="rounded-3xl bg-foreground/[0.06] p-6">
-            <h2 className="text-lg font-black text-foreground">Let your AI do it</h2>
-            <p className="mt-1 max-w-lg text-sm leading-6 text-foreground/65">Give these instructions to an AI that can use your browser. They tell it to fill in Suno, ask before spending credits, and download the right files. <UseYourAiLink className="font-bold text-primary underline underline-offset-4">How to set one up</UseYourAiLink></p>
-            <div className="mt-4"><CopyButton big label="Copy the instructions" text={ready ? assistantPrompt(draft) : ''} /></div>
-            <AskAi prompt={assistantPrompt(draft)} disabled={!ready} label="Or open it in" className="mt-4" />
-          </div>
+          <SunoMaker draft={draft} ready={ready} />
           {spare && <button type="button" onClick={() => { setDraft(swapSpareDraft(startGenre)) }} className={link2}>Swap back to my other draft</button>}
           <div>
             <h2 className="text-lg font-black text-foreground">Or do it yourself</h2>
-            <p className="mt-1 text-sm leading-6 text-foreground/65"><a href={SUNO_URL} target="_blank" rel="noreferrer" className={link2}>Open Suno</a>, choose Advanced, and paste each one in.</p>
+            <p className="mt-1 max-w-lg text-sm leading-6 text-foreground/70">In Suno, choose Advanced. Use your own Chrome or Edge: Suno’s “are you human” check can get stuck in a browser built into an AI app.</p>
+            <CopyInTurn key={draft.lyrics} draft={draft} />
             <ul className="mt-4">
               <SunoField label="Lyrics" hint="Into the Lyrics box" value={draft.lyrics} limit={SUNO_LIMITS.lyrics} />
               <SunoField label="Style" hint="Into the Styles box" value={draft.style} limit={SUNO_LIMITS.style} />

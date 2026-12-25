@@ -87,16 +87,22 @@ export function readSongReply(reply: string): Pick<SongDraft, 'title' | 'style' 
   }
 }
 
-/** Everything Claude needs to do the Suno part in a browser, stopping before it spends anything. */
-export function assistantPrompt(draft: SongDraft): string {
-  return `Set up this song in Suno for me, then help me get the files so I can sing it myself.
+/** Suno's own "add a connector" link for Claude, given to people whose AI doesn't have it yet. */
+export const SUNO_CONNECT_PAGE = 'https://suno.com/mcp'
 
-1. If you have Suno's own connector, use it. If not, open https://suno.com/create in your browser, in Advanced mode. If I'm signed out, let me sign in.
-2. Fill in the title, style, excluded styles and lyrics below. Check that all of it went in.
-3. Stop and ask me before you create it, because it spends my credits. Don't publish anything.
-4. Suno makes two versions. Ask me which one I like.
-5. For that version, download the full song as WAV. Then download its stems as WAV with "Follow tempo changes". Splitting stems can cost credits, so ask first. If you can't download files, tell me where to click.
-6. Tell me where the two files are. I'll drop them into Riffmancer.
+/**
+ * Everything an AI needs to do the Suno part. `go` means the person just pressed "Make it", which is their
+ * yes to one creation. Without it, the AI stops and asks before spending anything.
+ */
+export function assistantPrompt(draft: SongDraft, go = false): string {
+  return `Make this song in Suno for me, then get me the files so I can sing it myself.
+
+1. Use Suno's own connector (MCP). If you don't have it, send me to ${SUNO_CONNECT_PAGE} to add it and wait until I say it's connected.
+2. Only if I can't connect it: fill in https://suno.com/create in my own browser, in Advanced mode, and check that all of it went in. If a "verify you are human" check appears, leave it to me. If it comes back after I do it, stop trying and ask me to press Create in my own Chrome.
+3. Use the title, style, excluded styles and lyrics below exactly, and set the voice if the style names one. ${go ? "I pressed Make it, so go ahead and create it once. It makes two versions on my credits. First check that it isn't already in my library." : "Stop and ask me before you create it, because it spends my credits."} Don't publish anything.
+4. Give me both versions to listen to and ask me which one I like.
+5. For that version, ask me once before you split it into all its parts (stems), and say what it costs. Then download the full song and the stems, all as WAV. If Suno splits it twice, use only the first take. On Suno's website, choose "Follow tempo changes".
+6. Put them in one folder named after the song. Name each stem after its instrument, like "Lead Vocals.wav", "Backing Vocals.wav" and "Drums.wav", and the full song "${draft.title || 'Song'} - With Vocals.wav". Tell me where the folder is. I'll drop the files into Riffmancer. If you can't save files, tell me where to click.
 
 TITLE: ${draft.title || '(ask me)'}
 

@@ -7,7 +7,7 @@
 
 export const STATUS_UPDATED = '2026-12-24'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-24b'
+export const STATUS_VERSION = '2026-12-24e'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'

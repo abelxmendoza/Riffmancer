@@ -81,3 +81,8 @@ export function snapshotMeta(project: StudioProject): ProjectSnapshotMeta {
     takes: recordingsIn(project).length,
   }
 }
+
+/** How far a song has come: the recordings of you, not the song's own files. */
+export function songMeta(project: StudioProject): { recordings: number } {
+  return { recordings: project.tracks.filter((track) => track.kind === 'vocal').reduce((sum, track) => sum + track.clips.reduce((count, clip) => count + clip.takes.length, 0), 0) }
+}

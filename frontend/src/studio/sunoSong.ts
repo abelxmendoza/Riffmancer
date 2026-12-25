@@ -12,6 +12,9 @@ export function stemKind(fileName: string): StemKind {
   if (/\.(txt|lrc)$/.test(name)) return 'words'
   if (!/\.(wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/.test(name)) return 'other'
   const words = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
+  // What Riffmancer saved is neither Suno's singer nor its band.
+  if (/\bmy (vocals?|voice)\b/.test(words)) return 'other'
+  if (/\(riffmancer\)( ?\(\d+\)| \d+)?$/.test(words)) return 'full'
   if (/\b(with vocals?|original|full (song|mix)|master)\b/.test(words)) return 'full'
   if (/\b(instrumental|no vocals?|karaoke|backing track)\b/.test(words)) return 'band'
   if (/\b(backing|background|harmon(y|ies)|bgv|choir) ?(vocals?|vox)?\b/.test(words)) return 'backing'
