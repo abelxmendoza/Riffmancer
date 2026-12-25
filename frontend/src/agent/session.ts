@@ -133,7 +133,7 @@ export function sessionPrompt(memory: SessionMemory, home = SITE): string {
       'How to work:',
       '- Start with a short plan: each step, which app, and whether it’s yours or mine. Wait for my OK.',
       `- Riffmancer is home base. Open ${home}/#/studio in my own browser, call get_status there, and come back to it after every step.`,
-      '- Use Suno’s own connector or plugin if you have it. If not, use my browser.',
+      '- Use Suno’s own connector or plugin. If you don’t have it, ask me to add it at https://suno.com/mcp. Use the Suno website only if I can’t, and in my own Chrome, because its human check gets stuck in built-in browsers.',
       ...(dawHow ? [`- ${dawHow}`] : []),
       '- You can’t judge sound, so don’t guess. finish_vocal and check_mix in Riffmancer measure it. Then I listen.',
       '- Ask before you spend credits, buy, publish, delete or replace anything. Never start a recording. I press Record.',

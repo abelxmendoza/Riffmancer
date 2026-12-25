@@ -22,6 +22,7 @@ import { SingAlong } from './SingAlong'
 import { draftLyrics, editLyrics } from '../../studio/lyricEdit'
 import { LevelMeter } from './Waveform'
 import { decodeAudio } from '../../mix/run'
+import { loadDraft } from '../../studio/songDraft'
 import { openMixCheck, registerOpenSong, type OpenSong, type TrackSource } from '../../mix/tracks'
 import { followGenre } from '../../theme/store'
 import { EYEBROW, PAGE_TITLE, PlayButton } from '../ui/PlayButton'
@@ -177,7 +178,8 @@ export function Studio() {
       const fresh = base.tracks.every((track) => !track.clips.length)
       if (shared && fresh && shared !== base.genre && GENRES.some((genre) => genre.id === shared)) setProject(setGenre(base, shared))
       else if (saved) setProject(saved)
-      if (saved?.sing) setView('sing')
+      // A song being written waits on the sing side, so a refresh in the middle comes back to it.
+      if (saved?.sing || (!saved?.tracks.some((track) => track.clips.length) && loadDraft('post-punk').lyrics.trim())) setView('sing')
       setLoaded(true)
       const current = saved ?? projectRef.current
       setSelectedTrackId(armedTrack(current)?.id ?? current.tracks[0]?.id)

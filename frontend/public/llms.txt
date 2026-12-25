@@ -12,13 +12,13 @@ You are probably here because someone asked you to help them make and sing a son
 
 ## Suno's own connector
 
-Suno runs an official MCP server at https://api.suno.com/mcp (beta, any Suno plan, the person signs in). If you have it, use it to write and make the song, find the person's songs and split stems, instead of clicking around suno.com. It spends the same credits, so the same rules apply. If you don't have it, suggest adding it: https://suno.com/mcp
+Suno runs an official MCP server at https://api.suno.com/mcp (beta, any Suno plan, the person signs in). If you have it, use it to write and make the song, find the person's songs and split stems, instead of clicking around suno.com. It spends the same credits, so the same rules apply. If you don't have it, ask the person to add it at https://suno.com/mcp and wait: it takes a minute, once. The website is the fallback. Its "verify you are human" check gets stuck in browsers built into AI apps, so there the person presses Create in their own Chrome. Never try to get past the check.
 
 ## The whole job
 
 1. **Write it.** Agree on the idea. Write a title, a one-line style (under 1,000 characters, no artist names) and lyrics with every part marked, like [Verse 1] and [Chorus]. Give them to set_up_song, or make a link with prepare_song.
 2. **Make it in Suno.** Use Suno's connector, or fill in the lyrics, style and title at https://suno.com/create, in Advanced. Stop before creating and ask, because it spends the person's credits. Suno makes two versions. Ask which one they like.
-3. **Get two files from that same version.** The full song as WAV, and the stems as WAV with "Follow tempo changes". Splitting stems can cost credits and downloads need a paid Suno plan, so ask first. If your tools can't save the files, the person downloads them from the song's menu in Suno.
+3. **Get the files from that same version.** The full song as WAV, and all the stems as WAV, named after their instruments. If the split comes back as two takes, use the first. On the website, choose "Follow tempo changes". Splitting stems can cost credits and downloads need a paid Suno plan, so ask first. If your tools can't save the files, the person downloads them from the song's menu in Suno.
 4. **Bring them in.** On https://riffmancer.vercel.app/#/studio, choose "Sing a Suno song", then "I have a Suno song", and add both files. If you can't attach files, ask the person to drop them in. The band, words and melody set themselves up.
 5. **Sing.** This part is theirs. They put on headphones, press "Check my mic", allow the microphone, then press "Record from the top". Every take is kept.
 6. **Finish.** Use pick_best_takes, then finish_vocal (light, medium or tight). It follows the AI singer's timing and melody and never changes the takes. Ask them to compare "How you sang it" with "Finished" and trust their ears: the numbers are estimates.

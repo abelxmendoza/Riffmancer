@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GENRES, getGenre } from '../../beatmaker/genres'
-import { assistantPrompt, hasSpareDraft, loadDraft, onDraftArrival, readSongReply, saveDraft, songPrompt, SUNO_LIMITS, swapSpareDraft, type SongDraft } from '../../studio/songDraft'
+import { hasSpareDraft, loadDraft, onDraftArrival, readSongReply, saveDraft, songPrompt, SUNO_LIMITS, swapSpareDraft, type SongDraft } from '../../studio/songDraft'
 import { findWords, wordsFromBox, type FoundWords } from '../../studio/findWords'
 import { stemKind, sunoIdFrom, sunoShareCode } from '../../studio/sunoSong'
-import { AskAi, UseYourAiLink } from '../ui/AskAi'
+import { AskAi } from '../ui/AskAi'
 import { PAGE_TITLE } from '../ui/PlayButton'
-import { SUNO_STUDIO_URL, SUNO_URL, SunoLinks } from '../ui/SunoLinks'
+import { SUNO_STUDIO_URL, SunoLinks } from '../ui/SunoLinks'
 import { MakeArt, SingArt } from '../art/Scenes'
 import { tilt } from '../../lib/motion'
+import { CopyInTurn, SunoMaker } from './SunoMaker'
 import { SingSteps, type SingStep } from './SingSteps'
 
 export interface SingRequest { files: File[]; text: string; title?: string; genre: string }
@@ -207,19 +208,15 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
       )}
 
       {step === 1 && (
-        <StepPage title="Make it in Suno" intro="Riffmancer can’t press Suno’s buttons for you, so pick whichever is easier."
+        <StepPage title="Make it in Suno" intro="Have your AI make it, or do it yourself."
           back={<button type="button" onClick={() => goTo(0)} className={link2}>Back to the words</button>}
           next={<button type="button" onClick={() => goTo(2)} className="btn-primary px-8 py-4">I have the files</button>}>
-          <div className="rounded-3xl bg-foreground/[0.06] p-6">
-            <h2 className="text-lg font-black text-foreground">Let your AI do it</h2>
-            <p className="mt-1 max-w-lg text-sm leading-6 text-foreground/65">Give these instructions to an AI that can use your browser. They tell it to fill in Suno, ask before spending credits, and download the right files. <UseYourAiLink className="font-bold text-primary underline underline-offset-4">How to set one up</UseYourAiLink></p>
-            <div className="mt-4"><CopyButton big label="Copy the instructions" text={ready ? assistantPrompt(draft) : ''} /></div>
-            <AskAi prompt={assistantPrompt(draft)} disabled={!ready} label="Or open it in" className="mt-4" />
-          </div>
+          <SunoMaker draft={draft} ready={ready} />
           {spare && <button type="button" onClick={() => { setDraft(swapSpareDraft(startGenre)) }} className={link2}>Swap back to my other draft</button>}
           <div>
             <h2 className="text-lg font-black text-foreground">Or do it yourself</h2>
-            <p className="mt-1 text-sm leading-6 text-foreground/65"><a href={SUNO_URL} target="_blank" rel="noreferrer" className={link2}>Open Suno</a>, choose Advanced, and paste each one in.</p>
+            <p className="mt-1 max-w-lg text-sm leading-6 text-foreground/70">In Suno, choose Advanced. Use your own Chrome or Edge: Suno’s “are you human” check can get stuck in a browser built into an AI app.</p>
+            <CopyInTurn key={draft.lyrics} draft={draft} />
             <ul className="mt-4">
               <SunoField label="Lyrics" hint="Into the Lyrics box" value={draft.lyrics} limit={SUNO_LIMITS.lyrics} />
               <SunoField label="Style" hint="Into the Styles box" value={draft.style} limit={SUNO_LIMITS.style} />

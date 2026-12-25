@@ -46,3 +46,14 @@ describe('the draft', () => {
     expect(text).toContain('[Verse 1]\nla')
   })
 })
+
+describe('making it with one button', () => {
+  it('takes the press as the yes for one creation, and still asks before stems', () => {
+    const text = assistantPrompt({ ...emptyDraft('ska'), title: 'Niebla', lyrics: 'la' }, true)
+    expect(text).toContain('create it once')
+    expect(text).not.toContain('Stop and ask me before you create it')
+    expect(text).toContain('ask me once before you split')
+    expect(text).toContain('Niebla - With Vocals.wav')
+    expect(text).toContain("Don't publish anything")
+  })
+})
