@@ -17,6 +17,8 @@ import { openMixCheck } from '../../mix/tracks'
 import { takeColor } from './takeColors'
 import { FinishPanel, type Compare } from './FinishPanel'
 import type { FinishAmount } from '../../studio/finish/finish'
+import { keyWords } from '../../studio/songKey'
+import { KeyPanel } from './KeyPanel'
 import { LineBoard, type LineBoardProps } from './LineBoard'
 import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
@@ -63,6 +65,9 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   onBackToSuno: () => void
   onExport: (what: 'vocal' | 'dryVocal' | 'mix' | 'sunoPack' | 'songFile') => void
   onOtherSong: () => void
+  /** Moves the song this many semitones from the key it came in. */
+  onKey: (semitones: number) => void
+  onFreshCopy: () => void
 }
 
 /** Seconds of quiet before a line that are worth counting down. */
@@ -99,7 +104,7 @@ function GuideFader({ label, hint, track, onTrack }: { label: string; hint: stri
 export function SingStage(props: SingStageProps) {
   const { project, lines, times, playing, recording, busy, micLevel, micOpen, canUndo, getPosition, onTimes, onSeek, onPlayFrom } = props
   const seconds = useSeconds(getPosition)
-  const [panel, setPanel] = useState<'timing' | 'sound' | 'mic' | 'lines' | 'finish'>()
+  const [panel, setPanel] = useState<'timing' | 'key' | 'sound' | 'mic' | 'lines' | 'finish'>()
   /** The line whose words are being changed. */
   const [editing, setEditing] = useState<number>()
   const lineAsk = props.lineAsk
@@ -221,12 +226,12 @@ export function SingStage(props: SingStageProps) {
           <button type="button" onClick={props.onOtherSong} disabled={recording} className={small}>My songs</button>
           <Menu label="Export" items={[
             { label: 'Finished song', hint: 'The band and your voice, without the AI singer', onClick: () => props.onExport('mix'), disabled: Boolean(busy) },
-            { label: 'My vocal', hint: 'For Suno Studio or a DAW, as long as the song so it stays in time', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
+            { label: 'My vocal', hint: project.sing?.key ? 'For a DAW. It’s in your new key, so it won’t fit the song on Suno' : 'For Suno Studio or a DAW, as long as the song so it stays in time', onClick: () => props.onExport('vocal'), disabled: Boolean(busy) || !takes.length },
             { label: 'My vocal, no effects', hint: 'For mixing somewhere else', onClick: () => props.onExport('dryVocal'), disabled: Boolean(busy) || !takes.length },
-            { label: 'Vocal and Suno’s stems', hint: 'One zip, lined up, for a DAW or a backup', onClick: () => props.onExport('sunoPack'), disabled: Boolean(busy) || !takes.length },
+            { label: 'Vocal and Suno’s stems', hint: project.sing?.key ? 'One zip, all in your new key, for a DAW or a backup' : 'One zip, lined up, for a DAW or a backup', onClick: () => props.onExport('sunoPack'), disabled: Boolean(busy) || !takes.length },
             { label: 'Song file', hint: 'The whole song with your takes, to back up or open on another computer', onClick: () => props.onExport('songFile'), disabled: Boolean(busy) || recording },
             { label: 'Check my mix', hint: 'Finds what to fix, and writes the message for Suno Studio', onClick: openMixCheck, disabled: Boolean(busy) || recording },
-            ...(project.sing?.sample ? [] : [{ label: 'Put it in Suno Studio', hint: 'Five steps to swap the AI singer for you', onClick: props.onBackToSuno }]),
+            ...(project.sing?.sample || project.sing?.key ? [] : [{ label: 'Put it in Suno Studio', hint: 'Five steps to swap the AI singer for you', onClick: props.onBackToSuno }]),
             { label: 'Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
           ]} />
         </div>
@@ -303,6 +308,7 @@ export function SingStage(props: SingStageProps) {
             {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass('lines')}>My lines</button>}
             {takes.length > 0 && <button type="button" aria-expanded={panel === 'finish'} onClick={() => toggle('finish')} className={tabClass('finish')}>Finish</button>}
             <button type="button" aria-expanded={panel === 'mic'} onClick={() => { if (panel !== 'mic' && !micOpen) props.onMicCheck(); toggle('mic') }} className={tabClass('mic')}>Check my mic</button>
+            {project.sing && <button type="button" aria-expanded={panel === 'key'} disabled={recording} onClick={() => toggle('key')} className={tabClass('key')}>{project.sing.key ? `Key: ${keyWords(project.sing.key)}` : 'Change the key'}</button>}
             <button type="button" aria-expanded={panel === 'timing'} onClick={() => toggle('timing')} className={tabClass('timing')}>Fix the timing</button>
             <button type="button" aria-expanded={panel === 'sound'} onClick={() => toggle('sound')} className={tabClass('sound')}>My sound</button>
           </div>
@@ -320,6 +326,7 @@ export function SingStage(props: SingStageProps) {
             <Slider label="My voice lands late by" value={project.latencyMs} min={0} max={400} step={5} display={`${project.latencyMs} ms`} onChange={props.onLatency} hint="Raise it if your takes sound behind the band. Applies to new takes." />
           </div>
         )}
+        {panel === 'key' && !recording && <KeyPanel project={project} busy={Boolean(busy)} onKey={props.onKey} onFreshCopy={props.onFreshCopy} />}
         {panel === 'timing' && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
             {tapping ? (

@@ -13,9 +13,9 @@ export async function songToLearn(): Promise<RehearsalSong | undefined> {
   const last = await loadRehearsal()
   if (!follows()) return last
   const open = await loadProject()
-  if (!open?.sing || (last && (open.sing.rehearsalId ? last.id === open.sing.rehearsalId : last.title === open.name))) return last
+  if (!open?.sing || (last && (open.sing.rehearsalId ? last.id === open.sing.rehearsalId : last.title === open.name && (last.key ?? 0) === (open.sing.key ?? 0)))) return last
   const files = await findSources(open)
   if (!files.length) return last
   const guide = open.lyrics?.guide
-  return rehearse(files, open.lyrics?.text ?? '', open.name, { bpm: open.bpm, root: guide?.root, scale: guide?.scale, times: (open.lyrics?.times ?? []).map((time) => time ?? NaN) })
+  return rehearse(files, open.lyrics?.text ?? '', open.name, { bpm: open.bpm, root: guide?.root, scale: guide?.scale, key: open.sing.key, times: (open.lyrics?.times ?? []).map((time) => time ?? NaN) })
 }

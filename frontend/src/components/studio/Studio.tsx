@@ -74,6 +74,7 @@ const takesNow = (track: Track) => ({ trackId: track.id, clips: track.clips, pas
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
 import type { LyricsGuideSettings } from '../../studio/project'
+import { freshCopy, inKey, keyWords, songTakes } from '../../studio/songKey'
 import { followStudio } from '../../studio/learnSong'
 import { onSampleAsked, sampleAsked, sampleWords, takeSampleAsk } from '../../sample/sample'
 import { likeSunoStems } from '../../studio/backToSuno'
@@ -199,7 +200,10 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       const ids = audioIdsIn(current)
       if (!ids.size) return
       const { decodeStored } = await loadEngineModule()
+      // The song in the key it came in is only needed when the key changes again.
+      const waiting = new Set(songTakes(current).flatMap(({ plain, takeId }) => (current.tracks.some((track) => track.clips.some((clip) => clip.takes.some((take) => take.id === takeId && take.original === plain))) ? [plain] : [])))
       for (const id of ids) {
+        if (waiting.has(id)) continue
         try {
           const stored = await loadAudio(id)
           if (stored && !cancelled) addBuffer(id, await decodeStored(stored))
@@ -555,10 +559,12 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
         setBusy('Finding the stems from Suno…')
         const sources = await findSources(current)
         if (!sources.length) { setNeedStems(true); return }
-        const blob = await sunoPack(cleanTitle(current.name), await openSources(sources), async (like) => (await mix.exportVocal(current, engine.buffers, false, like)).blob, setBusy, !current.sing?.sample)
+        const key = current.sing?.key, opened = await openSources(sources)
+        const entries = key ? (await import('../../studio/keyAudio')).movedEntries(opened, key) : opened
+        const blob = await sunoPack(cleanTitle(current.name), entries, async (like) => (await mix.exportVocal(current, engine.buffers, false, like)).blob, setBusy, !current.sing?.sample && !key)
         mix.download(blob, signedName(current.name, 'suno-pack'))
         setNeedStems(false)
-        setNotice('Saved the zip. Your vocal is in it, with Suno’s own stems.')
+        setNotice(key ? 'Saved the zip. Your vocal is in it, with the stems moved to your key.' : 'Saved the zip. Your vocal is in it, with Suno’s own stems.')
         return
       }
       setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'vocal' || what === 'dryVocal' ? 'Rendering your vocal…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
@@ -574,7 +580,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
           : await mix.exportStems(projectRef.current, engine.buffers, (done, total) => setBusy(`Rendering stems… ${done}/${total}`))
       mix.download(result.blob, result.name)
       if (viewRef.current === 'sing' && what === 'mix') setExportedMix(parts)
-      if (viewRef.current === 'sing' && what === 'vocal' && !projectRef.current.sing?.sample) setBackToSuno({ file: result.name })
+      if (viewRef.current === 'sing' && what === 'vocal' && !projectRef.current.sing?.sample && !projectRef.current.sing?.key) setBackToSuno({ file: result.name })
       setNotice(`Exported ${result.name}.`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Export failed.')
@@ -799,6 +805,72 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     })().catch((reason) => { setBusy(undefined); setError(reason instanceof Error ? reason.message : 'Could not open the sample song.') })
   }, [setUpSong, onReopen])
   useEffect(() => { if (!loaded) return; const off = onSampleAsked(openSample); openSample(); return off }, [loaded, openSample])
+
+  // ---- The key ----
+  const moveKey = useCallback(async (semitones: number) => {
+    const session = projectRef.current.id
+    setError(undefined)
+    setBusy(semitones ? 'Moving the song to the new key…' : 'Putting the song back in its key…')
+    try {
+      await stopRef.current()
+      const { decodeStored } = await loadEngineModule()
+      const decode = (blob: Blob) => decodeStored({ kind: 'file', name: 'audio', blob })
+      const made = new Map<string, string>()
+      const takes = songTakes(projectRef.current)
+      const plainOf = async (id: string) => {
+        const here = buffers.current.get(id)
+        if (here) return here
+        const stored = await loadAudio(id)
+        if (!stored) throw new Error('This browser no longer has the song in its own key. Set it up again from its files.')
+        return decodeStored(stored)
+      }
+      if (!semitones) for (const { plain } of takes) addBuffer(plain, await plainOf(plain))
+      else {
+        const { moveBand, moveBuffer, wavOf } = await import('../../studio/keyAudio')
+        const files = await findSources(projectRef.current)
+        for (const [index, { plain, voice }] of takes.entries()) {
+          const step = (fraction: number) => { if (projectRef.current.id === session) setBusy(`Moving the song to the new key… ${Math.round(((index + fraction) / takes.length) * 100)}%`) }
+          step(0)
+          const buffer = await plainOf(plain)
+          const moved = voice ? await moveBuffer(buffer, semitones, true, step) : await moveBand(buffer, semitones, files, decode, step)
+          const audioId = newId('audio')
+          await saveAudio(audioId, { kind: 'file', name: 'song.wav', blob: wavOf(moved) })
+          if (projectRef.current.id !== session) return
+          addBuffer(audioId, moved)
+          made.set(plain, audioId)
+        }
+      }
+      if (projectRef.current.id !== session) return
+      const next = inKey(projectRef.current, semitones, made)
+      projectRef.current = next
+      setProject(next)
+      // Undo would bring back takes sung in the other key.
+      setUndoTakes([])
+      setExportedMix(undefined)
+      // Only what plays stays in memory.
+      const used = new Set(next.tracks.flatMap((track) => track.clips.flatMap((clip) => clip.takes.map((take) => take.audioId))))
+      for (const { plain } of takes) if (!used.has(plain)) buffers.current.delete(plain)
+      void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
+      setNotice(semitones ? `The song is now ${keyWords(semitones)}. Press Play and sing along.` : 'The song is back in its original key.')
+    } catch (reason) {
+      setError(reason instanceof DOMException && reason.name === 'QuotaExceededError' ? 'There’s no room left in this browser to save the song in another key. Delete a song from your Library and try again.' : reason instanceof Error ? reason.message : 'Could not change the key.')
+    } finally {
+      setBusy(undefined)
+    }
+  }, [addBuffer, loadEngineModule])
+  const copyForKey = useCallback(() => {
+    void (async () => {
+      await stopRef.current()
+      const before = projectRef.current
+      setBusy('Making a copy…')
+      await saveProject(before)
+      const copy = freshCopy(before, (await listSnapshots()).map((song) => song.name))
+      await saveSources(copy.id, await findSources(before))
+      await saveProject(copy)
+      followStudio(true)
+      onReopen()
+    })().catch((reason) => { setBusy(undefined); setError(reason instanceof Error ? reason.message : 'Could not copy the song.') })
+  }, [onReopen])
 
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
@@ -1646,6 +1718,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onCompare={compare}
             onExport={(what) => void exportAudio(what)}
             onOtherSong={() => { void stop(); setSettingUp(true) }}
+            onKey={(semitones) => void moveKey(semitones)}
+            onFreshCopy={copyForKey}
           />
         )}
       </div>

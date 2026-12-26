@@ -11,6 +11,8 @@ import { SAMPLE_TITLE } from '../../sample/sample'
 import { readPart, refresh } from '../../rehearse/readPart'
 import { myVoice } from '../../rehearse/voice'
 import { RehearsalPlayer, type Fader } from '../../rehearse/player'
+import { changeKey } from '../../audio/key/run'
+import { keyWords } from '../../studio/songKey'
 import { addInto, decodeMono, listStems, playingSeconds, RATE, threeTracks, type StemSource } from '../../rehearse/stems'
 import { loadGrid, loadPart, loadRehearsal, saveGrid, savePart, type RehearsalSong, type SavedGrid, type SavedPart } from '../../rehearse/store'
 import { getTuning, TUNINGS } from '../../riff/tab'
@@ -70,6 +72,18 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
     return () => { run.current++; window.clearInterval(timer); made.dispose() }
   }, [])
 
+  // In another key, each stem is moved once and kept, except drums and the ones Suno left silent.
+  const moved = useRef(new Map<string, Float32Array<ArrayBuffer>>())
+  const hear = useCallback(async (stem: StemSource): Promise<Float32Array<ArrayBuffer>> => {
+    const kept = moved.current.get(stem.file)
+    if (kept) return kept
+    const samples = await decodeMono(await stem.read())
+    if (!song.key || stem.part?.kind === 'drums' || playingSeconds(samples) < 1) return samples
+    const [made] = await changeKey([samples], RATE, song.key, stem.voice)
+    moved.current.set(stem.file, made)
+    return made
+  }, [song.key])
+
   // Open every stem once: the band, the singer, the beats, and which instruments really play.
   useEffect(() => {
     let alive = true
@@ -85,7 +99,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         for (const [index, stem] of list.entries()) {
           if (!alive) return
           setBusy(`Opening the stems (${index + 1} of ${list.length})…`)
-          const samples = await decodeMono(await stem.read())
+          const samples = await hear(stem)
           if (stem.voice) { singer.current = addInto(singer.current, samples); continue }
           band.current = addInto(band.current, samples)
           if (stem.part) found.push({ info: stem.part, seconds: playingSeconds(samples) })
@@ -162,12 +176,12 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
       for (const info of parts) {
         if (!wanted) return
         if (await loadPart(info.name) || !wanted) continue
-        const samples = await decodeMono(await stems.find((stem) => stem.file === info.file)!.read())
+        const samples = await hear(stems.find((stem) => stem.file === info.file)!)
         if (wanted) await readOnce(info, samples)
       }
     })().catch(() => undefined) // It's read again, with any problem shown, when someone picks it.
     return () => { wanted = false }
-  }, [ready, parts, stems, readOnce])
+  }, [ready, parts, stems, readOnce, hear])
 
   // Pick a part: take it out of the band, then read its notes.
   useEffect(() => {
@@ -180,7 +194,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
       try {
         setBusy(`Taking the ${part.name.toLowerCase()} out of the band…`)
         player.current?.pause()
-        const samples = await decodeMono(await stems.find((stem) => stem.file === part.file)!.read())
+        const samples = await hear(stems.find((stem) => stem.file === part.file)!)
         if (!current()) return
         const rest = new Float32Array(band.current)
         for (let i = 0; i < Math.min(rest.length, samples.length); i++) rest[i] -= samples[i]
@@ -205,7 +219,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         if (current()) { setBusy(undefined); setReading(undefined) }
       }
     })()
-  }, [part, stems, voice, readOnce])
+  }, [part, stems, voice, readOnce, hear])
 
   useEffect(() => { for (const fader of ['band', 'part', 'singer'] as const) player.current?.level(fader, (levels[fader] / 100) ** 1.5) }, [levels])
   useEffect(() => { player.current?.speed(speed) }, [speed])
@@ -282,7 +296,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
   return (
     <section aria-label="Learn a song" className="space-y-5 pb-28">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE}>{song.title}</h1>
+        <h1 className={PAGE_TITLE}>{song.title}{song.key ? <span className="ml-3 whitespace-nowrap font-sans text-base font-bold normal-case tracking-normal text-foreground/65">{keyWords(song.key)}</span> : null}</h1>
         <div className="flex flex-wrap items-center gap-3">
           <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className={`${small} inline-flex items-center`}>Sing it</a>
           <button type="button" onClick={onOther} className={small}>Another song</button>
