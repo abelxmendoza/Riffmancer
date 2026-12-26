@@ -154,22 +154,27 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
       { go: 0 as SingStep, title: ready ? `Keep going with “${draft.title || 'your song'}”` : 'Start from an idea', body: ready ? 'Your draft is still here. Pick up where you left off.' : 'Say what it’s about. You get a prompt for your favorite AI, then everything Suno needs.' },
     ]
     return (
-      <section aria-label="Set up a song to sing" className="mx-auto max-w-4xl py-6 sm:py-12">
+      <section aria-label="Set up a song to sing" className="mx-auto max-w-4xl py-2 sm:py-5">
         <h1 className={PAGE_TITLE}>Sing it yourself</h1>
-        <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Make a song in Suno, then put your own voice on it. Riffmancer walks you through each step and does the fiddly parts.</p>
-        {shelf && <div className="mt-8 hidden has-[ul]:block"><h2 className="text-2xl font-black text-foreground">Your songs</h2>{shelf}</div>}
+        <p className="mt-2 max-w-xl text-base leading-6 text-foreground/75">Make a song in Suno, then put your own voice on it. Riffmancer walks you through each step and does the fiddly parts.</p>
+        {shelf && <div className="mt-6 hidden has-[ul]:block"><h2 className="text-2xl font-black text-foreground">Your songs</h2>{shelf}</div>}
         {!shelf && onStop}
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
           {doors.map((door, index) => (
-            <button key={door.title} type="button" onClick={() => goTo(door.go === 0 && ready ? 1 : door.go)} {...tilt} className={`tilt flex flex-col items-start justify-start overflow-hidden rounded-3xl p-7 text-left ${index === 0 ? 'on-ink bg-primary text-background hover:bg-secondary' : 'border border-foreground/20 text-foreground hover:border-primary'}`}>
-              <span className="-mx-7 -mt-7 mb-6 block h-44 self-stretch overflow-hidden sm:h-52">{door.go === 0 ? <MakeArt /> : <SingArt />}</span>
-              <span className="block text-2xl font-black leading-tight">{door.title}</span>
-              <span className={`mt-3 block text-base leading-7 ${index === 0 ? 'text-background/80' : 'text-foreground/65'}`}>{door.body}</span>
+            <button key={door.title} type="button" onClick={() => goTo(door.go === 0 && ready ? 1 : door.go)} {...tilt} className={`tilt flex flex-col items-start justify-start overflow-hidden rounded-3xl p-5 text-left transition ${index === 0 ? 'on-ink border border-primary/80 bg-primary text-background shadow-[0_12px_32px_rgba(0,0,0,0.3)] hover:bg-secondary' : 'border border-foreground/15 bg-surface text-foreground shadow-[0_12px_32px_rgba(0,0,0,0.25)] hover:border-primary'}`}>
+              <span className="-mx-5 -mt-5 mb-4 block h-36 self-stretch overflow-hidden sm:h-40">{door.go === 0 ? <MakeArt /> : <SingArt />}</span>
+              <span className="flex w-full items-center justify-between gap-2">
+                <span className="text-xl font-black leading-tight sm:text-2xl">{door.title}</span>
+                {index === 0 && <span className="shrink-0 rounded-full bg-background/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-background">Fastest</span>}
+              </span>
+              <span className={`mt-2 block text-sm leading-6 sm:text-base ${index === 0 ? 'text-background/85' : 'text-foreground/70'}`}>{door.body}</span>
             </button>
           ))}
         </div>
-        <SampleButton where="studio" disabled={Boolean(busy)} className="mt-8" />
-        <SunoLinks className="mt-6" />
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
+          <SampleButton where="studio" disabled={Boolean(busy)} />
+          <SunoLinks />
+        </div>
       </section>
     )
   }

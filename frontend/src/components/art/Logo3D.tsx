@@ -40,15 +40,15 @@ export function Logo3D({ className = '' }: { className?: string }) {
       }
       window.addEventListener('pointermove', look, { passive: true })
       stops.push(() => fit.disconnect(), () => seen.disconnect(), () => theme.disconnect(), () => window.removeEventListener('pointermove', look), () => made.dispose())
-      setLive(true)
+      requestAnimationFrame(() => { if (!gone) setLive(true) })
     }).catch(() => { /* No WebGL: the picture is already there. */ })
     return () => { gone = true; stops.forEach((stop) => stop()); scene.current = undefined; setLive(false) }
   }, [still])
 
   return (
     <button ref={box} type="button" onClick={() => scene.current?.shatter()} disabled={!live} aria-label="The Riffmancer skull. Press to shatter it." className={`relative block aspect-square w-full cursor-pointer disabled:cursor-default ${className}`}>
-      <img src="/riffmancer-emblem.webp" width={560} height={560} alt="" className={`emblem emblem-cutout absolute inset-0 h-full w-full ${live ? 'opacity-0' : ''}`} />
-      <canvas key={String(still)} ref={canvas} aria-hidden className={`logo-fade absolute inset-0 h-full w-full ${live ? '' : 'opacity-0'}`} />
+      <img src="/riffmancer-emblem.webp" width={560} height={560} alt="" className={`emblem emblem-cutout absolute inset-0 h-full w-full transition-opacity duration-300 ${live ? 'opacity-0' : 'opacity-100'}`} />
+      <canvas key={String(still)} ref={canvas} aria-hidden className={`logo-fade absolute inset-0 h-full w-full transition-opacity duration-300 ${live ? 'opacity-100' : 'opacity-0'}`} />
     </button>
   )
 }

@@ -76,17 +76,17 @@ export function Landing() {
   return (
     <div className="space-y-12 pb-16">
       <section className="relative">
-        <div className="grid items-center gap-x-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)]">
-          <div className="lg:py-10">
-            <h1 className="font-display text-4xl font-black uppercase leading-[1.05] text-foreground sm:text-6xl xl:text-7xl">
+        <div className="grid items-center gap-x-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)]">
+          <div className="lg:py-4">
+            <h1 className="font-display text-4xl font-black uppercase leading-[1.03] text-foreground sm:text-6xl xl:text-7xl">
               Make the<br />AI song <span className="text-primary">yours.</span>
             </h1>
-            <p className="mt-6 text-2xl font-black text-foreground sm:text-3xl">Sing it, play it, record it.</p>
-            <p className="mt-3 max-w-xl text-xl leading-8 text-foreground/80">Riffmancer is a sing-along studio for songs made with AI. Bring one from Suno, take the AI singer out, and put yourself and your band in.</p>
-            <SampleButton where="home" className="mt-7" />
-            <SunoLinks className="mt-6" />
+            <p className="mt-4 text-2xl font-black text-foreground sm:text-3xl">Sing it, play it, record it.</p>
+            <p className="mt-2 max-w-xl text-lg leading-7 text-foreground/80 sm:text-xl sm:leading-8">Riffmancer is a sing-along studio for songs made with AI. Bring one from Suno, take the AI singer out, and put yourself and your band in.</p>
+            <SampleButton where="home" className="mt-5" />
+            <SunoLinks className="mt-4" />
           </div>
-          <Logo3D className="order-first mx-auto max-w-[min(600px,92vw)] lg:order-none" />
+          <Logo3D className="order-first mx-auto max-w-[min(460px,85vw)] lg:order-none" />
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           {STARTS.map(({ route, title, body, Art, sing }, index) => (
