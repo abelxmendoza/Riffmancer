@@ -215,7 +215,9 @@ export class RoadScene {
   private jaw = 0
   private clock = 0
   private sharpness: number
-  private slow = 0
+  private frames: number[] = []
+  private before?: { usual: number; sharpness: number }
+  private settled = false
   private size = { width: 1, height: 1 }
 
   constructor(private readonly canvas: HTMLCanvasElement, colors: RoadColors, private readonly calm: boolean) {
@@ -402,14 +404,22 @@ export class RoadScene {
     if (this.keysDown) this.keysDown.needsUpdate = true
   }
 
-  /** Draws fewer pixels on a computer that can't keep up. */
+  /** Draws fewer pixels on a computer that can't keep up, and goes back to a sharp picture if that didn't help. */
   private keepUp(seconds: number) {
-    if (seconds > 0.2) return // The page was away.
-    this.slow = this.slow * 0.97 + (seconds > 0.024 ? 0.03 : 0)
-    if (this.slow < 0.6 || this.sharpness <= 0.6) return
-    this.sharpness = Math.max(0.6, this.sharpness * 0.75)
-    this.slow = 0
-    this.renderer.setPixelRatio(this.sharpness)
+    if (this.settled || seconds > 0.2) return // Decided, or the page was away.
+    this.frames.push(seconds)
+    if (this.frames.length < 90) return
+    const usual = this.frames.sort((a, b) => a - b)[45]
+    this.frames = []
+    if (this.before && usual > this.before.usual * 0.85) { this.sharpen(this.before.sharpness); this.settled = true; return }
+    if (usual < 0.022) { this.before = undefined; return }
+    if (this.sharpness <= 0.75) { this.settled = true; return }
+    this.before = { usual, sharpness: this.sharpness }
+    this.sharpen(Math.max(0.75, this.sharpness * 0.7))
+  }
+  private sharpen(value: number) {
+    this.sharpness = value
+    this.renderer.setPixelRatio(value)
     this.resize(this.size.width, this.size.height)
   }
 
