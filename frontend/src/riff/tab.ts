@@ -1,5 +1,5 @@
-import { NOTE_NAMES } from '../beatmaker/theory'
-import { STEPS_PER_BAR, type Riff, type RiffNote } from './notes'
+import { NOTE_NAMES } from '../beatmaker/theory.js'
+import { STEPS_PER_BAR, type Riff, type RiffNote } from './notes.js'
 
 /**
  * Guitar and bass tabs from a riff. Finds playable fingerings (Viterbi over hand positions:

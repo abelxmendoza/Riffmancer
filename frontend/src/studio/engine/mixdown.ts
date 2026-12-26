@@ -122,7 +122,7 @@ function fitTo(buffer: AudioBuffer, seconds?: number): AudioBuffer {
  * time. `dry` leaves the effects off, for mixing somewhere else. `like` matches a stem's length, sample
  * rate and 16 bits.
  */
-export async function exportVocal(project: StudioProject, buffers: Map<string, Tone.ToneAudioBuffer>, dry: boolean, like?: { rate: number; seconds: number }): Promise<{ blob: Blob; name: string }> {
+export async function exportVocal(project: StudioProject, buffers: Map<string, Tone.ToneAudioBuffer>, dry: boolean, like?: { rate: number; seconds?: number }): Promise<{ blob: Blob; name: string }> {
   const vocals = project.tracks.filter((track) => track.kind === 'vocal' && track.clips.length && !track.mute)
   if (!vocals.length) throw new Error('Record a take first, then export it.')
   const source = dry ? { ...project, tracks: project.tracks.map((track) => (track.kind === 'vocal' ? { ...track, chain: null } : track)) } : project

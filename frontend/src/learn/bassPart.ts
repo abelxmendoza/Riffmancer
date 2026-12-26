@@ -1,9 +1,9 @@
-import { NOTE_NAMES } from '../beatmaker/theory'
-import { fingerRiff, getTuning, type Fingering, type Tuning } from '../riff/tab'
-import { STEPS_PER_BAR, type Riff, type RiffNote } from '../riff/notes'
-import { SongConductor } from '../song/player'
-import { sectionStarts, totalBars, type SongSpec } from '../song/spec'
-import { foldLeaps, hardSpots, type HardSpot } from './playable'
+import { NOTE_NAMES } from '../beatmaker/theory.js'
+import { fingerRiff, getTuning, type Fingering, type Tuning } from '../riff/tab.js'
+import { STEPS_PER_BAR, type Riff, type RiffNote } from '../riff/notes.js'
+import { SongConductor } from '../song/player.js'
+import { sectionStarts, totalBars, type SongSpec } from '../song/spec.js'
+import { foldLeaps, hardSpots, type HardSpot } from './playable.js'
 
 /**
  * The bass part of a Create song as notes you can learn: every note from the top of the song,

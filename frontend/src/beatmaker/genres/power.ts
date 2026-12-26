@@ -1,4 +1,4 @@
-import { kit, patch } from './patches'
+import { kit, patch } from './patches.js'
 import type { GenreDefinition } from './types'
 
 /** Power Metal: one of the ten metal kinds. Bass doubles the riff; solo style 'shred'. */

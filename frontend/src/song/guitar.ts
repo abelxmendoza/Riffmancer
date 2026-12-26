@@ -1,5 +1,5 @@
 import type { SynthPatch } from '../beatmaker/genres'
-import { OPEN_TUNINGS, TUNINGS, type Tuning } from '../riff/tab'
+import { OPEN_TUNINGS, TUNINGS, type Tuning } from '../riff/tab.js'
 
 /**
  * The electric guitar: a tuning and an amp. The tuning decides how low the chords and riffs can

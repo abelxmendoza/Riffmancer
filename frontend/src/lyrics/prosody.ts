@@ -1,4 +1,4 @@
-import { cleanWord, guessSyllables, isVowel, type Dict } from './words'
+import { cleanWord, guessSyllables, isVowel, type Dict } from './words.js'
 
 /**
  * Stress check (prosody): where each syllable of a line falls against the beat when it is sung

@@ -1,7 +1,7 @@
 import type { DrumPatternText, GenreDefinition, SynthPatch } from '../beatmaker/genres'
-import { kit, patch } from '../beatmaker/genres/patches'
-import { AMPS, guitarPatch, type AmpId } from './guitar'
-import { pick, type Random } from './random'
+import { kit, patch } from '../beatmaker/genres/patches.js'
+import { AMPS, guitarPatch, type AmpId } from './guitar.js'
+import { pick, type Random } from './random.js'
 import type { Section, SectionKind, SongSpec } from './spec'
 
 /**

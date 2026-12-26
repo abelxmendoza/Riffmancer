@@ -1,4 +1,4 @@
-import { kit, patch } from './patches'
+import { kit, patch } from './patches.js'
 import type { DrumPatternText, GenreDefinition } from './types'
 
 /**

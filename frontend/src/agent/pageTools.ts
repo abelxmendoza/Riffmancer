@@ -24,7 +24,7 @@ export interface PageTool {
 }
 
 const PAGES = { home: 'home', sing: 'studio', learn: 'learn', make: 'create', riff_lab: 'riff', lyrics: 'lyrics', practice: 'practice', live: 'live', instruments: 'instruments', player: 'player', library: 'library' } as const satisfies Record<string, Route>
-const EXPORTS = { finished_song: 'mix', my_vocal: 'vocal', my_vocal_no_effects: 'dryVocal', stems: 'stems', pack_for_suno_studio: 'sunoPack', song_file: 'songFile' } as const
+const EXPORTS = { finished_song: 'mix', my_vocal: 'vocal', my_vocal_no_effects: 'dryVocal', stems: 'stems', vocal_and_suno_stems: 'sunoPack', song_file: 'songFile' } as const
 
 const sleep = (ms: number) => new Promise((done) => window.setTimeout(done, ms))
 const none = { type: 'object', properties: {}, additionalProperties: false } as const
@@ -277,7 +277,7 @@ export const PAGE_TOOLS: PageTool[] = [
   },
   {
     name: 'export_audio',
-    description: 'Save audio to the person’s downloads: the finished song, only their voice, every part, a pack for Suno Studio (their voice plus the original Suno stems, in time), or a song file that reopens in Riffmancer anywhere.',
+    description: 'Save audio to the person’s downloads: the finished song, only their voice (the one file to add in Suno Studio), every part, their voice zipped with the original Suno stems, or a song file that reopens in Riffmancer anywhere.',
     inputSchema: { type: 'object', properties: { what: { type: 'string', enum: Object.keys(EXPORTS) } }, required: ['what'], additionalProperties: false },
     annotations: { readOnlyHint: false },
     execute: async ({ what }) => {

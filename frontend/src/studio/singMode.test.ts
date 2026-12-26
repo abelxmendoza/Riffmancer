@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { linesToTime, timeLinesToVoice } from '../practice/voiceTiming'
 import { NATURAL } from './presets'
 import { addTakes, updateTrack, type StudioProject } from './project'
-import { clearRegion, createSingProject, easeCopiedChain, micAdvice, mixParts, nudgeLine, sameParts, voiceTrack } from './singMode'
+import { clearRegion, createSingProject, easeCopiedChain, micAdvice, mixParts, nudgeLine, sameParts, voiceTrack, songSeconds } from './singMode'
 import { readSunoPage, stemKind, sunoIdFrom, sunoShareCode } from './sunoSong'
 import { notesFromVoice, placeWords } from './voiceNotes'
 
@@ -10,6 +10,15 @@ const ID = '11111111-2222-4333-8444-555555555555'
 const guide = { root: 2, scale: 'minor' as const, voice: 'low' as const, notes: false }
 const session = () => createSingProject({ name: 'Song', genre: 'darkwave', bpm: 121, guide, band: { audioId: 'b', duration: 60 }, lead: { audioId: 'l', duration: 60 }, backing: { audioId: 'k', duration: 60 }, text: 'one\ntwo', times: [1, 5], timesEstimated: true })
 const take = (id: string, duration: number) => ({ id, audioId: id, duration, name: id, createdAt: 0 })
+
+describe('the length of your vocal file', () => {
+  it('is Suno’s own, however long you sang', () => {
+    const project = session()
+    expect(songSeconds(project)).toBe(60)
+    expect(songSeconds({ ...project, sing: { ...project.sing, guideId: undefined } })).toBe(60)
+    expect(songSeconds({ ...project, sing: undefined })).toBeUndefined()
+  })
+})
 
 describe('the saved song', () => {
   it('goes stale after a new take or a mix change, but not when the AI singer moves', () => {

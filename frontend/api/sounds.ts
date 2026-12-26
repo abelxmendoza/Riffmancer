@@ -1,5 +1,5 @@
-import { DRUM_VOICES, type DrumVoice } from '../src/beatmaker/genres/types'
-import { sampleSearch, toSampleRef, type FreesoundHit } from '../src/song/samples'
+import { DRUM_VOICES, type DrumVoice } from '../src/beatmaker/genres/types.js'
+import { sampleSearch, toSampleRef, type FreesoundHit } from '../src/song/samples.js'
 
 /**
  * Freesound search for Fret, deployed as a Vercel function at /api/sounds.

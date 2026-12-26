@@ -78,6 +78,8 @@ export const onDesktop = (daw: string) => DAWS.some((item) => item.name === daw 
 
 interface SessionApp { id: SessionAi; name: string; where: string; get: string; web: string; setup: (daw: string) => SetupStep[]; launch: (prompt: string) => string | undefined; limit?: (daw: string) => string | undefined }
 
+export const NOT_THE_PROJECT = 'This has nothing to do with the project open in this chat. Don’t read, change or run anything in it.'
+
 /** Launch links and settings from each company's own help pages, checked December 2026. */
 export const SESSION_APPS: SessionApp[] = [
   {
@@ -92,7 +94,8 @@ export const SESSION_APPS: SessionApp[] = [
   },
   {
     id: 'chatgpt', name: 'ChatGPT and Codex', where: 'One desktop app', get: 'https://chatgpt.com/download', web: 'https://chatgpt.com/',
-    launch: (prompt) => `codex://new?prompt=${encodeURIComponent(prompt)}`,
+    // The link can't open a chat without a project: it lands in the last one used, so the prompt says to leave it alone.
+    launch: (prompt) => `codex://new?prompt=${encodeURIComponent(`${prompt}\n\n${NOT_THE_PROJECT}`)}`,
     setup: (daw) => [
       { id: 'app', text: 'Get the ChatGPT desktop app and sign in. Codex is inside it.', links: [{ label: 'Get ChatGPT', href: 'https://chatgpt.com/download' }] },
       { id: 'connect', text: 'Add Suno’s plugin and sign in to Suno.', links: [{ label: 'Add Suno', href: 'https://chatgpt.com/plugins/suno?open_in_app=1' }] },

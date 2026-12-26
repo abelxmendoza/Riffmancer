@@ -1,5 +1,5 @@
-import { extractLyrics, songTitle, studySongs, type InspirationAsk } from '../src/lyrics/inspiration'
-import { parseDict, type Dict } from '../src/lyrics/words'
+import { extractLyrics, songTitle, studySongs, type InspirationAsk } from '../src/lyrics/inspiration.js'
+import { parseDict, type Dict } from '../src/lyrics/words.js'
 
 /**
  * Lyric inspiration for Fret, deployed as a Vercel function at /api/inspiration.

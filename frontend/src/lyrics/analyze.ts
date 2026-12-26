@@ -1,5 +1,5 @@
-import { checkLine, matchRepeats, type LineStress } from './prosody'
-import { cleanWord, rhymeKind, rhymeType, stresses, syllables, type Dict, type RhymeType } from './words'
+import { checkLine, matchRepeats, type LineStress } from './prosody.js'
+import { cleanWord, rhymeKind, rhymeType, stresses, syllables, type Dict, type RhymeType } from './words.js'
 
 /**
  * Reads lyrics against the beat: syllables and stress per line, how many bars each line takes at

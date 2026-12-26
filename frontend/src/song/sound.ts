@@ -1,7 +1,7 @@
 import type { SynthPart } from '../beatmaker/engine/types'
-import { isDriveType } from '../audio/drive'
-import { DEFAULT_KIT, DEFAULT_PATCH, type KitPatch, type SynthPatch } from '../beatmaker/genres'
-import { getInstrument, isDrumSet, namedInstrument, type RealInstrument } from './instruments'
+import { isDriveType } from '../audio/drive.js'
+import { DEFAULT_KIT, DEFAULT_PATCH, type KitPatch, type SynthPatch } from '../beatmaker/genres/index.js'
+import { getInstrument, isDrumSet, namedInstrument, type RealInstrument } from './instruments.js'
 
 /**
  * Turns plain words about a sound ("fuzzy wide guitars", "a deep 808", "glassy bells", "roomy

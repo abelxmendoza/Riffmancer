@@ -1,10 +1,10 @@
 import type { SongSpec } from '../song/spec'
 import type { StagePart } from './bus'
-import { getInstrument } from '../song/instruments'
-import { getGuitarTuning } from '../song/guitar'
-import { getBassModel } from '../song/bassRig'
-import { getTuning } from '../riff/tab'
-import { suggestBassTuning } from '../learn/bassPart'
+import { getInstrument } from '../song/instruments.js'
+import { getGuitarTuning } from '../song/guitar.js'
+import { getBassModel } from '../song/bassRig.js'
+import { getTuning } from '../riff/tab.js'
+import { suggestBassTuning } from '../learn/bassPart.js'
 
 /**
  * Which real instrument plays each part of a song, so the band view can show a bass line on a bass

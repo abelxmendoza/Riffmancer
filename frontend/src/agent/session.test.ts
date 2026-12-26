@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { DAWS } from '../lib/daws'
 import { getGuest, resumeGuest, STOPPED, stopGuest } from './guest'
 import { callPageTool } from './pageTools'
-import { isLearned, loadSession, onDesktop, saveSession, SESSION_APPS, sessionPrompt } from './session'
+import { isLearned, loadSession, NOT_THE_PROJECT, onDesktop, saveSession, SESSION_APPS, sessionPrompt } from './session'
 
 describe('an AI session', () => {
   beforeEach(() => window.localStorage.clear())
@@ -44,7 +44,7 @@ describe('an AI session', () => {
       if (daw) expect(prompt).toContain(daw)
       if (onDesktop(daw) && id !== 'muse') expect(prompt).toContain('never overwrite or delete')
       const link = launch(prompt)
-      if (link) expect(decodeURIComponent(link.split(/[?&](?:q|prompt)=/)[1])).toBe(prompt)
+      if (link) expect(decodeURIComponent(link.split(/[?&](?:q|prompt)=/)[1])).toBe(id === 'chatgpt' ? `${prompt}\n\n${NOT_THE_PROJECT}` : prompt)
       expect(setup(daw).length).toBeLessThanOrEqual(4)
     }
   })
