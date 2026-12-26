@@ -1,4 +1,4 @@
-import type { ChartTarget, LyricLine, Project, ProjectAnalysis, ProjectChart, ProjectLyrics, SeparationJob, StemName, TranscribedNote, TranscriptionJob } from '../types'
+import type { AnalysisJob, ChartTarget, LyricLine, Project, ProjectAnalysis, ProjectChart, ProjectLyrics, SeparationJob, StemName, TranscribedNote, TranscriptionJob, WorkspaceManifestPayload, WorkspacePracticePayload } from '../types'
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -94,17 +94,57 @@ export async function fetchControlStatus(): Promise<{ enabled: boolean; queued: 
   return response.json() as Promise<{ enabled: boolean; queued: number }>
 }
 
-export async function getAnalysis(projectId: string): Promise<ProjectAnalysis | null> {
-  const response = await fetch(`/api/projects/${projectId}/analysis`)
+export async function getAnalysis(projectId: string, signal?: AbortSignal): Promise<AnalysisJob | null> {
+  const response = await fetch(`/api/projects/${projectId}/analysis`, { signal })
   if (response.status === 404) return null
   if (!response.ok) throw new Error(await readError(response))
-  return response.json() as Promise<ProjectAnalysis>
+  return response.json() as Promise<AnalysisJob>
 }
 
-export async function runAnalysis(projectId: string): Promise<ProjectAnalysis> {
+export async function runAnalysis(projectId: string): Promise<AnalysisJob> {
   const response = await fetch(`/api/projects/${projectId}/analysis`, { method: 'POST' })
   if (!response.ok) throw new Error(await readError(response))
-  return response.json() as Promise<ProjectAnalysis>
+  return response.json() as Promise<AnalysisJob>
+}
+
+/** Starts local analysis and polls until completion (for one-shot callers like Live import). */
+export async function waitForAnalysis(projectId: string, timeoutMs = 45_000): Promise<ProjectAnalysis | null> {
+  let job: AnalysisJob | null = await runAnalysis(projectId).catch(async () => getAnalysis(projectId))
+  const deadline = Date.now() + timeoutMs
+  while (job && (job.status === 'queued' || job.status === 'running') && Date.now() < deadline) {
+    await new Promise((resolve) => window.setTimeout(resolve, 400))
+    job = await getAnalysis(projectId)
+  }
+  return job?.status === 'completed' ? job.result : null
+}
+
+export async function getWorkspacePayload(projectId: string, signal?: AbortSignal): Promise<WorkspaceManifestPayload> {
+  const response = await fetch(`/api/projects/${projectId}/workspace`, { signal })
+  if (!response.ok) {
+    const error = new Error(await readError(response)) as Error & { status?: number }
+    error.status = response.status
+    throw error
+  }
+  return response.json() as Promise<WorkspaceManifestPayload>
+}
+
+export async function saveWorkspacePayload(
+  projectId: string,
+  payload: { expected_revision: number; practice: WorkspacePracticePayload },
+  signal?: AbortSignal,
+): Promise<WorkspaceManifestPayload> {
+  const response = await fetch(`/api/projects/${projectId}/workspace`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  if (!response.ok) {
+    const error = new Error(await readError(response)) as Error & { status?: number }
+    error.status = response.status
+    throw error
+  }
+  return response.json() as Promise<WorkspaceManifestPayload>
 }
 
 export async function getLyrics(projectId: string): Promise<ProjectLyrics | null> {

@@ -126,6 +126,39 @@ export interface ProjectAnalysis {
   sections: SectionResult
 }
 
+export type AnalysisJobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted'
+
+export interface AnalysisJob {
+  id: string
+  project_id: string
+  provider: string
+  status: AnalysisJobStatus
+  stage: string
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+  error_code: string | null
+  error_message: string | null
+  result: ProjectAnalysis | null
+}
+
+export interface WorkspacePracticePayload {
+  loop: { enabled: boolean; start_seconds: number; end_seconds: number } | null
+  markers: Array<{ id: string; label: string; time_seconds: number }>
+  playback_rate: number
+  pitch_semitones: number
+  metronome_enabled: boolean
+  metronome_bpm: number
+}
+
+export interface WorkspaceManifestPayload {
+  schema_version: 1
+  revision: number
+  project_id: string
+  updated_at: string
+  practice: WorkspacePracticePayload
+}
+
 export type LyricsSourceAudio = 'vocals_stem' | 'original_mix'
 
 export interface LyricWord {

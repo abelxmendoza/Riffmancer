@@ -106,6 +106,19 @@ export function TakeComparisonPanel({
     setPlayingSlot(null)
   }
 
+  useEffect(() => {
+    const activeTake = playingSlot === 'A' ? takeA : playingSlot === 'B' ? takeB : undefined
+    if (playingSlot && !activeTake) stopAudition()
+  }, [playingSlot, takeA?.id, takeB?.id])
+
+  useEffect(() => () => {
+    stopAudition()
+    micRef.current?.dispose()
+    micRef.current = null
+    setCountingIn(false)
+    setOverdubbing(false)
+  }, [project?.id])
+
   const audition = (slot: 'A' | 'B', take?: RecordedTake) => {
     if (!take?.url) return
     if (playingSlot === slot) {

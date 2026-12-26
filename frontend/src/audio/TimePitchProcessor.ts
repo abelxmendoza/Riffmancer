@@ -12,6 +12,7 @@ export interface TimePitchSettings {
  */
 export interface TimePitchProcessor {
   readonly engineName: string
+  readonly displayName: string
   readonly supportsIndependentPitch: boolean
   applyToBufferSource(source: AudioBufferSourceNode, settings: TimePitchSettings): void
   applyToMediaElement(element: HTMLMediaElement, settings: TimePitchSettings): void
@@ -19,6 +20,7 @@ export interface TimePitchProcessor {
 
 export class NativeWebAudioTimePitchProcessor implements TimePitchProcessor {
   readonly engineName = 'native-webaudio-rate'
+  readonly displayName = 'Linked speed/pitch · experimental'
   readonly supportsIndependentPitch = false
 
   applyToBufferSource(source: AudioBufferSourceNode, settings: TimePitchSettings): void {

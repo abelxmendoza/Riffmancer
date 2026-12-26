@@ -262,4 +262,27 @@ describe('takes store', () => {
     updateTakeSettings(take.id, { vocalFx: report.recommendedFx[0] })
     expect(getTakes()[0].vocalFx?.id).toBe('tailored')
   })
+
+  it('ignores in-flight upload completion when a take is deleted before upload finishes', async () => {
+    let finishUpload!: (project: Project) => void
+    mocks.uploadProject.mockImplementation(
+      () => new Promise<Project>((resolve) => { finishUpload = resolve }),
+    )
+
+    const take = addTake({
+      blob: new Blob(['vox'], { type: 'audio/wav' }),
+      extension: 'wav',
+      mimeType: 'audio/wav',
+      durationSeconds: 4,
+      source: 'mic',
+    })
+
+    const ingestPromise = ingestTake(take.id)
+    deleteTake(take.id)
+    finishUpload(sampleProject)
+
+    const result = await ingestPromise
+    expect(result).toBeUndefined()
+    expect(getTakes()).toHaveLength(0)
+  })
 })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ACCEPTED_FILES, importForLive, PLAYABLE_STEMS, type ImportApi, type ImportStage } from '../../live/importSong'
 import type { SetlistEntry } from '../../live/setlist'
-import { getSeparation, runAnalysis, startSeparation, uploadProject } from '../../services/api'
+import { getSeparation, startSeparation, uploadProject, waitForAnalysis } from '../../services/api'
 import type { StemName } from '../../types'
 
 export const LIVE_IMPORT_API: ImportApi = {
@@ -9,8 +9,8 @@ export const LIVE_IMPORT_API: ImportApi = {
   start: startSeparation,
   status: getSeparation,
   analyze: async (projectId) => {
-    const analysis = await runAnalysis(projectId)
-    return { bpm: analysis.tempo?.bpm, key: analysis.harmony?.key }
+    const analysis = await waitForAnalysis(projectId)
+    return { bpm: analysis?.tempo?.bpm ?? undefined, key: analysis?.harmony?.key ?? undefined }
   },
 }
 

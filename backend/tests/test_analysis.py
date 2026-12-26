@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import math
+import time
 import wave
 from pathlib import Path
 
@@ -12,6 +13,18 @@ from app.config import Settings
 from app.main import create_app
 from app.schemas.analysis import KeyChordResult, SectionResult, TempoResult
 from app.services.analysis import LocalSpectralAnalysisProvider
+
+
+def _wait_for_analysis(client: TestClient, project_id: str, timeout: float = 5.0) -> dict:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        response = client.get(f"/api/projects/{project_id}/analysis")
+        if response.status_code == 200:
+            payload = response.json()
+            if payload["status"] not in ("queued", "running"):
+                return payload
+        time.sleep(0.02)
+    raise AssertionError("analysis did not finish")
 
 
 def _make_wav_bytes(samples: np.ndarray, sample_rate: int = 22050) -> bytes:
@@ -60,9 +73,15 @@ def test_local_dsp_detects_tempo_and_harmony_and_persists(tmp_path: Path) -> Non
     before = client.get(f"/api/projects/{project_id}/analysis")
     assert before.status_code == 404
 
+    source = tmp_path / "projects" / project_id / "source" / upload.json()["stored_filename"]
+    source_before = source.read_bytes()
     run = client.post(f"/api/projects/{project_id}/analysis")
-    assert run.status_code == 200
-    payload = run.json()
+    assert run.status_code == 202
+    assert run.json()["status"] in ("queued", "running")
+    assert client.post(f"/api/projects/{project_id}/analysis").status_code == 409
+    job = _wait_for_analysis(client, project_id)
+    assert job["status"] == "completed"
+    payload = job["result"]
 
     assert payload["schema_version"] == 1
     assert payload["project_id"] == project_id
@@ -83,8 +102,9 @@ def test_local_dsp_detects_tempo_and_harmony_and_persists(tmp_path: Path) -> Non
     # Persisted manifest can be read back via GET without mutating source audio
     after = client.get(f"/api/projects/{project_id}/analysis")
     assert after.status_code == 200
-    assert after.json()["tempo"]["bpm"] == payload["tempo"]["bpm"]
+    assert after.json()["result"]["tempo"]["bpm"] == payload["tempo"]["bpm"]
     assert (tmp_path / "projects" / project_id / "derived" / "analysis" / "analysis-v1.json").is_file()
+    assert source.read_bytes() == source_before
 
 
 class _PartialFailureProvider(LocalSpectralAnalysisProvider):
@@ -102,8 +122,8 @@ def test_independent_analysis_jobs_preserve_partial_results(tmp_path: Path) -> N
     project_id = upload.json()["id"]
 
     response = client.post(f"/api/projects/{project_id}/analysis")
-    assert response.status_code == 200
-    payload = response.json()
+    assert response.status_code == 202
+    payload = _wait_for_analysis(client, project_id)["result"]
 
     # Tempo failed independently, while harmony and sections still succeeded
     assert payload["tempo"]["status"] == "failed"

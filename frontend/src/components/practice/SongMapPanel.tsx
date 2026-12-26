@@ -3,7 +3,7 @@ import { formatTime } from '../../lib/format'
 import { exportPracticeJson } from '../../practice/store'
 import type { LoopRegion, PracticeMarker, PracticeProjectState } from '../../practice/types'
 import { getAnalysis, runAnalysis } from '../../services/api'
-import type { Project, ProjectAnalysis } from '../../types'
+import type { AnalysisJob, Project } from '../../types'
 import { StatusBadge } from './StatusBadge'
 
 interface SongMapPanelProps {
@@ -29,47 +29,65 @@ export function SongMapPanel({
   onSyncBpm,
   onKeyDetected,
 }: SongMapPanelProps) {
-  const [analysis, setAnalysis] = useState<ProjectAnalysis | null>(null)
+  const [job, setJob] = useState<AnalysisJob | null>(null)
   const [loading, setLoading] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState<string>()
   const [markerLabel, setMarkerLabel] = useState('')
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
     setLoading(true)
     setError(undefined)
-    getAnalysis(project.id)
+    getAnalysis(project.id, controller.signal)
       .then((result) => {
-        if (cancelled) return
-        setAnalysis(result)
-        if (result?.harmony.status === 'completed' && result.harmony.root && result.harmony.mode) {
-          onKeyDetected?.(result.harmony.root, result.harmony.mode)
+        if (controller.signal.aborted || (result && result.project_id !== project.id)) return
+        setJob(result)
+        if (result?.result?.harmony.status === 'completed' && result.result.harmony.root && result.result.harmony.mode) {
+          onKeyDetected?.(result.result.harmony.root, result.result.harmony.mode)
         }
       })
-      .catch(() => { if (!cancelled) setAnalysis(null) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
+      .catch(() => { if (!controller.signal.aborted) setJob(null) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
   }, [project.id])
+
+  useEffect(() => {
+    if (job?.status !== 'queued' && job?.status !== 'running') return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void getAnalysis(project.id, controller.signal).then((next) => {
+        if (controller.signal.aborted || !next || next.project_id !== project.id) return
+        setJob(next)
+        if (next.result?.tempo.status === 'completed' && next.result.tempo.bpm) onSyncBpm(next.result.tempo.bpm)
+        if (next.result?.harmony.status === 'completed' && next.result.harmony.root && next.result.harmony.mode) {
+          onKeyDetected?.(next.result.harmony.root, next.result.harmony.mode)
+        }
+      }).catch((reason: unknown) => {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Could not check analysis progress.')
+      })
+    }, 800)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [job?.status, project.id])
 
   const handleAnalyze = async () => {
     setAnalyzing(true)
     setError(undefined)
     try {
       const result = await runAnalysis(project.id)
-      setAnalysis(result)
-      if (result.tempo.status === 'completed' && result.tempo.bpm) {
-        onSyncBpm(result.tempo.bpm)
-      }
-      if (result.harmony.status === 'completed' && result.harmony.root && result.harmony.mode) {
-        onKeyDetected?.(result.harmony.root, result.harmony.mode)
-      }
+      if (result.project_id === project.id) setJob(result)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Local analysis failed.')
     } finally {
       setAnalyzing(false)
     }
   }
+
+  const analysis = job?.result ?? null
+  const analysisActive = job?.status === 'queued' || job?.status === 'running'
 
   const handleDownloadPractice = () => {
     const blob = new Blob([exportPracticeJson(practiceState)], { type: 'application/json' })
@@ -87,18 +105,18 @@ export function SongMapPanel({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-primary">Song map</p>
-            <StatusBadge status={analyzing ? 'processing-locally' : 'ready-locally'} />
+            <StatusBadge status={analyzing || analysisActive ? 'processing-locally' : 'ready-locally'} />
           </div>
           <h2 className="mt-1 text-lg font-black text-foreground">Tempo, key, sections, chords, and practice markers</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={analyzing || loading}
+            disabled={analyzing || analysisActive || loading}
             onClick={() => void handleAnalyze()}
             className="rounded-full bg-primary px-4 py-2 text-xs font-black uppercase tracking-wider text-background transition hover:bg-secondary disabled:opacity-50"
           >
-            {analyzing ? 'Analyzing locally…' : analysis ? 'Re-analyze song' : 'Analyze tempo, key & chords'}
+            {analyzing || analysisActive ? 'Analyzing locally…' : analysis ? 'Re-analyze song' : 'Analyze tempo, key & chords'}
           </button>
           <button
             type="button"
@@ -113,6 +131,12 @@ export function SongMapPanel({
       {error && (
         <p role="alert" className="mt-3 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
           {error}
+        </p>
+      )}
+
+      {job && (analysisActive || job.status === 'failed' || job.status === 'interrupted') && (
+        <p className="mt-3 rounded-xl border border-foreground/10 bg-background/50 px-4 py-2.5 text-xs text-foreground/65" aria-live="polite">
+          {job.stage}{job.error_message ? ` — ${job.error_message}` : ''}
         </p>
       )}
 

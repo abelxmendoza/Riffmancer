@@ -62,3 +62,20 @@ class ProjectAnalysis(BaseModel):
     tempo: TempoResult
     harmony: KeyChordResult
     sections: SectionResult
+
+
+AnalysisJobStatus = Literal["queued", "running", "completed", "failed", "interrupted"]
+
+
+class AnalysisJob(BaseModel):
+    id: str
+    project_id: str
+    provider: str
+    status: AnalysisJobStatus
+    stage: str
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    result: ProjectAnalysis | None = None

@@ -15,7 +15,7 @@ from app.api.charts import router as charts_router
 from app.api.lyrics import router as lyrics_router
 from app.api.workspace import router as workspace_router
 from app.config import Settings
-from app.services.analysis import AnalysisProvider, AnalysisService
+from app.services.analysis import AnalysisManager, AnalysisProvider
 from app.services.audio import ffprobe_available
 from app.services.lyrics import LyricsProvider, LyricsService
 from app.services.project_repository import ProjectRepository
@@ -40,7 +40,7 @@ def create_app(
         separation_provider or DemucsSeparationProvider(),
         active_settings.separation_queue_size,
     )
-    analysis = AnalysisService(projects, analysis_provider)
+    analysis = AnalysisManager(projects, analysis_provider, queue_size=4)
     lyrics = LyricsService(projects, separation, lyrics_provider)
     workspace = WorkspaceService(projects)
 
@@ -54,6 +54,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
+        analysis.close()
         separation.close()
         transcription.close()
 

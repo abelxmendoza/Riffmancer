@@ -1,8 +1,22 @@
 import type { CountInBars, TransportSource } from './types'
+import { PracticeMetronome } from '../audio/Metronome'
+import { clampPitch, clampSpeed } from '../practice/store'
+
+export interface TransportLoopRange {
+  start: number
+  end: number
+}
 
 export interface TransportAdapter {
   play: () => void | Promise<void>
   stop: () => void | Promise<void>
+  seek?: (seconds: number) => void | Promise<void>
+  setLoop?: (loop: TransportLoopRange | null) => void | Promise<void>
+  setTimePitch?: (playbackRate: number, pitchSemitones: number) => void
+}
+
+interface ProjectTransportOptions {
+  countIn?: (bars: CountInBars, bpm: number) => Promise<void>
 }
 
 export interface TransportSnapshot {
@@ -45,6 +59,19 @@ export class ProjectTransport {
   private snapshot: TransportSnapshot = { ...INITIAL_TRANSPORT }
   private readonly adapters = new Map<TransportSource, TransportAdapter>()
   private readonly listeners = new Set<TransportListener>()
+  private readonly countIn: (bars: CountInBars, bpm: number) => Promise<void>
+  private playToken = 0
+
+  constructor(options: ProjectTransportOptions = {}) {
+    this.countIn = options.countIn ?? (async (bars, bpm) => {
+      const metronome = new PracticeMetronome()
+      try {
+        await metronome.playCountIn(bars, bpm)
+      } finally {
+        metronome.dispose()
+      }
+    })
+  }
 
   getSnapshot(): TransportSnapshot {
     return this.snapshot
@@ -77,6 +104,7 @@ export class ProjectTransport {
 
   setActiveSource(source: TransportSource): void {
     if (this.snapshot.activeSource === source) return
+    this.playToken += 1
     this.stopOtherSource(source)
     this.patch({ activeSource: source, playing: false })
   }
@@ -96,19 +124,24 @@ export class ProjectTransport {
     this.patch(changes)
   }
 
-  play(preferredSource?: TransportSource): void {
+  async play(preferredSource?: TransportSource): Promise<void> {
+    const token = ++this.playToken
     const target = preferredSource ?? this.snapshot.activeSource
     this.stopOtherSource(target)
     const adapter = this.adapters.get(target)
     if (this.snapshot.activeSource !== target) {
       this.patch({ activeSource: target })
     }
-    if (adapter) {
-      void adapter.play()
+    if (!adapter) return
+    if (target === 'project' && this.snapshot.countInBars > 0) {
+      await this.countIn(this.snapshot.countInBars, this.snapshot.tempo)
+      if (token !== this.playToken) return
     }
+    await adapter.play()
   }
 
   stop(): void {
+    this.playToken += 1
     for (const adapter of this.adapters.values()) {
       void adapter.stop()
     }
@@ -124,6 +157,20 @@ export class ProjectTransport {
       return
     }
     this.play(target)
+  }
+
+  seek(seconds: number): void {
+    const safe = Math.max(0, Math.min(this.snapshot.durationSeconds || seconds, seconds))
+    this.patch({ positionSeconds: safe })
+    void this.adapters.get('project')?.seek?.(safe)
+  }
+
+  setLoop(loop: TransportLoopRange | null): void {
+    void this.adapters.get('project')?.setLoop?.(loop)
+  }
+
+  setTimePitch(playbackRate: number, pitchSemitones: number): void {
+    this.adapters.get('project')?.setTimePitch?.(clampSpeed(playbackRate), clampPitch(pitchSemitones))
   }
 
   setLoopEnabled(loopEnabled: boolean): void {
@@ -144,6 +191,7 @@ export class ProjectTransport {
   }
 
   reset(): void {
+    this.playToken += 1
     this.adapters.clear()
     this.snapshot = { ...INITIAL_TRANSPORT }
     this.emit()

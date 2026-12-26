@@ -87,12 +87,10 @@ describe('the lyric sheet', () => {
 describe('rough drafts', () => {
   it('write lines for every genre without crashing, rhyming the pairs when it can', async () => {
     const { GENRES } = await import('../beatmaker/genres')
-    const { appendFileSync } = await import('node:fs')
     for (const genre of GENRES.slice(0, 40)) {
       const tune = generateSong(genre.id, { seed: 2 })
       const lines = draftLines(tune, findSection(tune, 'verse') ?? 1, '', dict, 4)
       expect(lines.every((line) => line.length > 8)).toBe(true)
-      if (genre.id === 'post-punk' || genre.id === 'metal') appendFileSync('/tmp/claude-0/drafts.txt', `${genre.id}\n${lines.join('\n')}\n\n`)
     }
   })
 })
