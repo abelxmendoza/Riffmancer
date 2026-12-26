@@ -27,7 +27,7 @@ export function BuildBanner({ onStatusPage }: { onStatusPage: boolean }) {
     try { window.localStorage.setItem(KEY, STATUS_VERSION) } catch { /* private mode: it just shows again next time */ }
   }
   return (
-    <div role="note" aria-label="Work in progress" data-testid="build-banner" className="border-b border-amber-400/25 bg-amber-400/10">
+    <div role="note" aria-label="Work in progress" data-testid="build-banner" className="relative z-10 border-b border-amber-400/25 bg-amber-400/10">
       <div className="mx-auto flex max-w-[1500px] items-center gap-3 px-4 py-1.5 text-sm text-foreground/80 sm:items-center sm:px-6">
         <span aria-hidden="true">🚧</span>
         <p className="min-w-0 flex-1 truncate leading-6">

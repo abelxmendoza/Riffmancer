@@ -6,7 +6,11 @@ import { DRUMS, readDrums, type DrumHit } from '../../rehearse/drums'
 import { drumPaper, keyText, noteName, notesPaper, partMidi, tabPaper, type PaperInfo } from '../../rehearse/paper'
 import { nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
 import { analyzeSong } from '../../song/listen'
-import { findChords, type ChordSpan } from '../../rehearse/chords'
+import { chordName, findChords, type ChordSpan } from '../../rehearse/chords'
+import { hitsOf, loudnessOf, shapeOf, type Feel } from '../../rehearse/feel'
+import { drumRoad, keyRoad, stringRoad } from '../../stage/road/layout'
+import { Dock, useCalm } from '../ui/Dock'
+import { SongMap, type Span } from '../ui/SongMap'
 import { SAMPLE_TITLE } from '../../sample/sample'
 import { readPart, refresh } from '../../rehearse/readPart'
 import { myVoice } from '../../rehearse/voice'
@@ -22,9 +26,13 @@ import { Slider } from '../beatmaker/Slider'
 import { Menu } from '../ui/Menu'
 import { PAGE_TITLE, PlayButton } from '../ui/PlayButton'
 import { PartHighway } from './PartHighway'
+import { Road } from './Road'
 
 const SPEEDS = [0.5, 0.65, 0.8, 1]
 const PICK_KEY = 'riffmancer.learn.part'
+const FLAT_KEY = 'riffmancer.learn.flat'
+/** The 3D road, unless it was turned off or this browser has no 3D. */
+const startsFlat = () => { try { return localStorage.getItem(FLAT_KEY) === '1' || typeof WebGL2RenderingContext === 'undefined' } catch { return typeof WebGL2RenderingContext === 'undefined' } }
 const pause = () => new Promise((resolve) => setTimeout(resolve, 20))
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 const small = 'min-h-11 rounded-full border border-foreground/20 px-4 text-sm font-bold text-foreground/85 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
@@ -51,7 +59,10 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [levels, setLevels] = useState<Record<Fader, number>>({ band: 100, part: 60, singer: 60 })
-  const [looping, setLooping] = useState<number>()
+  const [loop, setLoop] = useState<Span>()
+  const [feel, setFeel] = useState<Feel>()
+  const [sheet, setSheet] = useState<'levels' | 'setup' | 'words'>()
+  const [flat, setFlat] = useState(startsFlat)
   const [selected, setSelected] = useState<number>()
   const [seconds, setSeconds] = useState(0)
   const [duration, setDuration] = useState(0)
@@ -96,6 +107,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         let known = await loadGrid()
         let pulse: Float32Array | undefined
         let bottom: Float32Array | undefined
+        let low: Float32Array | undefined
         for (const [index, stem] of list.entries()) {
           if (!alive) return
           setBusy(`Opening the stems (${index + 1} of ${list.length})…`)
@@ -104,7 +116,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
           band.current = addInto(band.current, samples)
           if (stem.part) found.push({ info: stem.part, seconds: playingSeconds(samples) })
           if (stem.part?.kind === 'drums' && !pulse) pulse = samples
-          if (stem.part?.kind === 'bass' && !known) bottom = samples
+          if (stem.part?.kind === 'bass') { low = loudnessOf(samples, RATE); if (!known) bottom = samples }
           await pause()
         }
         if (!alive) return
@@ -126,6 +138,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         const tuned = new Float32Array(band.current)
         if (pulse) for (let i = 0; i < Math.min(tuned.length, pulse.length); i++) tuned[i] -= pulse[i]
         setChords(findChords(tuned, RATE, known.beats, known.downbeat))
+        setFeel({ singer: loudnessOf(singer.current, RATE), kick: hitsOf(loudnessOf(pulse ?? band.current, RATE, 110)), bass: low ?? new Float32Array(0), band: loudnessOf(band.current, RATE) })
         setGrid(known)
         setStems(list)
         setParts(real)
@@ -236,16 +249,25 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
   const here = sections.findIndex((section) => seconds >= section.time - 0.05 && seconds < section.end - 0.05)
   const line = song.times.reduce((found, time, index) => (time <= seconds + 0.05 ? index : found), -1)
 
-  useEffect(() => {
-    const section = looping === undefined ? undefined : sections[looping]
-    if (player.current) player.current.loop = section && { start: section.time, end: section.end }
-  }, [looping, sections])
+  useEffect(() => { if (player.current) player.current.loop = loop }, [loop])
+  const looped = loop && sections.find((section) => Math.abs(section.time - loop.start) < 0.05 && Math.abs(section.end - loop.end) < 0.05)
+  /** Loops start and stop on bar lines. */
+  const snap = useCallback((time: number) => {
+    const ones = [0, ...grid.beats.filter((_, index) => (((index - grid.downbeat) % 4) + 4) % 4 === 0), duration]
+    return ones.reduce((best, one) => (Math.abs(one - time) < Math.abs(best - time) ? one : best), 0)
+  }, [grid, duration])
+  const shape = useMemo(() => (feel ? shapeOf(feel.band, 260) : []), [feel])
 
   const tuning = getTuning(saved?.tuning ?? (part?.kind === 'bass' ? 'bass' : 'standard'))
   const onStrings = part?.kind === 'bass' || part?.kind === 'guitar'
   const frets = useMemo(() => (onStrings && saved?.notes ? onTheNeck(saved.notes, tuning) : undefined), [onStrings, saved?.notes, tuning])
   const shown: TimedNote[] | undefined = frets ?? saved?.notes
   const picked = selected === undefined ? undefined : shown?.[selected]
+  const plan = useMemo(() => (saved?.hits ? drumRoad(saved.hits) : frets ? stringRoad(frets, tuning.strings) : saved?.notes ? keyRoad(saved.notes) : onStrings ? stringRoad([], tuning.strings) : keyRoad([])), [saved, frets, tuning, onStrings])
+  const chord = part?.kind === 'drums' ? -1 : chords.findIndex((item) => seconds >= item.start - 0.05 && seconds < item.end - 0.05)
+  const nextChord = part?.kind === 'drums' ? undefined : chords.slice(chord < 0 ? 0 : chord + 1).find((item) => item.start > seconds)
+  const see = (value: boolean) => { setFlat(value); try { localStorage.setItem(FLAT_KEY, value ? '1' : '0') } catch { /* private window */ } }
+  useCalm(playing)
   const empty = saved && !saved.hits?.length && !shown?.length
 
   const update = (next: SavedPart) => { setSaved(next); if (part) void savePart(part.name, next) }
@@ -293,31 +315,45 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
   }
   const canSave = ready && !empty
 
-  return (
-    <section aria-label="Learn a song" className="space-y-5 pb-28">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE}>{song.title}{song.key ? <span className="ml-3 whitespace-nowrap font-sans text-base font-bold normal-case tracking-normal text-foreground/65">{keyWords(song.key)}</span> : null}</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className={`${small} inline-flex items-center`}>Sing it</a>
-          <button type="button" onClick={onOther} className={small}>Another song</button>
-          <Menu label="Save my part" items={[
-            { label: 'Print', hint: 'Tab or notes, bar by bar', onClick: print, disabled: !canSave },
-            { label: 'Text file', hint: 'To send to your bandmate', onClick: () => save(new Blob([paper()], { type: 'text/plain' }), `${fileName}.txt`), disabled: !canSave },
-            { label: 'MIDI', hint: 'Lines up with the stems in any DAW', onClick: () => save(new Blob([partMidi(info, saved?.notes ?? [], saved?.hits, part?.kind === 'bass' ? 33 : part?.kind === 'guitar' ? 29 : 0) as Uint8Array<ArrayBuffer>], { type: 'audio/midi' }), `${fileName}.mid`), disabled: !canSave },
-          ]} />
-        </div>
-      </div>
+  const tab = (id: NonNullable<typeof sheet>, label: string) => <button type="button" aria-expanded={sheet === id} onClick={() => setSheet((now) => (now === id ? undefined : id))} className={`min-h-11 rounded-full px-4 text-sm font-bold ${sheet === id ? 'bg-foreground text-background' : 'text-foreground/75 hover:bg-foreground/10 hover:text-foreground'}`}>{label}</button>
+  const pickNote = playing ? undefined : setSelected
+  const getPosition = useCallback(() => player.current?.position ?? 0, [])
 
-      {parts.length > 0 && (
-        <div role="group" aria-label="Your instrument" className="flex flex-wrap gap-2">
-          {parts.map((item) => <button key={item.file} type="button" aria-pressed={item === part} onClick={() => setPart(item)} className={`min-h-12 rounded-full px-6 text-base font-black transition-colors ${item === part ? 'bg-primary text-background' : 'border border-foreground/20 text-foreground/85 hover:border-primary hover:text-foreground'}`}>{item.name}</button>)}
-        </div>
+  const editor = (picked || pickedHit) && (
+    <div className="flex flex-wrap items-center gap-2">
+      {picked ? (
+        <>
+          <span className="mr-2 text-lg font-black text-foreground">{noteName(picked.midi)}</span>
+          <button type="button" className={small} onClick={() => edit({ midi: picked.midi - 1, pinned: undefined })}>Lower</button>
+          <button type="button" className={small} onClick={() => edit({ midi: picked.midi + 1, pinned: undefined })}>Higher</button>
+          {frets && nextString(frets[selected!], tuning) !== undefined && <button type="button" className={small} onClick={() => edit({ string: nextString(frets[selected!], tuning), pinned: true })}>Other string</button>}
+          <button type="button" className={small} onClick={() => edit()}>Delete</button>
+        </>
+      ) : (
+        <>
+          <span className="mr-2 font-bold text-foreground">This hit is a</span>
+          {DRUMS.map(({ id, label }) => <button key={id} type="button" aria-pressed={pickedHit!.drum === id} className={pickedHit!.drum === id ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small} onClick={() => editHit(id)}>{label}</button>)}
+          <button type="button" className={small} onClick={() => editHit()}>Delete</button>
+        </>
       )}
+      <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
+    </div>
+  )
 
-      {error && <p role="alert" className="rounded-2xl border border-red-400/40 bg-red-500/10 px-5 py-3 text-foreground">{error}</p>}
-
-      <div className="relative overflow-hidden rounded-3xl bg-foreground/[0.04] px-3 py-4 sm:px-5">
-        <PartHighway frets={frets} tuning={tuning} notes={frets ? undefined : saved?.notes} hits={saved?.hits} chords={part?.kind === 'drums' ? undefined : chords} beats={grid.beats} downbeat={grid.downbeat} loop={looping === undefined ? undefined : sections[looping] && { start: sections[looping].time, end: sections[looping].end }} selected={selected} getPosition={() => player.current?.position ?? 0} onPick={playing ? undefined : setSelected} />
+  return (
+    <section aria-label="Learn a song">
+      {/* The stage fills the window down to the dock */}
+      <div className="fixed inset-x-0 bottom-[var(--dock-h,12rem)] top-0 z-0 overflow-hidden">
+        {flat
+          ? <div className="absolute inset-x-0 bottom-20 px-3 sm:px-6"><PartHighway frets={frets} tuning={tuning} notes={frets ? undefined : saved?.notes} hits={saved?.hits} chords={part?.kind === 'drums' ? undefined : chords} beats={grid.beats} downbeat={grid.downbeat} loop={loop} selected={selected} getPosition={getPosition} onPick={pickNote} /></div>
+          : <Road plan={plan} beats={grid.beats} downbeat={grid.downbeat} feel={feel} playing={playing} selected={selected} label={saved?.hits ? 'Drum part' : onStrings ? 'Tab' : 'Notes'} getPosition={getPosition} onPick={pickNote} onFail={() => setFlat(true)} />}
+        {!flat && (chord >= 0 || nextChord) && (
+          <p className="pointer-events-none absolute bottom-24 left-10 hidden sm:block" aria-live="off">
+            <span className="block font-display text-7xl font-black leading-none text-foreground">{chord >= 0 ? chordName(chords[chord]) : ''}</span>
+            {nextChord && <span className="mt-2 block text-xl font-bold text-foreground/65">then {chordName(nextChord)}</span>}
+          </p>
+        )}
+        <p className="pointer-events-none absolute inset-x-0 bottom-3 px-4 text-center text-lg font-bold text-foreground [text-shadow:0_1px_10px_var(--color-background),0_0_3px_var(--color-background)] sm:text-2xl">{line >= 0 ? song.lines[line]?.text : ''}</p>
         {(busy || reading !== undefined || empty) && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center" role="status">
             <div className="rounded-2xl bg-surface px-6 py-4 shadow-2xl">
@@ -326,67 +362,69 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
             </div>
           </div>
         )}
-        <p className="min-h-7 px-1 pt-2 text-center text-lg font-semibold text-foreground/75">{line >= 0 ? song.lines[line]?.text : ''}</p>
       </div>
 
-      <div className="sticky bottom-[5.75rem] z-30 rounded-3xl border border-foreground/10 bg-surface px-4 py-3 shadow-2xl">
-        {picked && (
-          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-foreground/10 pb-3">
-            <span className="mr-2 font-bold text-foreground">{noteName(picked.midi)}</span>
-            <button type="button" className={small} onClick={() => edit({ midi: picked.midi - 1, pinned: undefined })}>Lower</button>
-            <button type="button" className={small} onClick={() => edit({ midi: picked.midi + 1, pinned: undefined })}>Higher</button>
-            {frets && nextString(frets[selected!], tuning) !== undefined && <button type="button" className={small} onClick={() => edit({ string: nextString(frets[selected!], tuning), pinned: true })}>Other string</button>}
-            <button type="button" className={small} onClick={() => edit()}>Delete</button>
-            <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
+      <div className="steps-aside relative z-10">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <h1 className={`${PAGE_TITLE} min-w-0 truncate !text-2xl sm:!text-3xl`}>{song.title}{song.key ? <span className="ml-3 whitespace-nowrap font-sans text-base font-bold normal-case tracking-normal text-foreground/65">{keyWords(song.key)}</span> : null}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className={`${small} inline-flex items-center`}>Sing it</a>
+            <button type="button" onClick={onOther} className={small}>Another song</button>
+            <Menu label="Save my part" items={[
+              { label: 'Print', hint: 'Tab or notes, bar by bar', onClick: print, disabled: !canSave },
+              { label: 'Text file', hint: 'To send to your bandmate', onClick: () => save(new Blob([paper()], { type: 'text/plain' }), `${fileName}.txt`), disabled: !canSave },
+              { label: 'MIDI', hint: 'Lines up with the stems in any DAW', onClick: () => save(new Blob([partMidi(info, saved?.notes ?? [], saved?.hits, part?.kind === 'bass' ? 33 : part?.kind === 'guitar' ? 29 : 0) as Uint8Array<ArrayBuffer>], { type: 'audio/midi' }), `${fileName}.mid`), disabled: !canSave },
+            ]} />
+          </div>
+        </div>
+        {parts.length > 0 && (
+          <div role="group" aria-label="Your instrument" className="mt-3 flex flex-wrap gap-1.5">
+            {parts.map((item) => <button key={item.file} type="button" aria-pressed={item === part} onClick={() => setPart(item)} className={`min-h-11 rounded-full px-5 text-base font-black transition-colors ${item === part ? 'bg-primary text-background' : 'bg-background/60 text-foreground/80 hover:bg-foreground/10 hover:text-foreground'}`}>{item.name}</button>)}
           </div>
         )}
-        {pickedHit && (
-          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-foreground/10 pb-3">
-            <span className="mr-2 font-bold text-foreground">This hit is a</span>
-            {DRUMS.map(({ id, label }) => <button key={id} type="button" aria-pressed={pickedHit.drum === id} className={pickedHit.drum === id ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small} onClick={() => editHit(id)}>{label}</button>)}
-            <button type="button" className={small} onClick={() => editHit()}>Delete</button>
-            <button type="button" className={`${small} ml-auto`} onClick={() => setSelected(undefined)}>Done</button>
+        {error && <p role="alert" className="mt-3 max-w-2xl rounded-2xl border border-red-400/40 bg-background px-5 py-3 text-foreground">{error}</p>}
+      </div>
+
+      <Dock label="Song controls" sheet={editor || (sheet === 'levels' ? (
+        <div>
+          <div className="grid gap-5 sm:grid-cols-3">
+            {([['part', `Recorded ${part?.name.toLowerCase() ?? 'part'}`, 'Turn it down as you learn, off to take its place'], ['band', 'The band', 'Everyone else'], ['singer', 'Singer', 'Helps you keep your place']] as const).map(([fader, label, hint]) => (
+              <Slider key={fader} label={label} value={levels[fader]} min={0} max={100} step={1} display={levels[fader] ? `${levels[fader]}%` : 'Off'} hint={hint} onChange={(value) => setLevels((now) => ({ ...now, [fader]: value }))} />
+            ))}
           </div>
-        )}
+          {hasMine && <button type="button" aria-pressed={voice === 'me'} disabled={reading !== undefined || Boolean(busy)} onClick={() => setVoice((now) => (now === 'me' ? 'ai' : 'me'))} className={`mt-4 ${voice === 'me' ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}`}>{voice === 'me' ? 'Hearing your vocal' : 'Use my recorded vocal'}</button>}
+        </div>
+      ) : sheet === 'setup' ? (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-          <PlayButton playing={playing} onClick={toggle} label="Play" size="lg" disabled={Boolean(busy) || !part} />
-          <div role="group" aria-label="Speed" className="flex gap-1">
-            {SPEEDS.map((value) => <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)} className={`min-h-11 rounded-full px-4 text-sm font-bold ${speed === value ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>{value === 1 ? 'Full speed' : `${value * 100}%`}</button>)}
+          <div role="group" aria-label="View" className="flex items-center gap-1">
+            {([[false, '3D road'], [true, 'Flat tab']] as const).map(([value, label]) => <button key={label} type="button" aria-pressed={flat === value} onClick={() => see(value)} className={`min-h-11 rounded-full px-4 text-sm font-bold ${flat === value ? 'bg-foreground text-background' : 'text-foreground/75 hover:bg-foreground/10 hover:text-foreground'}`}>{label}</button>)}
           </div>
-          {sections.length > 1 && <button type="button" aria-pressed={looping !== undefined} onClick={() => setLooping((now) => (now === undefined ? Math.max(0, here) : undefined))} className={looping !== undefined ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}>{looping !== undefined ? `Looping ${sections[looping]?.name ?? ''}` : 'Loop this part'}</button>}
-          {grid.beats.length > 0 && <button type="button" onClick={() => { const next = { ...grid, downbeat: (grid.downbeat + 1) % 4, moved: true }; setGrid(next); void saveGrid(next) }} title="If the count starts in the wrong place, press until bar 1 lands on the one" className={small}>Move the bars</button>}
           {onStrings && (
-            <label className="ml-auto flex items-center gap-2 text-sm text-foreground/70">Tuning
+            <label className="flex items-center gap-2 text-sm text-foreground/75">Tuning
               <select value={tuning.id} onChange={(event) => saved && update({ ...saved, tuning: event.target.value })} disabled={!saved} className="min-h-11 rounded-full border border-foreground/20 bg-background px-4 text-sm font-semibold text-foreground">
                 {TUNINGS.filter((item) => item.instrument === part?.kind).map((item) => <option key={item.id} value={item.id}>{item.name.replace(/^(Guitar|Bass), /, '')}</option>)}
               </select>
             </label>
           )}
+          {grid.beats.length > 0 && <button type="button" onClick={() => { const next = { ...grid, downbeat: (grid.downbeat + 1) % 4, moved: true }; setGrid(next); void saveGrid(next) }} title="If the count starts in the wrong place, press until bar 1 lands on the one" className={small}>Move the bars</button>}
+          <p className="w-full max-w-3xl text-sm leading-6 text-foreground/65">Riffmancer works the notes, beats and fingering out by ear, so some will be wrong. Pause and tap one to fix it. Everything stays on this computer.</p>
         </div>
-      </div>
-
-      {sections.length > 1 && (
-        <nav aria-label="Parts of the song" className="flex gap-1 overflow-x-auto pb-1">
-          {sections.map((section, index) => <button key={`${section.name}-${index}`} type="button" aria-current={index === here || undefined} onClick={() => { if (looping !== undefined) setLooping(index); go(section.time) }} className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${index === here ? 'bg-primary/20 text-primary' : 'text-foreground/65 hover:text-foreground'}`}>{section.name}</button>)}
-        </nav>
-      )}
-
-      <div>
-        <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(seconds, duration || 1)} onChange={(event) => go(Number(event.target.value))} aria-label="Song position" aria-valuetext={clock(seconds)} className="h-6 w-full accent-primary" />
-        <div className="flex justify-between text-sm tabular-nums text-foreground/60"><span>{clock(seconds)}</span><span>{clock(duration)}</span></div>
-      </div>
-
-      <div className="rounded-3xl border border-foreground/10 p-4 sm:p-5">
-        <div className="grid gap-5 sm:grid-cols-3">
-          {([['part', `Recorded ${part?.name.toLowerCase() ?? 'part'}`, 'Turn it down as you learn, off to take its place'], ['band', 'The band', 'Everyone else'], ['singer', 'Singer', 'Helps you keep your place']] as const).map(([fader, label, hint]) => (
-            <Slider key={fader} label={label} value={levels[fader]} min={0} max={100} step={1} display={levels[fader] ? `${levels[fader]}%` : 'Off'} hint={hint} onChange={(value) => setLevels((now) => ({ ...now, [fader]: value }))} />
-          ))}
+      ) : sheet === 'words' && !song.lines.length ? <AddWords onWords={onWords} /> : undefined)}>
+        <SongMap seconds={seconds} duration={duration} sections={sections} shape={shape} loop={loop} snap={snap} disabled={!duration}
+          onSeek={(time) => { if (loop && (time < loop.start - 0.05 || time >= loop.end)) setLoop(undefined); go(time) }} onLoop={(span) => { setLoop(span); go(span.start) }} />
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 pr-14">
+          <PlayButton playing={playing} onClick={toggle} label="Play" disabled={Boolean(busy) || !part} />
+          <span className="min-w-24 font-mono text-sm tabular-nums text-foreground/75">{clock(seconds)} / {clock(duration)}</span>
+          {(chord >= 0 || nextChord) && <span className="font-black text-foreground sm:hidden">{chord >= 0 ? chordName(chords[chord]) : ''}{nextChord && <span className="font-bold text-foreground/65"> then {chordName(nextChord)}</span>}</span>}
+          <div role="group" aria-label="Speed" className="flex">
+            {SPEEDS.map((value) => <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)} className={`min-h-11 rounded-full px-3 text-sm font-bold ${speed === value ? 'bg-foreground text-background' : 'text-foreground/75 hover:bg-foreground/10 hover:text-foreground'}`}>{value === 1 ? 'Full speed' : `${value * 100}%`}</button>)}
+          </div>
+          {sections.length > 1 && <button type="button" aria-pressed={Boolean(loop)} title="Or drag across the song above" onClick={() => { const section = sections[Math.max(0, here)]; setLoop((now) => (now ? undefined : { start: section.time, end: section.end })) }} className={loop ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}>{loop ? `Looping ${looped?.name ?? 'your pick'}` : 'Loop this part'}</button>}
+          <div className="flex items-center sm:ml-auto">
+            {tab('levels', 'Levels')}{tab('setup', 'Setup')}{!song.lines.length && tab('words', 'Add the words')}
+          </div>
         </div>
-        {hasMine && <button type="button" aria-pressed={voice === 'me'} disabled={reading !== undefined || Boolean(busy)} onClick={() => setVoice((now) => (now === 'me' ? 'ai' : 'me'))} className={`mt-4 ${voice === 'me' ? 'min-h-11 rounded-full bg-primary px-5 text-sm font-bold text-background' : small}`}>{voice === 'me' ? 'Hearing your vocal' : 'Use my recorded vocal'}</button>}
-      </div>
-
-      {!song.lines.length && <div className="rounded-3xl bg-surface px-5 py-6"><AddWords onWords={onWords} /></div>}
-      <p className="max-w-3xl text-sm leading-6 text-foreground/60">Riffmancer works the notes, beats and fingering out by ear, so some will be wrong. Pause and tap one to fix it. Everything stays on this computer.</p>
+      </Dock>
     </section>
   )
 }

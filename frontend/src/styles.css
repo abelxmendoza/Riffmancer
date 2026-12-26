@@ -197,3 +197,8 @@ button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible
 @keyframes guest-tap { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
 @keyframes guest-bob { from { transform: translateY(2px) rotate(-3deg); } to { transform: translateY(-4px) rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .guest-tap, .guest-bob { animation: none; } .guest-tap { opacity: 0; } }
+
+/* While a song plays untouched, menus fade so only the song is left (components/ui/Dock.tsx). */
+header.sticky, [data-testid='build-banner'], .steps-aside { transition: opacity .5s ease; }
+[data-calm] header.sticky, [data-calm] [data-testid='build-banner'], [data-calm] .steps-aside { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { header.sticky, [data-testid='build-banner'], .steps-aside { transition: none; } }
