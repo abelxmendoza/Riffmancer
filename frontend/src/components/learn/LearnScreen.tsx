@@ -11,7 +11,8 @@ import { PAGE_TITLE, PlayButton, SECTION_LABEL } from '../ui/PlayButton'
 import { fetchLocalSong } from '../../studio/localSong'
 import { giveWords, rehearse } from '../../rehearse/open'
 import { findWords } from '../../studio/findWords'
-import { loadRehearsal, type RehearsalSong } from '../../rehearse/store'
+import type { RehearsalSong } from '../../rehearse/store'
+import { followStudio, songToLearn } from '../../studio/learnSong'
 import { SunoLinks } from '../ui/SunoLinks'
 import { LearnArt } from '../art/Scenes'
 import { SongLearn } from './SongLearn'
@@ -41,7 +42,7 @@ export function LearnScreen() {
 
   useEffect(() => {
     void (async () => {
-      const saved = await loadRehearsal()
+      const saved = await songToLearn()
       if (saved) { setSong(saved); return }
       const local = await fetchLocalSong().catch(() => undefined)
       setSong(local ? await rehearse(local.files, local.text, local.title) : null)
@@ -60,6 +61,7 @@ export function LearnScreen() {
     const good = files.filter((file) => FILES.test(file.name))
     if (!good.length) { setProblem('Add the stems zip from Suno, or the stems as WAV or MP3.'); return }
     setProblem(undefined)
+    followStudio(false)
     const next = await rehearse(good, '')
     setSong(next)
     setOther(false)

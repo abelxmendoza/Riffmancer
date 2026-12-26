@@ -4,6 +4,9 @@ import type { StudioProject } from '../../studio/project'
 import { listSnapshots, loadAudio, loadProject, openSong, removeSong, saveAudio, saveSnapshot, saveSources, SONGS_EVENT } from '../../studio/storage'
 import { findSources } from '../../studio/sources'
 import { signedName } from '../../studio/signature'
+import { askForLocalSong, waitingSongs } from '../../studio/localSong'
+import { followStudio } from '../../studio/learnSong'
+import { forgetRehearsal } from '../../rehearse/store'
 
 const pill = 'inline-flex min-h-11 items-center rounded-full border border-foreground/20 px-5 text-sm font-bold text-foreground/85 hover:border-primary hover:text-primary disabled:opacity-40'
 const ago = (time: number) => new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -14,6 +17,8 @@ const ago = (time: number) => new Date(time).toLocaleDateString(undefined, { mon
  */
 export function SongShelf({ onOpened, disabled = false, empty }: { /** After a song is made the open one. */ onOpened: (song: StudioProject) => void; disabled?: boolean; empty?: string }) {
   const [songs, setSongs] = useState<StudioProject[]>()
+  /** Songs beside a copy that runs on your own computer, not set up yet. */
+  const [waiting, setWaiting] = useState<{ key: string; title: string }[]>([])
   const [openId, setOpenId] = useState<string>()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState<string>()
@@ -22,6 +27,7 @@ export function SongShelf({ onOpened, disabled = false, empty }: { /** After a s
     const [current, saved] = await Promise.all([loadProject().catch(() => undefined), listSnapshots().catch(() => [])])
     setOpenId(current?.id)
     setSongs(saved.sort((a, b) => b.updatedAt - a.updatedAt))
+    setWaiting(await waitingSongs([current, ...saved].flatMap((song) => (song?.sing ? [song.name] : []))).catch(() => []))
   }, [])
   useEffect(() => {
     void refresh()
@@ -31,7 +37,7 @@ export function SongShelf({ onOpened, disabled = false, empty }: { /** After a s
   }, [refresh])
 
   const open = async (song: StudioProject) => {
-    try { const opened = await openSong(song.id); if (!opened) throw new Error('That song is no longer in this browser.'); onOpened(opened) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Couldn’t open that song.') }
+    try { const opened = await openSong(song.id); if (!opened) throw new Error('That song is no longer in this browser.'); followStudio(true); onOpened(opened) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Couldn’t open that song.') }
   }
   const save = async (song: StudioProject) => {
     setError(undefined)
@@ -56,10 +62,10 @@ export function SongShelf({ onOpened, disabled = false, empty }: { /** After a s
   }
   const remove = async (song: StudioProject) => {
     if (!window.confirm(`Delete “${song.name}” and its recordings from this browser? This can’t be undone.`)) return
-    try { await removeSong(song.id); await refresh() } catch { setError('Couldn’t delete that song.') }
+    try { await removeSong(song.id); if (song.sing?.rehearsalId) await forgetRehearsal(song.sing.rehearsalId); await refresh() } catch { setError('Couldn’t delete that song.') }
   }
   if (!songs) return null
-  if (!songs.length && !empty) return null
+  if (!songs.length && !waiting.length && !empty) return null
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center gap-4">
@@ -67,7 +73,7 @@ export function SongShelf({ onOpened, disabled = false, empty }: { /** After a s
         <input ref={picker} type="file" accept=".riffmancer" hidden data-testid="song-file" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void bring(file) }} />
         {busy && <p role="status" className="font-bold text-foreground">{busy}</p>}
       </div>
-      {!songs.length && <p className="mt-3 leading-7 text-foreground/70">{empty}</p>}
+      {!songs.length && !waiting.length && <p className="mt-3 leading-7 text-foreground/70">{empty}</p>}
       {error && <p role="alert" className="mt-3 rounded-2xl bg-red-500/12 px-5 py-3 text-foreground">{error}</p>}
       <ul className="mt-3" data-testid="song-shelf">
         {songs.map((song) => {
@@ -84,6 +90,15 @@ export function SongShelf({ onOpened, disabled = false, empty }: { /** After a s
             </li>
           )
         })}
+        {waiting.map(({ key, title }) => (
+          <li key={key} className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-foreground/12 py-4 first:border-t-0">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="truncate text-lg font-black text-foreground">{title}</p>
+              <p className="text-sm text-foreground/65">On this computer, not set up yet</p>
+            </div>
+            <button type="button" disabled={disabled || Boolean(busy)} onClick={() => { askForLocalSong(key); window.location.hash = '#/studio' }} className={pill}>Set it up<span className="sr-only"> {title}</span></button>
+          </li>
+        ))}
       </ul>
     </>
   )

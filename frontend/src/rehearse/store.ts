@@ -14,7 +14,7 @@ export interface RehearsalSong {
   files: File[]
 }
 
-export interface SavedPart { notes?: TimedNote[]; hits?: DrumHit[]; tuning?: string; edited?: boolean }
+export interface SavedPart { notes?: TimedNote[]; hits?: DrumHit[]; tuning?: string; edited?: boolean; /** Its octaves were checked against the sound (parts.ts, checkOctaves). */ octaves?: boolean }
 export interface SavedGrid { beats: number[]; downbeat: number; /** Bar 1 was put there by hand, so no estimate may move it. */ moved?: boolean; bpm?: number; root?: number; scale?: string }
 
 let store: UseStore | undefined
@@ -37,14 +37,38 @@ export async function songId(files: readonly File[]): Promise<string> {
   return ids.sort().join('-')
 }
 
-/** Replaces the song being learned. Parts read from the last one go with it. */
+/** Parts read from a song wait under its own name while another one is being learned. They take minutes to read. */
+const KEPT = 'kept:'
+async function putAway(id: string, target: UseStore) {
+  for (const key of await keys(target)) {
+    if (typeof key !== 'string' || key === 'song' || key.startsWith(KEPT)) continue
+    await set(`${KEPT}${id}|${key}`, await get(key, target), target)
+    await del(key, target)
+  }
+}
+async function bringBack(id: string, target: UseStore) {
+  const mine = `${KEPT}${id}|`
+  for (const key of await keys(target)) {
+    if (typeof key !== 'string' || !key.startsWith(mine)) continue
+    await set(key.slice(mine.length), await get(key, target), target)
+    await del(key, target)
+  }
+}
+/** For a song that's being deleted. */
+export async function forgetRehearsal(id: string): Promise<void> {
+  const target = db()
+  if (target) for (const key of await keys(target)) if (typeof key === 'string' && key.startsWith(`${KEPT}${id}|`)) await del(key, target)
+}
+
+/** Makes this the song being learned. Parts already read from any song are kept for when it comes back. */
 export async function saveRehearsal(song: Omit<RehearsalSong, 'id'>): Promise<RehearsalSong> {
   const target = db()
   const next = { ...song, id: await songId(song.files) }
   if (!target) return next
   const before = await get<RehearsalSong>('song', target).catch(() => undefined)
-  if (before?.id !== next.id) for (const key of await keys(target)) if (key !== 'song') await del(key, target)
+  if (before && before.id !== next.id) await putAway(before.id, target)
   await set('song', next, target)
+  if (before?.id !== next.id) await bringBack(next.id, target)
   return next
 }
 

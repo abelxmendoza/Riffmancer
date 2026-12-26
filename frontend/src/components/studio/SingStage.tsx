@@ -223,7 +223,7 @@ export function SingStage(props: SingStageProps) {
             { label: 'Vocal and Suno’s stems', hint: 'One zip, lined up, for a DAW or a backup', onClick: () => props.onExport('sunoPack'), disabled: Boolean(busy) || !takes.length },
             { label: 'Song file', hint: 'The whole song with your takes, to back up or open on another computer', onClick: () => props.onExport('songFile'), disabled: Boolean(busy) || recording },
             { label: 'Check my mix', hint: 'Finds what to fix, and writes the message for Suno Studio', onClick: openMixCheck, disabled: Boolean(busy) || recording },
-            { label: 'Put it in Suno Studio', hint: 'Four steps to swap the AI singer for you', onClick: props.onBackToSuno },
+            { label: 'Put it in Suno Studio', hint: 'Five steps to swap the AI singer for you', onClick: props.onBackToSuno },
             { label: 'Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
           ]} />
         </div>

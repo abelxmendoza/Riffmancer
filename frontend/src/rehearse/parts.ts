@@ -82,6 +82,37 @@ function settleOctaves(line: TimedNote[]): TimedNote[] {
   })
 }
 
+/** How strong one pitch is in a slice of sound, trying a little either side for tuning. */
+function strength(samples: Float32Array, from: number, length: number, rate: number, pitch: number): number {
+  let best = 0
+  for (const off of [0.985, 0.9925, 1, 1.0075, 1.015]) {
+    const turn = 2 * Math.cos((2 * Math.PI * pitch * off) / rate)
+    let one = 0, two = 0
+    for (let i = 0; i < length; i++) {
+      const next = samples[from + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (length - 1))) + turn * one - two
+      two = one; one = next
+    }
+    best = Math.max(best, Math.sqrt(Math.max(0, one * one + two * two - turn * one * two)))
+  }
+  return best
+}
+
+/**
+ * Low notes get written an octave high, because their second overtone is the loud one. The odd overtones
+ * of the lower note settle it: they only sound when the lower note was played. Checked note by note
+ * against a separate pitch tracker on a real Suno bass.
+ */
+export function checkOctaves(notes: readonly TimedNote[], samples: Float32Array, rate: number, lowest = 23): TimedNote[] {
+  return notes.map((note) => {
+    const from = Math.round((note.start + 0.015) * rate), length = Math.min(Math.round(Math.max(note.end - note.start, 0.15) * rate), Math.round(0.2 * rate), samples.length - from)
+    if (note.pinned || note.midi - 12 < lowest || length < 0.07 * rate) return note
+    const low = 440 * 2 ** ((note.midi - 12 - 69) / 12)
+    let odd = 0, even = 0
+    for (let part = 1; part <= 8; part++) { const heard = strength(samples, from, length, rate, low * part); if (part % 2) odd += heard; else even += heard }
+    return odd > even * 0.35 ? { ...note, midi: note.midi - 12 } : note
+  })
+}
+
 /** One note ends where the next begins. */
 function tidyLine(line: TimedNote[]): TimedNote[] {
   return line.map((note, index) => ({ ...note, end: Math.max(note.start + 0.05, Math.min(note.end, line[index + 1]?.start ?? Infinity)) }))
