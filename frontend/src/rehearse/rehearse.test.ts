@@ -3,7 +3,7 @@ import { getTuning } from '../riff/tab'
 import { findDownbeat, HOP, onsetBands, stepOf, trackBeats } from './beats'
 import { readDrums } from './drums'
 import { drumPaper, keyText, tabPaper, type PaperInfo } from './paper'
-import { cleanBass, cleanChords, nextString, onTheNeck, partOf, type TimedNote } from './parts'
+import { checkOctaves, cleanBass, cleanChords, nextString, onTheNeck, partOf, type TimedNote } from './parts'
 import { playingSeconds, threeTracks } from './stems'
 
 const note = (start: number, midi: number, velocity = 0.6, length = 0.2): TimedNote => ({ start, end: start + length, midi, velocity })
@@ -34,6 +34,13 @@ describe('parts', () => {
   it('folds a bass note’s overtones into one note, even with the bottom missing', () => {
     expect(cleanBass([note(1, 34), note(1.01, 46), note(1.02, 53)]).map((n) => n.midi)).toEqual([34])
     expect(cleanBass([note(1, 46), note(1.01, 53)]).map((n) => n.midi)).toEqual([34])
+  })
+  it('hears which octave a bass note was really in', () => {
+    const pluck = (midi: number, loud: number[]) => { const out = new Float32Array(RATE), pitch = 440 * 2 ** ((midi - 69) / 12); for (let i = 0; i < out.length; i++) for (const [n, level] of loud.entries()) out[i] += 0.2 * level * Math.sin((2 * Math.PI * pitch * (n + 1) * i) / RATE); return out }
+    // A low D with a weak bottom, written an octave high, comes down. A real higher D stays.
+    expect(checkOctaves([note(0.2, 38)], pluck(26, [0.3, 1, 0.5, 0.4, 0.3]), RATE)[0].midi).toBe(26)
+    expect(checkOctaves([note(0.2, 38)], pluck(38, [1, 0.6, 0.4, 0.3]), RATE)[0].midi).toBe(38)
+    expect(checkOctaves([{ ...note(0.2, 38), pinned: true }], pluck(26, [0.3, 1, 0.5]), RATE)[0].midi).toBe(38)
   })
   it('keeps chords and drops blips', () => {
     expect(cleanChords([note(1, 50), note(1.01, 57), note(1.01, 62, 0.3), note(2, 60, 0.6, 0.03)], 6).map((n) => n.midi)).toEqual([50, 57])

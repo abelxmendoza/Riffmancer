@@ -99,7 +99,7 @@ export default function MixCheck({ asked, onClosed }: { /** Changes each time so
               <div className="mt-4 rounded-3xl bg-background/70 p-5 sm:p-6">
                 <Heading>Get it fixed in Suno Studio</Heading>
                 <ol className="mt-3 list-decimal space-y-2 pl-5 leading-7 text-foreground/80 marker:font-black marker:text-primary">
-                  <li>Open the song in Studio with all its tracks. Add your vocal together with the stems, so Studio keeps them in time.</li>
+                  <li>Open the song in Studio with all its tracks, with your vocal in place of the AI singer. In Riffmancer, “Put it in Suno Studio” in the Export menu shows how.</li>
                   <li>Press Enter to open the chat, then paste this.</li>
                   <li>Listen. Press {navigator.platform?.startsWith('Mac') ? 'Cmd' : 'Ctrl'}+Z to undo anything you don’t like.</li>
                 </ol>

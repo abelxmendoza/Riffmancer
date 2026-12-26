@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bassUnderBeats, findDownbeat, onsetBands, trackBeats } from '../../rehearse/beats'
 import { DRUMS, readDrums, type DrumHit } from '../../rehearse/drums'
 import { drumPaper, keyText, noteName, notesPaper, partMidi, tabPaper, type PaperInfo } from '../../rehearse/paper'
-import { cleanBass, cleanChords, nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
+import { checkOctaves, cleanBass, cleanChords, nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
 import { analyzeSong } from '../../song/listen'
 import { myVoice } from '../../rehearse/voice'
 import { RehearsalPlayer, type Fader } from '../../rehearse/player'
@@ -30,6 +30,9 @@ function usualLowest(notes: readonly TimedNote[]): number {
   for (const note of notes) counts.set(note.midi, (counts.get(note.midi) ?? 0) + 1)
   return Math.min(...[...counts].filter(([, count]) => count >= Math.max(2, notes.length * 0.01)).map(([midi]) => midi), 127)
 }
+
+/** The tuning whose lowest string reaches the lowest note that's really used. */
+const lowTuning = (notes: readonly TimedNote[], kind: 'bass' | 'guitar') => suggestTuning({ notes: [{ midi: usualLowest(notes), step: 0, length: 1, velocity: 1 }], bpm: 120, root: 0, scale: 'minor', bars: 1 }, kind).id
 
 function save(blob: Blob, name: string) {
   const link = document.createElement('a')
@@ -146,7 +149,14 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         setBusy(undefined)
         const before = await loadPart(part.name)
         if (!current()) return
-        if (before) { setSaved(before); return }
+        if (before) {
+          // A bass read before octaves were checked gets checked now. Anything changed by hand is left alone.
+          const old = part.kind === 'bass' && before.notes && !before.edited && !before.octaves
+          const kept = old ? { ...before, notes: checkOctaves(before.notes!, samples, RATE), octaves: true } : before
+          if (old && kept.notes!.length) kept.tuning = lowTuning(kept.notes!, 'bass')
+          setSaved(kept); if (old) void savePart(part.name, kept)
+          return
+        }
         setReading(0)
         await pause()
         if (part.kind === 'drums') {
@@ -158,9 +168,9 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
           const raw = await transcribeSamples(toModelRate([samples], RATE, Infinity), { onProgress: (fraction) => { if (current()) setReading(fraction) } })
           if (!current()) return
           const timed = raw.map((note) => ({ start: note.start, end: note.start + note.duration, midi: note.midi, velocity: note.velocity }))
-          const notes = part.kind === 'bass' ? cleanBass(timed) : cleanChords(timed, part.kind === 'guitar' ? 6 : 8)
-          const made: SavedPart = { notes }
-          if (part.kind !== 'keys' && notes.length) made.tuning = suggestTuning({ notes: [{ midi: usualLowest(notes), step: 0, length: 1, velocity: 1 }], bpm: 120, root: 0, scale: 'minor', bars: 1 }, part.kind).id
+          const notes = part.kind === 'bass' ? checkOctaves(cleanBass(timed), samples, RATE) : cleanChords(timed, part.kind === 'guitar' ? 6 : 8)
+          const made: SavedPart = { notes, ...(part.kind === 'bass' && { octaves: true }) }
+          if (part.kind !== 'keys' && notes.length) made.tuning = lowTuning(notes, part.kind)
           setSaved(made); void savePart(part.name, made)
           // The bass moves on the one, so it settles where the bars start.
           if (part.kind === 'bass') setGrid((now) => { if (now.moved) return now; const next = { ...now, downbeat: findDownbeat(now.beats, new Float32Array(0), notes, snares.current) }; void saveGrid(next); return next })

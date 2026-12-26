@@ -15,8 +15,25 @@ export function doneWithLocalSong(key: string) { try { window.localStorage.setIt
 
 interface About { title?: unknown; genre?: unknown; files?: unknown; lyrics?: unknown }
 
-/** The first song in the folder that isn't in the Library yet. */
-export async function fetchLocalSong({ skip = [], host = window.location.hostname, get = fetch }: { skip?: readonly string[]; host?: string; get?: typeof fetch } = {}): Promise<LocalSong | undefined> {
+/** Songs in the folder that aren't in the Library yet, by name only: their files are big. */
+export async function waitingSongs(skip: readonly string[], host = window.location.hostname, get: typeof fetch = fetch): Promise<{ key: string; title: string }[]> {
+  if (!isLocal(host)) return []
+  const json = async (path: string): Promise<unknown> => { const response = await get(path, { cache: 'no-store' }).catch(() => undefined); return response?.ok && response.headers.get('content-type')?.includes('json') ? response.json().catch(() => undefined) : undefined }
+  const list = await json('/song/songs.json')
+  if (!Array.isArray(list)) return []
+  const found = await Promise.all(list.filter(plain).filter((key) => !done().includes(key)).map(async (key) => ({ key, about: await json(`/song/${encodeURIComponent(key)}/song.json`) as About | undefined })))
+  return found.flatMap(({ key, about }) => (typeof about?.title === 'string' && about.title && !skip.includes(about.title) ? [{ key, title: about.title }] : []))
+}
+
+let asked: string | undefined
+const ASKED = 'riffmancer:local-song'
+/** Asks the Studio to set up one of those songs, now or as soon as it opens. */
+export function askForLocalSong(key: string) { asked = key; window.dispatchEvent(new Event(ASKED)) }
+export const takeAskedSong = () => { const key = asked; asked = undefined; return key }
+export const onLocalSongAsked = (run: () => void) => { window.addEventListener(ASKED, run); return () => window.removeEventListener(ASKED, run) }
+
+/** The first song in the folder that isn't in the Library yet, or the one asked for. */
+export async function fetchLocalSong({ skip = [], only, host = window.location.hostname, get = fetch }: { skip?: readonly string[]; only?: string; host?: string; get?: typeof fetch } = {}): Promise<LocalSong | undefined> {
   if (!isLocal(host)) return undefined
   const read = async (path: string): Promise<unknown> => {
     const response = await get(path, { cache: 'no-store' }).catch(() => undefined)
@@ -26,7 +43,7 @@ export async function fetchLocalSong({ skip = [], host = window.location.hostnam
   const folders = Array.isArray(list) ? list.filter(plain) : ['']
   for (const folder of folders) {
     const key = folder || 'song'
-    if (done().includes(key)) continue
+    if (only ? key !== only : done().includes(key)) continue
     const base = folder ? `/song/${encodeURIComponent(folder)}` : '/song'
     const about = await read(`${base}/song.json`) as About | undefined
     const names = Array.isArray(about?.files) ? about.files.filter(plain) : []

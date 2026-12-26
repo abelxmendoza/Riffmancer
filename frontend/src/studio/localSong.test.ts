@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { doneWithLocalSong, fetchLocalSong } from './localSong'
+import { doneWithLocalSong, fetchLocalSong, waitingSongs } from './localSong'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 
@@ -31,6 +31,10 @@ describe('fetchLocalSong', () => {
     const next = async (skip: string[] = []) => (await fetchLocalSong({ host: 'localhost', get, skip }))?.title
     expect(await next()).toBe('Niebla')
     expect(await next(['Niebla'])).toBe('Paper')
+    // Everything else in the folder is listed, so a second song is never a secret.
+    expect(await waitingSongs(['Niebla'], 'localhost', get)).toEqual([{ key: 'paper', title: 'Paper' }])
+    expect(await waitingSongs([], 'riffmancer.vercel.app', get)).toEqual([])
+    expect((await fetchLocalSong({ host: 'localhost', get, only: 'paper' }))?.title).toBe('Paper')
     doneWithLocalSong('paper')
     expect(await next()).toBeUndefined()
     expect(get).not.toHaveBeenCalledWith(expect.stringContaining('up'), expect.anything())

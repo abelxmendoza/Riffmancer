@@ -52,7 +52,7 @@ import { boostFor, chainFix, checkVocal, describeReport, fixesLeft, fixLabel, he
 import { rehearse } from '../../rehearse/open'
 import { findSources } from '../../studio/sources'
 import { cleanTitle, signedName } from '../../studio/signature'
-import { doneWithLocalSong, fetchLocalSong } from '../../studio/localSong'
+import { doneWithLocalSong, fetchLocalSong, onLocalSongAsked, takeAskedSong } from '../../studio/localSong'
 import { createSingProject, easeCopiedChain, mixParts, sameParts, songSeconds, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
 import { readTimedLyrics } from '../../studio/lyrics'
@@ -74,6 +74,7 @@ const takesNow = (track: Track) => ({ trackId: track.id, clips: track.clips, pas
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
 import type { LyricsGuideSettings } from '../../studio/project'
+import { followStudio } from '../../studio/learnSong'
 import { likeSunoStems } from '../../studio/backToSuno'
 import { BackToSuno } from './BackToSuno'
 import { applyAutomationAsk } from '../../studio/automation'
@@ -707,6 +708,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       setPlayhead(0)
       setSettingUp(false)
       setView('sing')
+      followStudio(true)
       void saveProject(next).then(() => saveSources(next.id, request.files.filter((file) => /\.(zip|wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/i.test(file.name)))).then(() => pruneAudio(next)).catch(() => undefined)
       // The same stems teach the band their parts on Learn.
       if (!parts.singerInBand) void rehearse(request.files, text, next.name, { bpm, root: next.lyrics?.guide?.root, scale: next.lyrics?.guide?.scale, times: (next.lyrics?.times ?? []).map((time) => time ?? NaN) })
@@ -755,20 +757,25 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     })()
   }, [wordless, addWords])
 
-  // A copy running on your own computer can have a song waiting. Never replaces a session with work in it.
+  // A copy running on your own computer can have songs waiting. The first one sets itself up; once you
+  // have a song, the others wait in My songs, so opening the app never swaps the song you're on.
   const lookedForSong = useRef(false)
-  useEffect(() => {
-    if (!loaded || lookedForSong.current) return
-    lookedForSong.current = true
+  const openLocalSong = useCallback(() => {
     void (async () => {
-      const known = [projectRef.current, ...await listSnapshots()].filter((song) => song.sing).map((song) => song.name)
-      const song = await fetchLocalSong({ skip: known })
+      const only = takeAskedSong()
+      if (!only && [projectRef.current, ...await listSnapshots()].some((song) => song.sing)) return
+      const song = await fetchLocalSong({ only })
       if (!song) return
       setView('sing')
       await setUpSong({ files: song.files, text: song.text, title: song.title || undefined, genre: GENRES.some((genre) => genre.id === song.genre) ? song.genre : projectRef.current.genre })
       doneWithLocalSong(song.key)
     })().catch((reason) => setError(reason instanceof Error ? reason.message : 'Could not open the song folder.'))
-  }, [loaded, setUpSong])
+  }, [setUpSong])
+  useEffect(() => {
+    if (!loaded) return
+    if (!lookedForSong.current) { lookedForSong.current = true; openLocalSong() }
+    return onLocalSongAsked(openLocalSong)
+  }, [loaded, openLocalSong])
 
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
