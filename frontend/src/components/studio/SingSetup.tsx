@@ -9,9 +9,11 @@ import { SUNO_STUDIO_URL, SunoLinks } from '../ui/SunoLinks'
 import { MakeArt, SingArt } from '../art/Scenes'
 import { tilt } from '../../lib/motion'
 import { CopyInTurn, SunoMaker } from './SunoMaker'
+import type { SampleSong } from '../../sample/sample'
+import { SampleButton } from '../ui/SampleButton'
 import { SingSteps, type SingStep } from './SingSteps'
 
-export interface SingRequest { files: File[]; text: string; title?: string; genre: string }
+export interface SingRequest { files: File[]; text: string; title?: string; genre: string; /** The ready-made song, with its tempo, key and parts already known. */ sample?: SampleSong }
 
 const FILES = /\.(zip|wav|mp3|m4a|aac|flac|ogg|opus|aiff?|txt|lrc)$/i
 const FIELD = 'w-full rounded-xl border border-foreground/15 bg-background px-4 py-3 text-sm leading-6 text-foreground placeholder:text-foreground/40 focus:border-primary focus:outline-none'
@@ -166,6 +168,7 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
             </button>
           ))}
         </div>
+        <SampleButton where="studio" disabled={Boolean(busy)} className="mt-8" />
         <SunoLinks className="mt-6" />
       </section>
     )

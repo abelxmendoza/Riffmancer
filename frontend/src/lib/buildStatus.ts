@@ -30,7 +30,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     id: 'new',
     heading: 'Just added',
     items: [
-      { title: 'Sing a Suno song', detail: 'Drop in a Suno song and sing it yourself, with the words and melody on screen.' },
+      { title: 'Sing a Suno song', detail: 'Drop in a Suno song, or open the sample, and sing it yourself with the words and melody on screen.' },
       { title: 'Run it with your own AI', detail: 'Claude, ChatGPT, Codex or Muse can work Suno, Riffmancer and a DAW for you. New, and not tested with those apps yet.' },
       { title: 'Finish my vocal', detail: 'Blends your best takes and moves them toward the original singer’s timing and melody. Not tried on real singers yet.' },
       { title: 'Check my mix', detail: 'Finds what’s in the way of the voice and writes the message for Suno Studio’s chat. Not tried in Studio itself yet.' },
@@ -43,7 +43,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     heading: 'Expect rough edges',
     items: [
       { title: 'Real gear', detail: 'MIDI keyboards, instruments and phones have only been tested with simulated input. Real mics have barely been tried.' },
-      { title: 'Real songs', detail: 'One real Suno song has been through Sing and Learn. Everything else was tested on computer-made audio.' },
+      { title: 'Real songs', detail: 'Three real Suno songs have been through Sing and Learn. Everything else was tested on computer-made audio.' },
       { title: 'Anything Fret works out by ear', detail: 'Tempo, key, notes, tabs, lyric timing, pitch and copied sounds are estimates. Trust your ears over his.' },
       { title: 'How it sounds', detail: 'Instruments, amps, drums and effects haven\'t been balanced by ear yet.' },
       { title: 'Exports', detail: 'Your vocal lines up in Suno Studio, checked with a test file, not a real voice. The DAW pack hasn’t been opened in a real DAW yet.' },

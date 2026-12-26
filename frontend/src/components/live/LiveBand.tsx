@@ -7,8 +7,10 @@ import { currentVersion, loadHistory } from '../../song/history'
 import { guitarStrings, partInstrument } from '../../stage/instruments'
 import { sectionName, sectionStarts, STEPS_PER_BAR, type SongSpec } from '../../song/spec'
 import { useSongPlayer } from '../create/useSongPlayer'
+import { SampleButton } from '../ui/SampleButton'
 import { EYEBROW, PlayButton } from '../ui/PlayButton'
 import { InputPanel } from './InputPanel'
+import { SAMPLE_TITLE } from '../../sample/sample'
 import { showLiveTab } from '../../live/tabs'
 import { VocalHighway } from './VocalHighway'
 
@@ -49,7 +51,7 @@ const chip = (on: boolean) => `rounded-full border px-4 py-2 text-sm font-bold t
  * Works on the website, no local server.
  */
 export function LiveBand() {
-  const [song] = useState<SongSpec | undefined>(() => currentVersion(loadHistory())?.song)
+  const [song, setSong] = useState<SongSpec | undefined>(() => currentVersion(loadHistory())?.song)
   const [mine, setMine] = useState<MyPart[]>(loadParts)
   const [countIn, setCountIn] = useState(() => { try { return Number(window.localStorage.getItem(COUNT_KEY) ?? 4) } catch { return 4 } })
   const [counting, setCounting] = useState(0)
@@ -146,6 +148,7 @@ export function LiveBand() {
         <h1 className="font-display text-4xl font-black uppercase text-foreground">Make a song first</h1>
         <p className="text-foreground/65">Fret's band plays the song you make on Create, so you can play your instrument and sing over it like a real band.</p>
         <a href={hrefFor('create')} className="btn-primary inline-block">Make a song →</a>
+        <SampleButton where="live" onBand={setSong} className="mx-auto" />
       </section>
     )
   }
@@ -202,7 +205,7 @@ export function LiveBand() {
           {player.error && <p role="alert" className="mt-4 text-sm text-red-300">{player.error}</p>}
         </section>
 
-        {singing && chart && !noWords && <VocalHighway chart={chart} getBeat={getBeat} playing={player.playing} />}
+        {singing && chart && !noWords && <VocalHighway chart={chart} recorded={Boolean(song.sung)} getBeat={getBeat} playing={player.playing} />}
         {noWords && (
           <section className="rounded-3xl border border-foreground/10 bg-surface p-5 text-sm leading-6 text-foreground/65">
             This song has no words yet, so there's nothing for the vocal viewer to show. <a href={hrefFor('lyrics')} className="font-bold text-primary underline underline-offset-4">Write them with Fret</a>, then come back.
@@ -217,6 +220,7 @@ export function LiveBand() {
           <h2 className="text-sm font-black uppercase tracking-wider text-foreground">Ask Fret</h2>
           <p className="mt-2">"Count me in", "loop this part", "I'll play guitar", "I'll sing", "stop".</p>
           <p className="mt-2">Want a different song? <a href={hrefFor('create')} className="font-bold text-primary underline underline-offset-4">Make one on Create</a> and it shows up here.</p>
+          {song.title !== SAMPLE_TITLE && <SampleButton where="live" onBand={(next) => { stopAll(); setSong(next) }} className="mt-3" />}
           <p className="mt-2">Got your own song or a live recording? Upload it in <button type="button" onClick={() => showLiveTab('setlist')} className="font-bold text-primary underline underline-offset-4">My setlist</button> and mute the part you play.</p>
         </section>
       </aside>

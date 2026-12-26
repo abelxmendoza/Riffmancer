@@ -1,4 +1,5 @@
 import * as Tone from 'tone'
+import { loadNotes } from '../beatmaker/engine/trimStart'
 import { getInstrument, instrumentSource } from '../song/instruments'
 import { riffSteps, type Riff } from './notes'
 
@@ -21,14 +22,11 @@ export class RiffPreview {
       const source = instrumentSource(id)
       ready = new Promise((resolve, reject) => {
         if (!instrument || !source) { reject(new Error(`No instrument "${id}"`)); return }
-        const sampler = new Tone.Sampler({
-          urls: source.urls,
-          baseUrl: source.baseUrl,
-          release: instrument.release,
-          onload: () => resolve(sampler),
-          onerror: () => reject(new Error('That instrument could not load. Check the connection or pick a bundled one.')),
-        }).connect(this.output)
-        sampler.volume.value = instrument.gain + 4
+        loadNotes(source).then((urls) => {
+          const sampler = new Tone.Sampler({ urls, release: instrument.release }).connect(this.output)
+          sampler.volume.value = instrument.gain + 4
+          resolve(sampler)
+        }, () => reject(new Error('That instrument could not load. Check the connection or pick a bundled one.')))
       })
       this.samplers.set(id, ready)
       ready.catch(() => this.samplers.delete(id))

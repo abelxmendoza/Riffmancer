@@ -1,3 +1,4 @@
+import { lineFill, placeWords } from '../../studio/voiceNotes'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MACROS, macroValue, setMacro } from '../../studio/macros'
 import type { VocalChain } from '../../studio/presets'
@@ -136,7 +137,9 @@ export function SingStage(props: SingStageProps) {
   // A long line-to-line gap is an instrumental break: clear the old line and count the singer in.
   const resting = current < 0 || (next !== undefined && next - start > 9 && seconds - start > 6)
   const shown = resting ? current + 1 : current
-  const fill = resting ? 0 : Math.min(1, Math.max(0, (seconds - start) / Math.max(0.4, Math.min(next === undefined ? 4 : next - start, 7))))
+  // With a melody, the line lights up word by word with the lane above it.
+  const words = useMemo(() => (notes ? placeWords(lines, times, notes, duration, project.sing?.words) : []), [lines, times, notes, duration, project.sing?.words])
+  const fill = resting ? 0 : lineFill(words, current, notes ?? [], seconds, next ?? duration) ?? Math.min(1, Math.max(0, (seconds - start) / Math.max(0.4, Math.min(next === undefined ? 4 : next - start, 7))))
 
   // Tapping: each press says "this line starts now".
   const [tapping, setTapping] = useState(false)
@@ -223,7 +226,7 @@ export function SingStage(props: SingStageProps) {
             { label: 'Vocal and Suno’s stems', hint: 'One zip, lined up, for a DAW or a backup', onClick: () => props.onExport('sunoPack'), disabled: Boolean(busy) || !takes.length },
             { label: 'Song file', hint: 'The whole song with your takes, to back up or open on another computer', onClick: () => props.onExport('songFile'), disabled: Boolean(busy) || recording },
             { label: 'Check my mix', hint: 'Finds what to fix, and writes the message for Suno Studio', onClick: openMixCheck, disabled: Boolean(busy) || recording },
-            { label: 'Put it in Suno Studio', hint: 'Five steps to swap the AI singer for you', onClick: props.onBackToSuno },
+            ...(project.sing?.sample ? [] : [{ label: 'Put it in Suno Studio', hint: 'Five steps to swap the AI singer for you', onClick: props.onBackToSuno }]),
             { label: 'Open it in a DAW', hint: 'Free and paid ones, and how to bring your files in', onClick: openDaws },
           ]} />
         </div>
@@ -250,7 +253,7 @@ export function SingStage(props: SingStageProps) {
       <div ref={stage} className={`relative mt-3 grid scroll-mb-56 scroll-mt-24 ${notes ? '' : 'min-h-[46vh]'} content-center overflow-hidden rounded-3xl px-5 py-5 text-center transition-colors duration-500 sm:px-10 ${recording ? 'bg-red-500/10 ring-2 ring-red-500/60' : 'bg-foreground/[0.04]'}`}>
         {lines.length ? (
           <>
-            {notes && <SingHighway notes={notes} lines={lines} times={times} duration={duration} playing={playing} micOpen={micOpen} latencyMs={project.latencyMs} getPosition={getPosition} getPitch={props.getPitch} />}
+            {notes && <SingHighway words={words} notes={notes} playing={playing} micOpen={micOpen} latencyMs={project.latencyMs} getPosition={getPosition} getPitch={props.getPitch} />}
             {!notes && <p className="min-h-7 text-lg text-foreground/30 sm:text-xl">{shown > 0 ? lines[shown - 1].text : ''}</p>}
             <p data-testid="sing-line" className={`relative mx-auto my-4 max-w-5xl text-balance font-black leading-[1.12] ${notes ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-6xl'}`}>
               <span className={resting ? 'text-foreground/45' : 'text-foreground/35'}>{lines[shown]?.text ?? ''}</span>

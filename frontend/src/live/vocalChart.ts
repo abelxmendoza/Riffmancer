@@ -40,6 +40,7 @@ export interface VocalChart {
 
 export function buildVocalChart(song: SongSpec, dict?: Dict): VocalChart {
   const starts = sectionStarts(song)
+  if (song.sung) return sungChart(song.sung, starts, song)
   const notes: ChartNote[] = []
   const lines: ChartLine[] = []
   song.sections.forEach((section, index) => {
@@ -64,6 +65,18 @@ export function buildVocalChart(song: SongSpec, dict?: Dict): VocalChart {
   const high = pitched.length ? Math.max(...pitched) + 3 : 72
   const beats = starts.length ? ((starts[starts.length - 1] ?? 0) + (song.sections[song.sections.length - 1]?.bars ?? 0)) * 4 : 0
   return { notes, lines, low, high: Math.max(high, low + 12), beats }
+}
+
+/** A song from a recording: the words exactly where, and how high, they were sung. */
+function sungChart(sung: NonNullable<SongSpec['sung']>, starts: number[], song: SongSpec): VocalChart {
+  const section = (beat: number) => Math.max(0, starts.filter((bar) => bar * 4 <= beat + 2).length - 1)
+  const pitches = sung.notes.map((note) => note[2])
+  const low = Math.min(...pitches) - 3, high = Math.max(...pitches) + 3
+  return {
+    notes: sung.notes.map(([beat, beats, midi, word, line]) => ({ beat, beats: Math.max(0.125, beats), midi, word, syllable: 0, line })),
+    lines: sung.lines.map((line) => ({ ...line, section: section(line.beat) })),
+    low, high: Math.max(high, low + 12), beats: ((starts.at(-1) ?? 0) + (song.sections.at(-1)?.bars ?? 0)) * 4,
+  }
 }
 
 /** The note under the now-line, if any. */

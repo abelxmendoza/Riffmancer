@@ -49,7 +49,7 @@ Riffmancer is a local-first music workstation with seven pages, and Fret, a chat
 Riffmancer works, but it's early (as of December 23, 2026).
 
 - **Real gear:** MIDI keyboards, instruments and phones have only been tested with simulated input. Real mics have barely been tried.
-- **Real songs:** one real Suno song has been through Sing and Learn. Everything else was tested on computer-made audio.
+- **Real songs:** three real Suno songs have been through Sing and Learn. Everything else was tested on computer-made audio.
 - **Estimates:** tempo, key, notes, tabs, lyric timing, pitch and copied sounds are worked out from audio. Trust your ears over them.
 - **Sound:** instruments, amps, drums and effects haven't been balanced by ear. Songs are notes played by built-in instruments, not AI audio.
 - **Exports:** the DAW pack hasn't been opened in a real DAW yet.
@@ -139,6 +139,10 @@ Import an instrumental, arm a vocal track, put on headphones and hit Record (or 
 **Learn → Your part** turns a song's stems into parts people can play. Drop in the stems zip (songs you set up to sing are already there), pick Bass, Guitar, Drums, Keys or Synth, and the tab, notes or drum grid scrolls with the real track. Turn the recorded player down or off, slow it to 50% at the same pitch, loop a section, and use your own recorded vocal in place of the AI singer. Tap a note to fix it. Print the part, or save it as text or MIDI.
 
 It all runs in the browser. Notes come from Spotify's Basic Pitch (Apache-2.0), beats, drums and fingering from our own code in `frontend/src/rehearse/`. Everything it works out is an estimate.
+
+### Try the sample song
+
+No Suno song yet? **Try a sample song** on the front page opens "Borrowed Voice", a 2:27 post-punk song made with Suno for Riffmancer. It works everywhere: sing it with its words and melody in place, learn its bass, guitar, synth or drums with every part ready, or have Riffmancer's own band play it on **Learn → Live**. It downloads about 12 MB the first time you open it.
 
 ### Sing a Suno song
 

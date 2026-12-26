@@ -77,10 +77,16 @@ export interface Section {
    * 16ths from the section's first beat; the notes do not follow chord changes.
    */
   notes?: Partial<Record<LinePart, HandNote[]>>
+  /** Chords written out in full, for a song whose harmony moves inside a bar. They replace the progression's. */
+  chordNotes?: ChordHit[]
 }
 
 /** One note written by hand: where it starts in the section (16ths), how long, which key, how hard. */
 export interface HandNote { step: number; length: number; midi: number; velocity: number }
+/** One written chord: where it starts in the section (16ths), how long, every key, how hard. */
+export interface ChordHit { step: number; length: number; notes: number[]; velocity: number }
+/** How the words are really sung, in beats from the top of the song: [beat, beats, MIDI pitch, word, line]. */
+export interface SungPart { lines: { text: string; beat: number; end: number }[]; notes: [number, number, number, string, number][] }
 export const MAX_HAND_NOTES = 512
 
 export function handNoteProblems(notes: HandNote[], bars: number): string[] {
@@ -196,6 +202,8 @@ export interface SongSpec {
   bassRig?: BassRig
   /** How an acoustic guitar plays its chords: strummed (default) or fingerpicked. */
   guitarPlay?: 'strum' | 'fingers'
+  /** The real singing of a song that came from a recording (sample/), shown in place of a written guide melody. */
+  sung?: SungPart
   /** Seed for the next random choice, so "surprise me" is repeatable in tests. */
   seed: number
 }
@@ -263,6 +271,11 @@ export function sectionProblems(section: Section): string[] {
   for (const part of ['bass', 'lead'] as const) {
     const notes = section.notes?.[part]
     if (notes !== undefined) handNoteProblems(notes, section.bars).forEach((problem) => problems.push(`${part}: ${problem}`))
+  }
+  if (section.chordNotes !== undefined) {
+    if (!Array.isArray(section.chordNotes)) problems.push('chordNotes must be a list')
+    else if (section.chordNotes.some((hit) => !hit?.notes?.length || hit.notes.length > 8)) problems.push('a written chord has 1 to 8 keys')
+    else handNoteProblems(section.chordNotes.map(({ notes, ...hit }) => ({ ...hit, midi: Math.min(...notes) })), section.bars).forEach((problem) => problems.push(`chords: ${problem}`))
   }
   for (const [voice, line] of Object.entries(section.drums)) {
     if (!DRUM_VOICES.includes(voice as never)) problems.push(`unknown drum "${voice}"`)

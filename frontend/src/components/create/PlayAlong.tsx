@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as Tone from 'tone'
+import { loadNotes } from '../../beatmaker/engine/trimStart'
 import type { SynthPart } from '../../beatmaker/engine/types'
 import type { SynthPatch } from '../../beatmaker/genres'
 import { COMPUTER_LEAD_KEYS } from '../../beatmaker/input/keymap'
@@ -21,12 +22,16 @@ function makeVoice(patch: SynthPatch): Voice {
   const instrument = patch.sample ? getInstrument(patch.sample) : undefined
   const source = patch.sample ? instrumentSource(patch.sample) : undefined
   if (instrument && source) {
-    const sampler = new Tone.Sampler({ urls: source.urls, baseUrl: source.baseUrl, release: instrument.release }).connect(output)
-    sampler.volume.value = instrument.gain + 4
+    let sampler: Tone.Sampler | undefined, gone = false
+    loadNotes(source).then((urls) => {
+      if (gone) return
+      sampler = new Tone.Sampler({ urls, release: instrument.release }).connect(output)
+      sampler.volume.value = instrument.gain + 4
+    }, () => undefined)
     return {
-      attack: (midi, velocity) => { if (sampler.loaded) sampler.triggerAttack(shift(midi), undefined, velocity) },
-      release: (midi) => { if (sampler.loaded) sampler.triggerRelease(shift(midi)) },
-      dispose: () => { sampler.dispose(); output.dispose() },
+      attack: (midi, velocity) => { if (sampler?.loaded) sampler.triggerAttack(shift(midi), undefined, velocity) },
+      release: (midi) => { if (sampler?.loaded) sampler.triggerRelease(shift(midi)) },
+      dispose: () => { gone = true; sampler?.dispose(); output.dispose() },
     }
   }
   const filter = new Tone.Filter({ frequency: patch.cutoff, Q: patch.resonance, type: 'lowpass' }).connect(output)

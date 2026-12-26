@@ -1,4 +1,5 @@
 import * as Tone from 'tone'
+import { loadNotes } from './trimStart'
 import type { SynthPatch } from '../genres'
 import { midiToFrequency } from '../theory'
 import { getInstrument, instrumentSource } from '../../song/instruments'
@@ -160,16 +161,13 @@ export class SynthChannel {
           }
         })()
       } else if (instrument && source) {
-        this.samplerReady = new Promise<void>((resolve) => {
-          const sampler = new Tone.Sampler({
-            context,
-            urls: source.urls,
-            baseUrl: source.baseUrl,
-            onload: () => { if (this.samplerId === key) this.sampler = sampler; resolve() },
-            // Offline or blocked: keep playing the synth version of the sound.
-            onerror: () => { if (this.samplerId === key) this.samplerId = undefined; sampler.dispose(); resolve() },
-          }).connect(this.sampleTone)
-          this.pendingSampler = sampler
+        this.samplerReady = loadNotes(source).then((urls) => {
+          if (this.samplerId !== key) return
+          this.sampler = new Tone.Sampler({ context, urls }).connect(this.sampleTone)
+          this.applySamplerSettings(this.patch, instrument)
+        }, () => {
+          // Offline or blocked: keep playing the synth version of the sound.
+          if (this.samplerId === key) this.samplerId = undefined
         })
       } else {
         this.samplerReady = Promise.resolve()
@@ -260,6 +258,7 @@ export class SynthChannel {
   }
 
   dispose() {
+    this.samplerId = undefined // Notes still loading have nowhere to go.
     this.synth.dispose()
     this.sampler?.dispose()
     this.pendingSampler?.dispose()
