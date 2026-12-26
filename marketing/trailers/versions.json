@@ -1,0 +1,21 @@
+[
+  {
+    "id": "v1-claude",
+    "title": "v1 · Claude · Story cut (AI song → take the singer out → sing, learn, play → Fret → payoff)",
+    "date": "2026-12-26",
+    "length": "0:42",
+    "status": "candidate",
+    "model": "Claude",
+    "music": "Borrowed Voice (sample song) 0:29–1:11, lead vocal muted 0:07–0:15",
+    "scenes": [
+      ["0:00", "Hook", "An AI writes 'Borrowed Voice' → 'AI can make you a song in seconds. But it isn't yours. Not yet.'"],
+      ["0:06", "Split", "Six stems; the lead vocal flips to MUTED and drops out of the soundtrack"],
+      ["0:10.5", "Sing", "App footage: karaoke words and melody lane · 'Sing it yourself.'"],
+      ["0:15", "Learn", "App footage: 3D bass highway on the chorus · 'Learn its bass, guitar or drums from the real track.'"],
+      ["0:19", "Live", "App footage: Fret's 3D band looping Chorus 1 · 'Play it live with a band that follows you.'"],
+      ["0:22.5", "Fret", "Chat makes 'Midnight Machine', then 'make the chorus heavier' (real replies from the app)"],
+      ["0:29.5", "Control", "Your voice. Your take. (pitch and timing, key change, stems to BandLab or any DAW)"],
+      ["0:33", "End", "Emblem · Make the AI song yours. · riffmancer.vercel.app · lyric lines from the song"]
+    ]
+  }
+]
