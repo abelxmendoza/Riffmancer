@@ -1668,8 +1668,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
 
   if (view === 'sing') {
     return (
-      <div className="space-y-5 pb-24">
-        {(!project.sing || settingUp) && viewSwitch}
+      <div className="space-y-4 pb-24">
+        {(!project.sing || settingUp) && <div className="mx-auto max-w-4xl">{viewSwitch}</div>}
         {messages}
         {!project.sing || settingUp ? (
           <>
@@ -1732,7 +1732,10 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className={EYEBROW}>Studio · vocal booth</p>
-          <input value={project.name} onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} aria-label="Session name" className={`mt-1 w-full max-w-xl rounded-lg bg-transparent ${PAGE_TITLE} focus:outline-none focus:ring-1 focus:ring-primary/40`} />
+          <div className="group relative mt-1 flex max-w-xl items-center">
+            <input value={project.name} onChange={(event) => setProject((current) => ({ ...current, name: event.target.value }))} aria-label="Session name" title="Click to rename this session" className={`w-full rounded-xl border border-transparent bg-transparent px-2 py-0.5 -mx-2 ${PAGE_TITLE} transition hover:border-foreground/15 hover:bg-surface/40 focus:border-primary/60 focus:bg-surface/70 focus:outline-none`} />
+            <span aria-hidden="true" className="pointer-events-none ml-1 text-base text-foreground/30 transition group-hover:text-primary">✎</span>
+          </div>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/55">Import your instrumental, arm a track, put on headphones, and record. Takes stack, effects stay editable, everything saves in this browser.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1799,7 +1802,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         <section className="grid gap-4 rounded-3xl border border-dashed border-foreground/15 bg-foreground/[0.015] p-6 sm:grid-cols-[120px_minmax(0,1fr)] sm:items-center">
           <img src="/riffmancer-emblem.webp" width={120} height={120} alt="" className="emblem mx-auto hidden w-28 rounded-2xl sm:block" />
           <ol className="space-y-1.5 text-sm text-foreground/70">
-            <li><strong className="text-foreground">1. Import</strong> your instrumental (a song Fret generated in Create, Stem Lab stems, a Beat Maker take — or, optionally, an MP3/WAV from elsewhere like Suno). Only import songs you have the rights to use.</li>
+            <li><strong className="text-foreground">1. Import</strong> your instrumental (a song Fret generated in Create, stems split in Player — or, optionally, an MP3/WAV from elsewhere like Suno). Only import songs you have the rights to use.</li>
             <li><strong className="text-foreground">2. Pick your genre</strong> above. Every vocal track gets that genre's chain.</li>
             <li><strong className="text-foreground">3. Record:</strong> headphones on, hit ● (or R). You get a count-in, then sing. Record again at the same spot to stack takes.</li>
             <li><strong className="text-foreground">4. Export</strong> the mix, stems, or a DAW export pack (mix + stems + lyrics + README) for Ableton, FL Studio, Audacity, GarageBand, Reaper and every other DAW.</li>

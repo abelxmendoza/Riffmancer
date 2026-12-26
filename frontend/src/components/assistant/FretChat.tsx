@@ -215,6 +215,8 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const docked = Boolean(page)
   const messages = useFretMessages()
   const [open, setOpen] = useState(false)
+  const [minimized, setMinimized] = useState(false)
+  const [unread, setUnread] = useState(false)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState<{ mood: Mood; until: number }>()
@@ -228,19 +230,20 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
 
   useEffect(() => {
     if (!page?.draftRef) return
-    page.draftRef.current = (text: string) => { setDraft(text); setOpen(true); requestAnimationFrame(() => inputRef.current?.focus()) }
+    page.draftRef.current = (text: string) => { setMinimized(false); setDraft(text); setOpen(true); setUnread(false); requestAnimationFrame(() => inputRef.current?.focus()) }
   }, [page?.draftRef])
   useEffect(() => {
-    const onOpen = () => { setOpen(true); requestAnimationFrame(() => inputRef.current?.focus()) }
+    const onOpen = () => { setMinimized(false); setOpen(true); setUnread(false); requestAnimationFrame(() => inputRef.current?.focus()) }
     window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen)
   }, [])
-  // On pages that host Fret (Create, Riff Lab), their own buttons talk to Fret too: show the reply.
+  // When page buttons talk to Fret while the drawer is closed, pulse a badge instead of covering the workspace.
   const seen = useRef(messages.length)
   useEffect(() => {
-    if (docked && messages.length > seen.current) setOpen(true)
+    if (messages.length > seen.current && !open) setUnread(true)
     seen.current = messages.length
-  }, [docked, messages.length])
+  }, [messages.length, open])
+  useEffect(() => { if (open) setUnread(false) }, [open])
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }) }, [messages, open])
   useEffect(() => {
     if (!flash) return
@@ -404,12 +407,12 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
 
   const chips = page?.chips ?? (singing ? ['Listen to my take', 'Finish my vocal', 'Pick my best takes', 'Change this line', 'Sing this line again', 'Match the original singer', 'Clean up my vocals', 'Fix my timing', 'Tune my vocals', 'Less reverb', 'More grit', 'Turn me up', 'Undo'] : chipsFor(route, getBeatStatus())).map((label) => ({ label, onClick: undefined, accent: false }))
   const chipRow = (
-    <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-foreground/10 px-4 py-3">
+    <div className="flex max-h-24 shrink-0 flex-wrap gap-1.5 overflow-y-auto border-t border-foreground/10 px-4 py-2.5">
       {chips.map((chip) => (
         <button key={chip.label} type="button" disabled={working} onClick={() => (chip.onClick ? chip.onClick() : void send(chip.label))}
           className={chip.accent
-            ? 'shrink-0 rounded-full border border-secondary/60 px-3 py-1.5 text-xs font-bold text-secondary hover:bg-secondary hover:text-background disabled:opacity-40'
-            : 'shrink-0 rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:border-primary hover:bg-primary hover:text-background disabled:opacity-40'}>
+            ? 'rounded-full border border-secondary/60 px-3 py-1 text-xs font-bold text-secondary hover:bg-secondary hover:text-background disabled:opacity-40'
+            : 'rounded-full border border-foreground/15 px-3 py-1 text-xs font-bold text-foreground/75 hover:border-primary hover:bg-primary hover:text-background disabled:opacity-40'}>
           {chip.label}
         </button>
       ))}
@@ -419,13 +422,14 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     <div
       onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}
       onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void attachFiles([...event.dataTransfer.files]) }}
-      className={`flex items-end gap-2 border bg-background px-3 py-2 focus-within:border-primary ${withHead ? 'rounded-[28px] border-foreground/20 bg-surface shadow-[0_18px_48px_rgba(0,0,0,0.55)]' : 'm-3 mt-0 rounded-[24px] border-foreground/20'}`}>
+      className={`flex items-end gap-2 border px-3 py-1.5 focus-within:border-primary ${withHead ? 'rounded-[28px] border-foreground/20 bg-surface/92 shadow-[0_14px_38px_rgba(0,0,0,0.5)] backdrop-blur-md' : 'm-3 mt-0 rounded-[24px] border-foreground/20 bg-background'}`}>
       {withHead && (
-        <button type="button" onClick={() => setOpen((value) => !value)} aria-label={open ? `Hide ${ASSISTANT_NAME}` : `Talk to ${ASSISTANT_NAME}`} aria-expanded={open} className="-mt-4 shrink-0 drop-shadow-[0_6px_10px_rgba(0,0,0,0.5)]">
-          <FretBot mood={mood} size={42} />
+        <button type="button" onClick={() => setOpen((value) => !value)} aria-label={open ? `Hide ${ASSISTANT_NAME}` : `Talk to ${ASSISTANT_NAME}`} aria-expanded={open} className="relative -mt-3 shrink-0 drop-shadow-[0_6px_10px_rgba(0,0,0,0.5)]">
+          <FretBot mood={mood} size={40} />
+          {unread && !open && <span aria-label="New reply from Fret" className="absolute -right-0.5 top-0 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-surface" />}
         </button>
       )}
-      <button type="button" onClick={() => fileInput.current?.click()} disabled={working} aria-label="Attach files" title="Attach music, video or a lyric sheet (or paste a link)" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full text-lg text-foreground/60 transition hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">📎</button>
+      <button type="button" onClick={() => fileInput.current?.click()} disabled={working} aria-label="Attach files" title="Attach music, video or a lyric sheet (or paste a link)" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-base text-foreground/60 transition hover:bg-foreground/5 hover:text-foreground disabled:opacity-40">📎</button>
       {!singing && <MicButton disabled={working} route={route} />}
       <label className="sr-only" htmlFor={docked ? 'fret-docked-input' : 'fret-input'}>Message {ASSISTANT_NAME}</label>
       <textarea
@@ -439,10 +443,15 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         data-fret-busy={working ? 'true' : undefined}
         onKeyUp={(event) => event.stopPropagation()}
         onFocus={() => { if (messages.length === 0) setOpen(true) }}
-        className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-foreground/35 focus:outline-none sm:text-sm"
+        className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base text-foreground placeholder:text-foreground/40 focus:outline-none sm:text-sm"
       />
       <input ref={fileInput} type="file" multiple hidden accept="audio/*,video/*,.zip,.txt,.md,.lrc,.rtf,.docx,.pdf,text/plain,application/pdf" data-testid="fret-attach" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; void attachFiles(files) }} />
-      <button type="button" onClick={() => void send(draft)} disabled={!draft.trim() || working} aria-label="Send" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-primary text-lg font-black text-background transition hover:bg-secondary disabled:opacity-40">↑</button>
+      <button type="button" onClick={() => void send(draft)} disabled={!draft.trim() || working} aria-label="Send" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-base font-black text-background transition hover:bg-secondary disabled:opacity-40">↑</button>
+      {withHead && !open && (
+        <button type="button" onClick={() => setMinimized(true)} aria-label={`Minimize ${ASSISTANT_NAME} bar`} title="Tuck Fret into the corner" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs text-foreground/45 transition hover:bg-foreground/10 hover:text-foreground">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+        </button>
+      )}
     </div>
   )
   const header = (
@@ -462,8 +471,26 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const peek = singing && !open && !studio.recording && !studio.playing && latest?.peek && latest.id > since.current && latest.id !== hidden ? latest : undefined
 
   // A portal keeps the bar fixed to the window even inside a page that animates in (transform).
+  if (minimized && !open) {
+    return createPortal(
+      <button
+        type="button"
+        onClick={() => { setMinimized(false); setOpen(true); setUnread(false) }}
+        aria-label={`Open ${ASSISTANT_NAME}`}
+        className="chat-bar fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-foreground/20 bg-surface/95 py-1.5 pl-2 pr-4 text-xs font-black uppercase tracking-wider text-foreground shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop-blur-md transition hover:border-primary"
+      >
+        <span className="relative">
+          <FretBot mood={mood} size={32} />
+          {unread && <span aria-label="New reply from Fret" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-surface" />}
+        </span>
+        <span>Ask {ASSISTANT_NAME}</span>
+      </button>,
+      document.body,
+    )
+  }
+
   return createPortal(
-    <div className="chat-bar fixed bottom-4 left-1/2 z-50 w-[min(760px,calc(100vw-24px))] -translate-x-1/2">
+    <div className="chat-bar fixed bottom-3 left-1/2 z-50 w-[min(680px,calc(100vw-24px))] -translate-x-1/2">
       {open && (
         <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="mb-3 flex max-h-[min(56dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
           {header}

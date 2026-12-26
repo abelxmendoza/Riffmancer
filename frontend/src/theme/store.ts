@@ -18,9 +18,9 @@ let state: ThemeState = load()
 function load(): ThemeState {
   try {
     const parsed = JSON.parse(window.localStorage.getItem(KEY) ?? 'null') as Partial<ThemeState> | null
-    return { id: getAppTheme(parsed?.id).id, follow: parsed?.follow ?? true }
+    return { id: getAppTheme(parsed?.id).id, follow: parsed?.follow ?? false }
   } catch {
-    return { id: DEFAULT_THEME_ID, follow: true }
+    return { id: DEFAULT_THEME_ID, follow: false }
   }
 }
 

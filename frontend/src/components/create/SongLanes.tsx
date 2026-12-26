@@ -113,7 +113,7 @@ export function SongLanes({ song, section: index, playStep, playAt, onSection, o
         {lanes.map((lane) => {
           const on = section.parts[lane.id]
           return (
-            <li key={lane.id} className={`rounded-2xl border border-foreground/10 bg-background/40 p-3 ${on ? '' : 'opacity-60'}`} data-lane={lane.id}>
+            <li key={lane.id} className={`rounded-2xl border p-3 transition ${on ? 'border-foreground/12 bg-background/50' : 'border-foreground/10 bg-background/25 opacity-80'}`} data-lane={lane.id}>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -121,8 +121,11 @@ export function SongLanes({ song, section: index, playStep, playAt, onSection, o
                   aria-label={`${lane.label} plays in ${lower}`}
                   title={on ? 'Playing here. Tap to mute in this section' : 'Muted here. Tap to bring it back'}
                   onClick={() => onEdit({ type: 'parts', section: position, part: lane.id, on: !on }, `switched parts in ${lower}`)}
-                  className={`h-4 w-4 shrink-0 rounded-full border-2 ${on ? 'border-primary bg-primary' : 'border-foreground/30 bg-transparent'}`}
-                />
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider transition ${on ? 'border-primary/60 bg-primary/15 text-primary' : 'border-foreground/20 bg-surface text-foreground/55 hover:border-foreground/40 hover:text-foreground'}`}
+                >
+                  <span aria-hidden="true" className={`h-2 w-2 rounded-full ${on ? 'bg-primary' : 'bg-foreground/35'}`} />
+                  <span>{on ? 'On' : 'Muted'}</span>
+                </button>
                 <span className="shrink-0 text-sm font-black text-foreground sm:w-28">{lane.label}</span>
                 <button
                   type="button"
@@ -185,8 +188,8 @@ export function SongLanes({ song, section: index, playStep, playAt, onSection, o
               {(lane.id === 'bass' || lane.id === 'lead') && (
                 <div className="mt-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" aria-expanded={openNotes === lane.id} onClick={() => setOpenNotes((open) => (open === lane.id ? undefined : lane.id as LinePart))} className="text-[11px] font-bold text-foreground/55 hover:text-foreground">{openNotes === lane.id ? '▾ Hide the notes' : '▸ Edit the notes'}</button>
-                    <span className="text-[11px] text-foreground/45">
+                    <button type="button" aria-expanded={openNotes === lane.id} onClick={() => setOpenNotes((open) => (open === lane.id ? undefined : lane.id as LinePart))} className="text-xs font-bold text-foreground/75 hover:text-primary">{openNotes === lane.id ? '▾ Hide the notes' : '▸ Edit the notes'}</button>
+                    <span className="text-xs text-foreground/60">
                       {section.notes?.[lane.id] ? `Written by hand (${section.notes[lane.id]!.length} notes).` : lane.id === 'bass' ? 'Follows the chords.' : 'The melody over the chords.'}
                     </span>
                   </div>

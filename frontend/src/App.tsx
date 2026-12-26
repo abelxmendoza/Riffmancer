@@ -1,29 +1,32 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AddAudio } from './components/audio/AddAudio'
 import { FretChat } from './components/assistant/FretChat'
 import { PilotOverlay } from './components/assistant/PilotOverlay'
 import { Landing } from './components/Landing'
 import { NavBar } from './components/NavBar'
 import { useRoute } from './lib/route'
-import { Studio } from './components/studio/Studio'
-import { Player } from './components/player/Player'
-import { CreateScreen } from './components/create/CreateScreen'
-import { RiffLab } from './components/riff/RiffLab'
-import { LiveMode } from './components/live/LiveMode'
-import { InstrumentsPage } from './components/instruments/InstrumentsPage'
-import { Library } from './components/library/Library'
 import { BuildBanner } from './components/BuildBanner'
-import { BuildStatus } from './components/BuildStatus'
-import { LyricSheet } from './components/lyrics/LyricSheet'
-import { LearnScreen } from './components/learn/LearnScreen'
-import { lazy, Suspense, useEffect, useState } from 'react'
 import { GuestFret } from './components/assistant/GuestFret'
 import { onOpenAiSession } from './agent/session'
 import { onOpenMixCheck } from './mix/tracks'
 import { DawDialog } from './components/ui/Daws'
-import { PracticePage } from './components/practice/PracticePage'
+
+const Studio = lazy(() => import('./components/studio/Studio').then((m) => ({ default: m.Studio })))
+const Player = lazy(() => import('./components/player/Player').then((m) => ({ default: m.Player })))
+const CreateScreen = lazy(() => import('./components/create/CreateScreen').then((m) => ({ default: m.CreateScreen })))
+const RiffLab = lazy(() => import('./components/riff/RiffLab').then((m) => ({ default: m.RiffLab })))
+const LiveMode = lazy(() => import('./components/live/LiveMode').then((m) => ({ default: m.LiveMode })))
+const InstrumentsPage = lazy(() => import('./components/instruments/InstrumentsPage').then((m) => ({ default: m.InstrumentsPage })))
+const Library = lazy(() => import('./components/library/Library').then((m) => ({ default: m.Library })))
+const BuildStatus = lazy(() => import('./components/BuildStatus').then((m) => ({ default: m.BuildStatus })))
+const LyricSheet = lazy(() => import('./components/lyrics/LyricSheet').then((m) => ({ default: m.LyricSheet })))
+const LearnScreen = lazy(() => import('./components/learn/LearnScreen').then((m) => ({ default: m.LearnScreen })))
+const PracticePage = lazy(() => import('./components/practice/PracticePage').then((m) => ({ default: m.PracticePage })))
 
 const MixCheck = lazy(() => import('./components/ui/MixCheck'))
 const AiSession = lazy(() => import('./components/ui/AiSession'))
+
+const PAGE_FALLBACK = <p role="status" className="py-20 text-center text-sm font-bold text-foreground/55">Loading…</p>
 
 /** Loaded the first time someone asks for them, from any page. */
 function Dialogs() {
@@ -46,23 +49,28 @@ function Dialogs() {
  */
 export default function App() {
   const route = useRoute()
+  useEffect(() => {
+    window.scrollTo?.(0, 0)
+  }, [route])
   return (
     <div className="grain min-h-screen text-foreground">
       <NavBar route={route} />
       <BuildBanner onStatusPage={route === 'status'} />
       <div key={route} className={`page-enter mx-auto max-w-[1500px] p-4 sm:p-6 pb-32 sm:pb-32`}>
-        {route === 'home' && <Landing />}
-        {route === 'create' && <CreateScreen />}
-        {route === 'riff' && <RiffLab />}
-        {route === 'learn' && <LearnScreen />}
-        {route === 'lyrics' && <LyricSheet />}
-        {route === 'studio' && <Studio />}
-        {route === 'player' && <Player />}
-        {route === 'live' && <LiveMode />}
-        {route === 'practice' && <PracticePage />}
-        {route === 'instruments' && <InstrumentsPage />}
-        {route === 'library' && <Library />}
-        {route === 'status' && <BuildStatus />}
+        <Suspense fallback={PAGE_FALLBACK}>
+          {route === 'home' && <Landing />}
+          {route === 'create' && <CreateScreen />}
+          {route === 'riff' && <RiffLab />}
+          {route === 'learn' && <LearnScreen />}
+          {route === 'lyrics' && <LyricSheet />}
+          {route === 'studio' && <Studio />}
+          {route === 'player' && <Player />}
+          {route === 'live' && <LiveMode />}
+          {route === 'practice' && <PracticePage />}
+          {route === 'instruments' && <InstrumentsPage />}
+          {route === 'library' && <Library />}
+          {route === 'status' && <BuildStatus />}
+        </Suspense>
       </div>
       {route !== 'create' && route !== 'riff' && <FretChat route={route} />}
       <AddAudio />

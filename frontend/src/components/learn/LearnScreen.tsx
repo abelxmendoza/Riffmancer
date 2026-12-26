@@ -72,21 +72,23 @@ export function LearnScreen() {
   if (song && !other) return <SongLearn key={song.id} song={song} onWords={async (words) => setSong(await giveWords(song, words))} onOther={() => setOther(true)} />
   if (song === undefined) return <p role="status" className="py-20 text-center text-foreground/65">Opening your song…</p>
   return (
-    <section aria-label="Learn a song" className="mx-auto max-w-3xl space-y-7 py-6">
-      <div className="h-48 overflow-hidden rounded-3xl bg-surface sm:h-64"><LearnArt /></div>
+    <section aria-label="Learn a song" className="mx-auto max-w-3xl space-y-5 py-2 sm:py-4">
+      <div className="h-36 overflow-hidden rounded-3xl border border-foreground/10 bg-surface sm:h-44"><LearnArt /></div>
       <div>
         <h1 className={PAGE_TITLE}>Learn it with your band</h1>
-        <p className="mt-3 max-w-xl text-base leading-7 text-foreground/70">Drop in a Suno song’s stems and pick your instrument. You get tab or notes that follow the real track, slow it down, loop the hard part, then turn the recorded player off and take over.</p>
+        <p className="mt-2 max-w-xl text-base leading-6 text-foreground/75">Drop in a Suno song’s stems and pick your instrument. You get tab or notes that follow the real track, slow it down, loop the hard part, then turn the recorded player off and take over.</p>
       </div>
       <div onDragOver={(event) => { event.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(event) => { event.preventDefault(); setOver(false); void take(Array.from(event.dataTransfer.files)) }}
-        className={`rounded-3xl border-2 border-dashed px-6 py-10 ${over ? 'border-primary bg-primary/10' : 'border-foreground/20'}`}>
+        className={`rounded-3xl border-2 border-dashed px-6 py-7 transition ${over ? 'border-primary bg-primary/10' : 'border-foreground/20 hover:border-foreground/35'}`}>
         <button type="button" onClick={() => picker.current?.click()} className="btn-primary">Choose the stems</button>
-        <span className="ml-4 text-sm text-foreground/60">or drop the zip here</span>
+        <span className="ml-4 text-sm text-foreground/65">or drop the zip here</span>
         <input ref={picker} type="file" multiple hidden data-testid="learn-files" accept=".zip,.txt,.lrc,audio/*,.wav,.mp3,.m4a,.flac,.ogg" onChange={(event) => { const list = Array.from(event.target.files ?? []); event.target.value = ''; void take(list) }} />
       </div>
       {problem && <p role="alert" className="text-amber-300">{problem}</p>}
-      <SampleButton onReady={(ready) => { setSong(ready); setOther(false) }} where="learn" />
-      <SunoLinks />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <SampleButton onReady={(ready) => { setSong(ready); setOther(false) }} where="learn" />
+        <SunoLinks />
+      </div>
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold">
         {song && <button type="button" onClick={() => setOther(false)} className="min-h-10 text-primary underline underline-offset-4">Back to {song.title}</button>}
         {hasFretSong && <button type="button" onClick={() => setFret(true)} className="min-h-10 text-primary underline underline-offset-4">Learn the bass of the song Fret wrote</button>}

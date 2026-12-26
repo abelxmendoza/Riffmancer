@@ -75,7 +75,7 @@ export function SongCard(props: SongCardProps) {
     <section aria-label="Song map" className="rounded-3xl border border-foreground/10 bg-surface p-4 sm:p-5">
       <p className="truncate text-[11px] text-foreground/50" title={band}>{props.loadingSounds ? 'Loading the instruments…' : band} · {formatDuration(song)}</p>
 
-      <div className="mt-2 flex gap-1" role="group" aria-label="Song parts">
+      <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Song parts">
         {song.sections.map((section, index) => {
           const current = position?.sectionIndex === index
           const progress = current && position ? (position.barInSection * 16 + position.step + 1) / (section.bars * 16) : 0
@@ -87,11 +87,11 @@ export function SongCard(props: SongCardProps) {
               style={{ flexGrow: section.bars, flexBasis: 0 }}
               aria-pressed={selectedIndex === index}
               aria-label={`${sectionName(song, index)}, ${section.bars} bars`}
-              className={`relative h-14 min-w-0 overflow-hidden rounded-xl border px-1.5 text-left transition ${KIND_COLORS[section.kind]} ${selectedIndex === index ? 'ring-2 ring-foreground' : 'hover:brightness-125'}`}
+              className={`relative h-14 min-w-[4.75rem] overflow-hidden rounded-xl border px-2 text-left transition ${KIND_COLORS[section.kind]} ${selectedIndex === index ? 'ring-2 ring-foreground' : 'hover:brightness-125'}`}
             >
               {current && <span className="absolute inset-y-0 left-0 bg-foreground/15" style={{ width: `${progress * 100}%` }} />}
-              <span className="relative block truncate text-[11px] font-black uppercase tracking-wide text-foreground/85"><span className="sm:hidden">{shortName(song, index)}</span><span className="hidden sm:inline">{sectionName(song, index)}</span></span>
-              <span className="relative hidden truncate font-mono text-[10px] text-foreground/50 sm:block">{section.bars} bars{loopSection === index ? ' · loop' : ''}</span>
+              <span className="relative block truncate text-[11px] font-black uppercase tracking-wide text-foreground/90"><span className="sm:hidden">{shortName(song, index)}</span><span className="hidden sm:inline">{sectionName(song, index)}</span></span>
+              <span className="relative hidden truncate font-mono text-[10px] text-foreground/60 sm:block">{section.bars} bars{loopSection === index ? ' · loop' : ''}</span>
               <span className="relative mt-0.5 flex gap-0.5" aria-hidden="true">
                 {Array.from({ length: section.energy }, (_, dot) => <span key={dot} className="h-1 w-1 rounded-full bg-foreground/60" />)}
               </span>
@@ -134,9 +134,9 @@ export function SongCard(props: SongCardProps) {
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-foreground/10 pt-3">
         <button type="button" onClick={props.onUndo} disabled={history.index <= 0} className="rounded-full px-3 py-1.5 text-xs font-bold text-foreground/60 hover:bg-foreground/5 hover:text-foreground disabled:opacity-30">↶ Undo</button>
         <button type="button" onClick={props.onRedo} disabled={history.index >= history.versions.length - 1} className="rounded-full px-3 py-1.5 text-xs font-bold text-foreground/60 hover:bg-foreground/5 hover:text-foreground disabled:opacity-30">↷ Redo</button>
-        <label className="order-last min-w-0 basis-full sm:order-none sm:basis-0 sm:flex-1">
+        <label className="order-last min-w-[11rem] basis-full sm:order-none sm:basis-auto sm:flex-1">
           <span className="sr-only">Versions</span>
-          <select value={history.index} onChange={(event) => props.onVersion(Number(event.target.value))} className="w-full truncate rounded-full border border-foreground/10 bg-background px-3 py-1.5 text-xs text-foreground/75">
+          <select value={history.index} onChange={(event) => props.onVersion(Number(event.target.value))} className="w-full rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-xs text-foreground/85">
             {history.versions.map((version, index) => (
               <option key={`${version.at}-${index}`} value={index}>v{index + 1} · {version.note}</option>
             )).reverse()}
