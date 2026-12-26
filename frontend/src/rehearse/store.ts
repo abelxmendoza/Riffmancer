@@ -14,7 +14,7 @@ export interface RehearsalSong {
   files: File[]
 }
 
-export interface SavedPart { notes?: TimedNote[]; hits?: DrumHit[]; tuning?: string; edited?: boolean; /** Its octaves were checked against the sound (parts.ts, checkOctaves). */ octaves?: boolean }
+export interface SavedPart { notes?: TimedNote[]; hits?: DrumHit[]; tuning?: string; edited?: boolean; /** Its octaves were checked against the sound (parts.ts, checkOctaves). */ octaves?: boolean; /** Its notes were lined up with what was really struck (attacks.ts). */ struck?: boolean }
 export interface SavedGrid { beats: number[]; downbeat: number; /** Bar 1 was put there by hand, so no estimate may move it. */ moved?: boolean; bpm?: number; root?: number; scale?: string }
 
 let store: UseStore | undefined

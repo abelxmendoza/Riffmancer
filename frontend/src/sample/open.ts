@@ -8,7 +8,7 @@ import type { SongSpec } from '../song/spec'
 
 /** Puts the checked parts and beats where Learn looks for them, so nothing has to be read again. */
 export async function keepSampleParts(song: SampleSong): Promise<void> {
-  for (const [name, part] of Object.entries(song.parts)) await savePart(name, part)
+  for (const [name, part] of Object.entries(song.parts)) await savePart(name, { ...part, struck: true })
   await saveGrid(song.grid)
 }
 

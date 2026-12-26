@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bassUnderBeats, findDownbeat, onsetBands, trackBeats } from '../../rehearse/beats'
 import { DRUMS, readDrums, type DrumHit } from '../../rehearse/drums'
 import { drumPaper, keyText, noteName, notesPaper, partMidi, tabPaper, type PaperInfo } from '../../rehearse/paper'
-import { checkOctaves, nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
+import { nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
 import { analyzeSong } from '../../song/listen'
-import { lowTuning, readPart } from '../../rehearse/readPart'
+import { findChords, type ChordSpan } from '../../rehearse/chords'
+import { SAMPLE_TITLE } from '../../sample/sample'
+import { readPart, refresh } from '../../rehearse/readPart'
 import { myVoice } from '../../rehearse/voice'
 import { RehearsalPlayer, type Fader } from '../../rehearse/player'
 import { addInto, decodeMono, listStems, playingSeconds, RATE, threeTracks, type StemSource } from '../../rehearse/stems'
@@ -39,6 +41,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
   const [parts, setParts] = useState<PartInfo[]>([])
   const [part, setPart] = useState<PartInfo>()
   const [grid, setGrid] = useState<SavedGrid>({ beats: [], downbeat: 0 })
+  const [chords, setChords] = useState<ChordSpan[]>([])
   const [saved, setSaved] = useState<SavedPart>()
   const [busy, setBusy] = useState<string>()
   const [reading, setReading] = useState<number>()
@@ -105,6 +108,10 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         const order = ['Bass', 'Guitar', 'Drums', 'Keys', 'Synth']
         const real = found.filter((item) => item.seconds >= 8).map((item) => item.info).sort((a, b) => ((order.indexOf(a.name) + 99) % 99) - ((order.indexOf(b.name) + 99) % 99))
         if (!real.length) throw new Error('Those stems are nearly silent, so there is nothing to learn from them.')
+        // Drums would blur the harmony, so the chords come from everyone else.
+        const tuned = new Float32Array(band.current)
+        if (pulse) for (let i = 0; i < Math.min(tuned.length, pulse.length); i++) tuned[i] -= pulse[i]
+        setChords(findChords(tuned, RATE, known.beats, known.downbeat))
         setGrid(known)
         setStems(list)
         setParts(real)
@@ -182,11 +189,10 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         const before = await loadPart(part.name)
         if (!current()) return
         if (before) {
-          // A bass read before octaves were checked gets checked now. Anything changed by hand is left alone.
-          const old = part.kind === 'bass' && before.notes && !before.edited && !before.octaves
-          const kept = old ? { ...before, notes: checkOctaves(before.notes!, samples, RATE), octaves: true } : before
-          if (old && kept.notes!.length) kept.tuning = lowTuning(kept.notes!, 'bass')
-          setSaved(kept); if (old) void savePart(part.name, kept)
+          // The sample song's parts were checked by hand, so they stay as they came.
+          const better = song.title === SAMPLE_TITLE ? undefined : await refresh(part, before, samples)
+          if (!current()) return
+          setSaved(better ?? before); if (better) void savePart(part.name, better)
           return
         }
         setReading(0)
@@ -258,9 +264,9 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
   }, [toggle])
 
   const keyRoot = song.root ?? grid.root
-  const info: PaperInfo = { title: song.title, part: part?.name ?? '', bpm: song.bpm ?? grid.bpm, key: keyRoot === undefined ? undefined : keyText(keyRoot, song.scale ?? grid.scale), beats: grid.beats, downbeat: grid.downbeat, sections }
+  const info: PaperInfo = { title: song.title, part: part?.name ?? '', bpm: song.bpm ?? grid.bpm, key: keyRoot === undefined ? undefined : keyText(keyRoot, song.scale ?? grid.scale), beats: grid.beats, downbeat: grid.downbeat, sections, chords }
   const fileName = `${song.title} - ${part?.name ?? 'part'}`.replace(/[^\p{L}\p{N}\s._-]/gu, '')
-  const paper = () => (saved?.hits ? drumPaper(info, saved.hits) : frets ? tabPaper(info, frets, tuning) : notesPaper(info, saved?.notes ?? []))
+  const paper = () => (saved?.hits ? drumPaper({ ...info, chords: undefined }, saved.hits) : frets ? tabPaper(info, frets, tuning) : notesPaper(info, saved?.notes ?? []))
   const print = () => {
     const sheet = window.open('', '_blank')
     if (!sheet) { setError('The browser blocked the print page. Allow pop-ups, or save the part instead.'); return }
@@ -297,7 +303,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
       {error && <p role="alert" className="rounded-2xl border border-red-400/40 bg-red-500/10 px-5 py-3 text-foreground">{error}</p>}
 
       <div className="relative overflow-hidden rounded-3xl bg-foreground/[0.04] px-3 py-4 sm:px-5">
-        <PartHighway frets={frets} tuning={tuning} notes={frets ? undefined : saved?.notes} hits={saved?.hits} beats={grid.beats} downbeat={grid.downbeat} loop={looping === undefined ? undefined : sections[looping] && { start: sections[looping].time, end: sections[looping].end }} selected={selected} getPosition={() => player.current?.position ?? 0} onPick={playing ? undefined : setSelected} />
+        <PartHighway frets={frets} tuning={tuning} notes={frets ? undefined : saved?.notes} hits={saved?.hits} chords={part?.kind === 'drums' ? undefined : chords} beats={grid.beats} downbeat={grid.downbeat} loop={looping === undefined ? undefined : sections[looping] && { start: sections[looping].time, end: sections[looping].end }} selected={selected} getPosition={() => player.current?.position ?? 0} onPick={playing ? undefined : setSelected} />
         {(busy || reading !== undefined || empty) && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center" role="status">
             <div className="rounded-2xl bg-surface px-6 py-4 shadow-2xl">

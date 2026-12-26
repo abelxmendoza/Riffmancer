@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { NOTE_NAMES } from '../../beatmaker/theory'
 import { DRUMS, type DrumHit } from '../../rehearse/drums'
+import { chordName, type ChordSpan } from '../../rehearse/chords'
 import { noteName } from '../../rehearse/paper'
 import type { FretNote, TimedNote } from '../../rehearse/parts'
 import type { Tuning } from '../../riff/tab'
@@ -11,6 +12,8 @@ interface PartHighwayProps {
   tuning?: Tuning
   notes?: TimedNote[]
   hits?: DrumHit[]
+  /** What the whole band is playing, named above the lane. */
+  chords?: ChordSpan[]
   beats: number[]
   downbeat: number
   loop?: { start: number; end: number }
@@ -42,7 +45,7 @@ export function PartHighway(props: PartHighwayProps) {
       if (count++ % 60 === 0) theme = { ink: color('--color-foreground', '#fff'), hot: color('--color-primary', '#A3E635'), paper: color('--color-background', '#111') }
       const ctx = canvas.getContext('2d')
       if (!ctx) return
-      const { frets, tuning, notes, hits, beats, downbeat, loop, selected, getPosition } = live.current
+      const { frets, tuning, notes, hits, chords, beats, downbeat, loop, selected, getPosition } = live.current
       const ratio = window.devicePixelRatio || 1
       const width = canvas.clientWidth, height = canvas.clientHeight
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) { canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio) }
@@ -52,7 +55,7 @@ export function PartHighway(props: PartHighwayProps) {
       const line = Math.min(width * 0.24, 230)
       const speed = (width - line) / (width < 600 ? 1.5 : 3.4)
       const x = (time: number) => line + (time - at) * speed
-      const top = 34, bottom = height - 14
+      const top = chords?.length ? 58 : 34, bottom = height - 14
 
       // Bars and beats
       ctx.textBaseline = 'middle'
@@ -63,7 +66,19 @@ export function PartHighway(props: PartHighwayProps) {
         ctx.globalAlpha = one ? 0.4 : 0.12
         ctx.fillStyle = theme.ink
         ctx.fillRect(left, top - 10, one ? 2 : 1, bottom - top + 20)
-        if (one) { ctx.globalAlpha = 0.55; ctx.font = '600 13px Inter, system-ui, sans-serif'; ctx.fillText(String(Math.floor((index - downbeat) / 4) + 1 + (downbeat ? 1 : 0)), left + 6, 14) }
+        if (one) { ctx.globalAlpha = 0.55; ctx.font = '600 13px Inter, system-ui, sans-serif'; ctx.fillText(String(Math.floor((index - downbeat) / 4) + 1 + (downbeat ? 1 : 0)), left + 6, 12) }
+      })
+      // A chord's name waits at the left edge while the chord lasts, and makes way for the next one.
+      chords?.forEach((chord, index) => {
+        const name = chordName(chord), next = chords[index + 1]
+        ctx.font = '800 19px Inter, system-ui, sans-serif'
+        const room = ctx.measureText(name).width + 10
+        const left = Math.min(Math.max(LABELS + 6, x(chord.start) + 6), x(next?.start ?? chord.end) - room)
+        if (left < LABELS - room || left > width) return
+        const now = at >= chord.start && at < chord.end
+        ctx.globalAlpha = left < LABELS ? Math.max(0, 1 - (LABELS - left) / room) : now ? 1 : 0.8
+        ctx.fillStyle = now ? theme.hot : theme.ink
+        ctx.fillText(name, left, 35)
       })
       if (loop) { ctx.globalAlpha = 0.1; ctx.fillStyle = theme.hot; ctx.fillRect(Math.max(LABELS, x(loop.start)), top - 10, Math.max(0, x(loop.end) - Math.max(LABELS, x(loop.start))), bottom - top + 20) }
 
