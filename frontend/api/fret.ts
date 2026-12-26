@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { ASSISTANT_NAME } from '../src/assistant/persona'
+import { ASSISTANT_NAME } from '../src/assistant/persona.js'
 import type { SongEdit } from '../src/song/edit'
-import { editFromToolCall, SONG_TOOLS } from '../src/song/tools'
+import { editFromToolCall, SONG_TOOLS } from '../src/song/tools.js'
 
 /**
  * Fret's live producer brain, deployed as a Vercel function at /api/fret.

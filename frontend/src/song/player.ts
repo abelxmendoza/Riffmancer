@@ -1,11 +1,11 @@
 import type { Tick } from '../beatmaker/conductor'
-import { getGenre } from '../beatmaker/genres'
-import { bassNoteFor, chordNotesFor, eventsForStep, holdLength, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from '../beatmaker/pattern'
-import { scaleStepToMidi } from '../beatmaker/theory'
-import { getAmp, getGuitarTuning, GUITAR_TUNINGS, onTheNeck, voiceGuitarChord } from './guitar'
+import { getGenre } from '../beatmaker/genres/index.js'
+import { bassNoteFor, chordNotesFor, eventsForStep, holdLength, parseDrumPattern, STEPS, type BandEvent, type DrumGrid } from '../beatmaker/pattern.js'
+import { scaleStepToMidi } from '../beatmaker/theory.js'
+import { getAmp, getGuitarTuning, GUITAR_TUNINGS, onTheNeck, voiceGuitarChord } from './guitar.js'
 import type { Tuning } from '../riff/tab'
-import { riffHit, riffNotes, riffRoot } from './metalRiffs'
-import { sectionAtBar, sectionStarts, totalBars, type HandNote, type LinePart, type PartLine, type Section, type SongSpec } from './spec'
+import { riffHit, riffNotes, riffRoot } from './metalRiffs.js'
+import { sectionAtBar, sectionStarts, totalBars, type HandNote, type LinePart, type PartLine, type Section, type SongSpec } from './spec.js'
 
 export interface SongTick extends Tick {
   sectionIndex: number

@@ -1,4 +1,4 @@
-import { DRUM_LABELS, DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types'
+import { DRUM_LABELS, DRUM_VOICES, type DrumVoice } from '../beatmaker/genres/types.js'
 
 /**
  * Real recorded drum hits from Freesound (freesound.org) that replace a synthesized drum.

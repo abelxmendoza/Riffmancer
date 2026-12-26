@@ -2,7 +2,7 @@ import type { VoiceNote } from './voiceNotes'
 import type { VocalMatch } from './analysis/vocalMatch'
 import { defaultPresetFor, type VocalChain } from './presets'
 import { cutClips } from './bestLines'
-import { addInstrumentalTrack, armedTrack, createProject, emptyLyrics, updateTrack, type LyricsGuideSettings, type StudioProject } from './project'
+import { activeTake, addInstrumentalTrack, armedTrack, createProject, emptyLyrics, updateTrack, type LyricsGuideSettings, type StudioProject } from './project'
 
 /**
  * Sing mode: a Studio session set up for replacing a finished song's AI singer with your own voice.
@@ -11,6 +11,12 @@ import { addInstrumentalTrack, armedTrack, createProject, emptyLyrics, updateTra
 
 /** Everything that shapes the finished song. The AI singer is left out: it's never in the export. */
 export const mixParts = (project: StudioProject): unknown[] => [...project.tracks.filter((track) => track.id !== project.sing?.guideId), project.master, project.masterVolume]
+
+/** How long Suno's own files are, in seconds, so your vocal can be saved exactly as long. */
+export function songSeconds(project: StudioProject): number | undefined {
+  const clip = [project.sing?.guideId, project.sing?.backingId].map((id) => id && project.tracks.find((track) => track.id === id)?.clips[0]).find(Boolean)
+  return clip ? activeTake(clip).duration : undefined
+}
 
 /** Whether the downloaded song still matches what's in the project. */
 export const sameParts = (saved: unknown[] | undefined, now: unknown[]) => Boolean(saved) && saved!.length === now.length && saved!.every((part, index) => part === now[index])

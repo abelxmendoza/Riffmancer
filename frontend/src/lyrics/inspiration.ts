@@ -1,5 +1,5 @@
-import { analyzeLyrics, SENSORY, STOP } from './analyze'
-import { cleanWord, RHYME_ORDER, type Dict, type RhymeType } from './words'
+import { analyzeLyrics, SENSORY, STOP } from './analyze.js'
+import { cleanWord, RHYME_ORDER, type Dict, type RhymeType } from './words.js'
 
 /**
  * Lyric inspiration from other artists: the server (api/inspiration.ts) finds songs with Firecrawl

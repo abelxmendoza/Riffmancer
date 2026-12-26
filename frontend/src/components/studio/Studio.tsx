@@ -53,7 +53,7 @@ import { rehearse } from '../../rehearse/open'
 import { findSources } from '../../studio/sources'
 import { cleanTitle, signedName } from '../../studio/signature'
 import { doneWithLocalSong, fetchLocalSong } from '../../studio/localSong'
-import { createSingProject, easeCopiedChain, mixParts, sameParts, voiceTrack } from '../../studio/singMode'
+import { createSingProject, easeCopiedChain, mixParts, sameParts, songSeconds, voiceTrack } from '../../studio/singMode'
 import { readSunoFiles } from '../../studio/sunoImport'
 import { readTimedLyrics } from '../../studio/lyrics'
 import { notesFromVoice } from '../../studio/voiceNotes'
@@ -74,6 +74,8 @@ const takesNow = (track: Track) => ({ trackId: track.id, clips: track.clips, pas
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
 import type { LyricsGuideSettings } from '../../studio/project'
+import { likeSunoStems } from '../../studio/backToSuno'
+import { BackToSuno } from './BackToSuno'
 import { applyAutomationAsk } from '../../studio/automation'
 
 /** Before the beat has been heard: E minor for the heavy genres, A minor otherwise, a low voice. */
@@ -525,6 +527,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const mixModule = useRef<Promise<MixModule> | undefined>(undefined)
   // A song set up before its files were kept: ask for them once.
   const [needStems, setNeedStems] = useState(false)
+  // The steps for Suno Studio, with the name of the vocal that was just saved.
+  const [backToSuno, setBackToSuno] = useState<{ file?: string }>()
   const exportAudio = useCallback(async (what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal' | 'sunoPack' | 'songFile') => {
     setError(undefined)
     try {
@@ -552,7 +556,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
         const blob = await sunoPack(cleanTitle(current.name), await openSources(sources), async (like) => (await mix.exportVocal(current, engine.buffers, false, like)).blob, setBusy)
         mix.download(blob, signedName(current.name, 'suno-pack'))
         setNeedStems(false)
-        setNotice('Saved the pack. Unzip it, then drag all its files into Suno Studio together.')
+        setNotice('Saved the zip. Your vocal is in it, with Suno’s own stems.')
         return
       }
       setBusy(what === 'mix' ? 'Rendering the mix…' : what === 'vocal' || what === 'dryVocal' ? 'Rendering your vocal…' : what === 'dawPack' ? 'Building DAW export pack…' : 'Rendering stems…')
@@ -562,12 +566,13 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       const result = what === 'mix'
         ? await mix.exportMix(guideId ? updateTrack(projectRef.current, guideId, { mute: true }) : projectRef.current, engine.buffers)
         : what === 'vocal' || what === 'dryVocal'
-          ? await mix.exportVocal(projectRef.current, engine.buffers, what === 'dryVocal')
+          ? await mix.exportVocal(projectRef.current, engine.buffers, what === 'dryVocal', what === 'vocal' && viewRef.current === 'sing' ? likeSunoStems(songSeconds(projectRef.current)) : undefined)
         : what === 'dawPack'
           ? await (await import('../../export/engine/dawPackAudio')).exportStudioDawPack(projectRef.current, engine.buffers, (done, total) => setBusy(`Building DAW export pack… ${done}/${total}`))
           : await mix.exportStems(projectRef.current, engine.buffers, (done, total) => setBusy(`Rendering stems… ${done}/${total}`))
       mix.download(result.blob, result.name)
       if (viewRef.current === 'sing' && what === 'mix') setExportedMix(parts)
+      if (viewRef.current === 'sing' && what === 'vocal') setBackToSuno({ file: result.name })
       setNotice(`Exported ${result.name}.`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Export failed.')
@@ -1541,11 +1546,12 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     <>
       {needStems && (
         <div role="alert" className="flex flex-wrap items-center gap-4 rounded-2xl bg-primary/10 px-5 py-4">
-          <p className="min-w-0 flex-1 basis-72 leading-7 text-foreground">This song was set up before Riffmancer kept Suno’s own files. Add its stems zip once, and it can go back to Suno.</p>
+          <p className="min-w-0 flex-1 basis-72 leading-7 text-foreground">This song was set up before Riffmancer kept Suno’s own files. Add its stems zip once, and they can be saved with your vocal.</p>
           <label className="btn-primary cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2">Add the stems<input type="file" multiple accept=".zip,audio/*" className="sr-only" data-testid="add-stems" onChange={(event) => { const files = [...(event.target.files ?? [])]; if (files.length) { setNeedStems(false); void saveSources(projectRef.current.id, files).then(() => exportAudio('sunoPack')) } }} /></label>
           <button type="button" onClick={() => setNeedStems(false)} className="min-h-11 text-sm font-bold text-foreground/70 hover:text-foreground">Not now</button>
         </div>
       )}
+      {backToSuno && view === 'sing' && project.sing && !settingUp && <BackToSuno file={backToSuno.file} onClosed={() => setBackToSuno(undefined)} />}
       {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
       {(busy || notice) && <div role="status" className={view === 'sing' && project.sing && !settingUp ? 'pointer-events-none fixed inset-x-4 top-3 z-[60] mx-auto w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-background shadow-2xl' : 'rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary'}>{busy ?? notice}</div>}
     </>
@@ -1583,6 +1589,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             canUndo={undoTakes.length > 0}
             undoIsFix={Boolean(undoTakes.at(-1)?.sound)}
             exported={sameParts(exportedMix, mixParts(project))}
+            onBackToSuno={() => setBackToSuno({})}
             getPosition={getPosition}
             getPitch={getPitch}
             onTogglePlay={togglePlay}

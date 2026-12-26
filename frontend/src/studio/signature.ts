@@ -15,7 +15,7 @@ export const signedName = (title: string, what: 'song' | 'my-vocal' | 'my-vocal-
     song: `${name} (Riffmancer).wav`,
     'my-vocal': `${name} (Riffmancer) - My Vocal.wav`,
     'my-vocal-dry': `${name} (Riffmancer) - My Vocal no effects.wav`,
-    'suno-pack': `${name} (Riffmancer) for Suno Studio.zip`,
+    'suno-pack': `${name} (Riffmancer) - Vocal and stems.zip`,
     stems: `${name} (Riffmancer) stems.zip`,
     'song-file': `${name}.riffmancer`,
   }[what]

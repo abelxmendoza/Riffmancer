@@ -1,11 +1,11 @@
 import type { BassRig } from './bassRig'
 import type { MixPart, SynthPart } from '../beatmaker/engine/types'
 import type { SongMix } from '../mix/plan'
-import { DRUM_VOICES, type DrumPatternText, type KitPatch, type SynthPatch } from '../beatmaker/genres'
-import { SCALES, type ScaleName } from '../beatmaker/theory'
+import { DRUM_VOICES, type DrumPatternText, type KitPatch, type SynthPatch } from '../beatmaker/genres/index.js'
+import { SCALES, type ScaleName } from '../beatmaker/theory.js'
 import type { SongSamples } from './samples'
 import type { GuitarSetup } from './guitar'
-import { RIFF_PATTERN } from './metalRiffs'
+import { RIFF_PATTERN } from './metalRiffs.js'
 
 /**
  * A whole song as plain data. Fret writes and edits it, the player reads it, and it is saved

@@ -50,6 +50,12 @@ describe('going back to Suno', () => {
     // Same length and rate as the stems, so Studio has nothing to stretch.
     expect(like).toEqual({ rate: 48000, seconds: 2 })
   })
+  it('tells people to add only the vocal in Suno Studio', async () => {
+    const pack = await sunoPack('Niebla', await openSources([zip()]), async () => new Blob([wav(2)]), quiet)
+    const note = new TextDecoder().decode(unzipSync(new Uint8Array(await pack.arrayBuffer()))['Read me first.txt'])
+    expect(note).toContain('add only your vocal')
+    expect(note).toContain('4. Click your vocal once')
+  })
   it('says so when there are no stems', async () => {
     expect(sortForSuno(await openSources([new File([wav()], 'Niebla - With Vocals.wav')])).stems).toEqual([])
     await expect(sunoPack('Niebla', [], async () => new Blob(), quiet)).rejects.toThrow('stems')

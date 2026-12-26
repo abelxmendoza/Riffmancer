@@ -1,6 +1,6 @@
-import { kit, patch } from './patches'
+import { kit, patch } from './patches.js'
 import type { GenreDefinition } from './types'
-import { variationLibrary } from './variations'
+import { variationLibrary } from './variations.js'
 
 export const postPunk: GenreDefinition = {
   id: 'post-punk',

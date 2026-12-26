@@ -5,9 +5,9 @@
  * something gets tested or built, change or remove its line, and drop "Just added" items once they're old.
  */
 
-export const STATUS_UPDATED = '2026-12-24'
+export const STATUS_UPDATED = '2026-12-25'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-24e'
+export const STATUS_VERSION = '2026-12-25a'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -46,7 +46,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
       { title: 'Real songs', detail: 'One real Suno song has been through Sing and Learn. Everything else was tested on computer-made audio.' },
       { title: 'Anything Fret works out by ear', detail: 'Tempo, key, notes, tabs, lyric timing, pitch and copied sounds are estimates. Trust your ears over his.' },
       { title: 'How it sounds', detail: 'Instruments, amps, drums and effects haven\'t been balanced by ear yet.' },
-      { title: 'Exports', detail: 'The DAW pack (WAV, MIDI and lyrics) hasn\'t been opened in a real DAW yet.' },
+      { title: 'Exports', detail: 'Your vocal lines up in Suno Studio, checked with a test file, not a real voice. The DAW pack hasn’t been opened in a real DAW yet.' },
     ],
   },
   {

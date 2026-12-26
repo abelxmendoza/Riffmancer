@@ -1,4 +1,4 @@
-import { inScale, NOTE_NAMES, SCALES, snapToScale, type ScaleName } from '../beatmaker/theory'
+import { inScale, NOTE_NAMES, SCALES, snapToScale, type ScaleName } from '../beatmaker/theory.js'
 
 /**
  * A riff as notes on a 16th-note grid, and the clean-up that gets it there from a raw

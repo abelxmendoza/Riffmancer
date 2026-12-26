@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { LIVE_SYSTEM_PROMPT } from '../src/assistant/persona'
+import { LIVE_SYSTEM_PROMPT } from '../src/assistant/persona.js'
 
 /**
  * Optional live AI for Fret, deployed as a Vercel function at /api/chat.

@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { ASSISTANT_NAME } from '../src/assistant/persona'
-import { PILOT_TOOLS, pilotActionFromToolCall, type PilotStep } from '../src/assistant/pilot/tools'
+import { ASSISTANT_NAME } from '../src/assistant/persona.js'
+import { PILOT_TOOLS, pilotActionFromToolCall, type PilotStep } from '../src/assistant/pilot/tools.js'
 
 /**
  * Fret driving the app, deployed as a Vercel function at /api/pilot. The browser sends the

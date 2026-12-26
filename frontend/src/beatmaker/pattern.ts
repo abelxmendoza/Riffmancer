@@ -1,5 +1,5 @@
-import { DRUM_VOICES, type DrumPatternText, type DrumVoice, type GenreDefinition } from './genres'
-import { buildChord, degreeRoot, scaleStepToMidi, type ScaleName } from './theory'
+import { DRUM_VOICES, type DrumPatternText, type DrumVoice, type GenreDefinition } from './genres/index.js'
+import { buildChord, degreeRoot, scaleStepToMidi, type ScaleName } from './theory.js'
 
 export const STEPS = 16
 
