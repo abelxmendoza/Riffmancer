@@ -2,12 +2,13 @@ import { Midi } from '@tonejs/midi'
 import { renderTab, type Tuning } from '../riff/tab'
 import { NOTE_NAMES } from '../beatmaker/theory'
 import { stepOf } from './beats'
+import { chordName, type ChordSpan } from './chords'
 import { DRUMS, type DrumHit } from './drums'
 import { groupNotes, type FretNote, type TimedNote } from './parts'
 
 /** A part you can print or send to the player: tab, note names or drum tab, in bars with section names. */
 
-export interface PaperInfo { title: string; part: string; bpm?: number; key?: string; beats: number[]; downbeat: number; sections: { name: string; time: number }[] }
+export interface PaperInfo { title: string; part: string; bpm?: number; key?: string; beats: number[]; downbeat: number; sections: { name: string; time: number }[]; chords?: readonly ChordSpan[] }
 
 const PER_BAR = 16
 
@@ -21,7 +22,8 @@ function pages(info: PaperInfo, last: number, write: (firstBar: number, bars: nu
     if (here) out.push(`[${here.name}]`)
     const next = starts.find((section) => section.bar > bar)?.bar ?? Infinity
     const bars = Math.min(2, end - bar, next - bar)
-    out.push(`Bar ${bar - first + 1}`, write(bar, bars), '')
+    const named = info.chords?.flatMap((chord) => { const step = stepOf(chord.start, info.beats, info.downbeat); const last = stepOf(chord.end, info.beats, info.downbeat); return last > bar * PER_BAR && step < (bar + bars) * PER_BAR ? [`${chordName(chord)}${step > bar * PER_BAR ? ` (bar ${Math.floor(step / PER_BAR) - first + 1}${step % PER_BAR ? `, beat ${Math.floor((((step % PER_BAR) + PER_BAR) % PER_BAR) / 4) + 1}` : ''})` : ''}`] : [] })
+    out.push(`Bar ${bar - first + 1}${named?.length ? `   ${named.join(', ')}` : ''}`, write(bar, bars), '')
     bar += bars
   }
   return out.join('\n')

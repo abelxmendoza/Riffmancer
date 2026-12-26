@@ -74,3 +74,5 @@ Riffmancer's workspaces:
 ## Reading notes
 
 Basic Pitch runs on WebAssembly in up to four workers (`frontend/src/riff/pitch/`), never on the page or the graphics chip: WebGL froze the page while it compiled, and took minutes without a good chip. `windows.ts` cuts and joins the song exactly as Basic Pitch's own code does, so the notes come out the same. The three `@tensorflow/*` packages must stay on the version `@spotify/basic-pitch` uses. Learn reads the chosen part first, then the others ahead (`readOnce` in `SongLearn.tsx`).
+
+Guitar and keys notes are then lined up with real attacks in the stem (`src/rehearse/attacks.ts`), and chord names come from the whole band without the drums (`src/rehearse/chords.ts`). Both were tuned on "Borrowed Voice" alone. Two ideas were measured there and dropped, because they removed or added as many wrong notes as right ones: filling in missing chord notes from nearby strums, and deleting notes with no clear peak of their own.
