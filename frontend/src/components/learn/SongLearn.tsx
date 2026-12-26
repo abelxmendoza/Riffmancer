@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bassUnderBeats, findDownbeat, onsetBands, trackBeats } from '../../rehearse/beats'
 import { DRUMS, readDrums, type DrumHit } from '../../rehearse/drums'
 import { drumPaper, keyText, noteName, notesPaper, partMidi, tabPaper, type PaperInfo } from '../../rehearse/paper'
-import { checkOctaves, cleanBass, cleanChords, nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
+import { checkOctaves, nextString, onTheNeck, type PartInfo, type TimedNote } from '../../rehearse/parts'
 import { analyzeSong } from '../../song/listen'
+import { lowTuning, readPart } from '../../rehearse/readPart'
 import { myVoice } from '../../rehearse/voice'
 import { RehearsalPlayer, type Fader } from '../../rehearse/player'
 import { addInto, decodeMono, listStems, playingSeconds, RATE, threeTracks, type StemSource } from '../../rehearse/stems'
-import { loadGrid, loadPart, saveGrid, savePart, type RehearsalSong, type SavedGrid, type SavedPart } from '../../rehearse/store'
-import { getTuning, suggestTuning, TUNINGS } from '../../riff/tab'
+import { loadGrid, loadPart, loadRehearsal, saveGrid, savePart, type RehearsalSong, type SavedGrid, type SavedPart } from '../../rehearse/store'
+import { getTuning, TUNINGS } from '../../riff/tab'
 import { hrefFor } from '../../lib/route'
 import { dispatchStudio } from '../../assistant/bus'
 import { Slider } from '../beatmaker/Slider'
@@ -23,16 +24,6 @@ const PICK_KEY = 'riffmancer.learn.part'
 const pause = () => new Promise((resolve) => setTimeout(resolve, 20))
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 const small = 'min-h-11 rounded-full border border-foreground/20 px-4 text-sm font-bold text-foreground/85 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
-
-/** The lowest note that isn't a one-off, so a stray doesn't change the tuning. */
-function usualLowest(notes: readonly TimedNote[]): number {
-  const counts = new Map<number, number>()
-  for (const note of notes) counts.set(note.midi, (counts.get(note.midi) ?? 0) + 1)
-  return Math.min(...[...counts].filter(([, count]) => count >= Math.max(2, notes.length * 0.01)).map(([midi]) => midi), 127)
-}
-
-/** The tuning whose lowest string reaches the lowest note that's really used. */
-const lowTuning = (notes: readonly TimedNote[], kind: 'bass' | 'guitar') => suggestTuning({ notes: [{ midi: usualLowest(notes), step: 0, length: 1, velocity: 1 }], bpm: 120, root: 0, scale: 'minor', bars: 1 }, kind).id
 
 function save(blob: Blob, name: string) {
   const link = document.createElement('a')
@@ -130,6 +121,47 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
     return () => { alive = false; band.current = new Float32Array(0); singer.current = new Float32Array(0) }
   }, [song.id]) // eslint-disable-line react-hooks/exhaustive-deps -- words arriving later must not reopen the stems
 
+  const open = useRef(true)
+  useEffect(() => { open.current = true; return () => { open.current = false } }, [])
+  // Each part is read once, whether you're waiting for it or it's being read ahead.
+  const readings = useRef(new Map<string, { made: Promise<SavedPart>; tell: Set<(fraction: number) => void> }>())
+  const readOnce = useCallback((info: PartInfo, samples: Float32Array, onProgress?: (fraction: number) => void): Promise<SavedPart> => {
+    const key = `${song.id}|${info.name}`
+    let reading = readings.current.get(key)
+    if (!reading) {
+      const tell = new Set<(fraction: number) => void>()
+      const made = readPart(info, samples, (fraction) => tell.forEach((say) => say(fraction))).then(async (part) => {
+        // Another song may have been opened meanwhile, and parts are saved under the open one.
+        if (!open.current || (await loadRehearsal())?.id !== song.id) return part
+        await savePart(info.name, part)
+        // The bass moves on the one, so it settles where the bars start.
+        if (info.kind === 'bass' && part.notes) setGrid((now) => { if (now.moved) return now; const next = { ...now, downbeat: findDownbeat(now.beats, new Float32Array(0), part.notes, snares.current) }; void saveGrid(next); return next })
+        return part
+      })
+      reading = { made, tell }
+      readings.current.set(key, reading)
+      void made.catch(() => undefined).finally(() => readings.current.delete(key))
+    }
+    if (onProgress) reading.tell.add(onProgress)
+    return reading.made
+  }, [song.id])
+
+  // Once your part is up, read the others ahead, one at a time, so switching doesn't mean waiting.
+  const ready = Boolean(saved)
+  useEffect(() => {
+    if (!ready || !stems.length) return
+    let wanted = true
+    void (async () => {
+      for (const info of parts) {
+        if (!wanted) return
+        if (await loadPart(info.name) || !wanted) continue
+        const samples = await decodeMono(await stems.find((stem) => stem.file === info.file)!.read())
+        if (wanted) await readOnce(info, samples)
+      }
+    })().catch(() => undefined) // It's read again, with any problem shown, when someone picks it.
+    return () => { wanted = false }
+  }, [ready, parts, stems, readOnce])
+
   // Pick a part: take it out of the band, then read its notes.
   useEffect(() => {
     if (!part) return
@@ -159,29 +191,15 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         }
         setReading(0)
         await pause()
-        if (part.kind === 'drums') {
-          const made = { hits: readDrums(samples, RATE) }
-          if (!current()) return
-          setSaved(made); void savePart(part.name, made)
-        } else {
-          const { toModelRate, transcribeSamples } = await import('../../riff/transcribe')
-          const raw = await transcribeSamples(toModelRate([samples], RATE, Infinity), { onProgress: (fraction) => { if (current()) setReading(fraction) } })
-          if (!current()) return
-          const timed = raw.map((note) => ({ start: note.start, end: note.start + note.duration, midi: note.midi, velocity: note.velocity }))
-          const notes = part.kind === 'bass' ? checkOctaves(cleanBass(timed), samples, RATE) : cleanChords(timed, part.kind === 'guitar' ? 6 : 8)
-          const made: SavedPart = { notes, ...(part.kind === 'bass' && { octaves: true }) }
-          if (part.kind !== 'keys' && notes.length) made.tuning = lowTuning(notes, part.kind)
-          setSaved(made); void savePart(part.name, made)
-          // The bass moves on the one, so it settles where the bars start.
-          if (part.kind === 'bass') setGrid((now) => { if (now.moved) return now; const next = { ...now, downbeat: findDownbeat(now.beats, new Float32Array(0), notes, snares.current) }; void saveGrid(next); return next })
-        }
+        const made = await readOnce(part, samples, (fraction) => { if (current()) setReading(fraction) })
+        if (current()) setSaved(made)
       } catch (reason) {
         if (current()) setError(reason instanceof Error ? reason.message : 'Could not read that part.')
       } finally {
         if (current()) { setBusy(undefined); setReading(undefined) }
       }
     })()
-  }, [part, stems, voice])
+  }, [part, stems, voice, readOnce])
 
   useEffect(() => { for (const fader of ['band', 'part', 'singer'] as const) player.current?.level(fader, (levels[fader] / 100) ** 1.5) }, [levels])
   useEffect(() => { player.current?.speed(speed) }, [speed])
@@ -253,7 +271,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
     sheet.document.body.append(text)
     sheet.print()
   }
-  const ready = Boolean(saved) && !empty
+  const canSave = ready && !empty
 
   return (
     <section aria-label="Learn a song" className="space-y-5 pb-28">
@@ -263,9 +281,9 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
           <a href={hrefFor('studio')} onClick={() => dispatchStudio({ type: 'sing' })} className={`${small} inline-flex items-center`}>Sing it</a>
           <button type="button" onClick={onOther} className={small}>Another song</button>
           <Menu label="Save my part" items={[
-            { label: 'Print', hint: 'Tab or notes, bar by bar', onClick: print, disabled: !ready },
-            { label: 'Text file', hint: 'To send to your bandmate', onClick: () => save(new Blob([paper()], { type: 'text/plain' }), `${fileName}.txt`), disabled: !ready },
-            { label: 'MIDI', hint: 'Lines up with the stems in any DAW', onClick: () => save(new Blob([partMidi(info, saved?.notes ?? [], saved?.hits, part?.kind === 'bass' ? 33 : part?.kind === 'guitar' ? 29 : 0) as Uint8Array<ArrayBuffer>], { type: 'audio/midi' }), `${fileName}.mid`), disabled: !ready },
+            { label: 'Print', hint: 'Tab or notes, bar by bar', onClick: print, disabled: !canSave },
+            { label: 'Text file', hint: 'To send to your bandmate', onClick: () => save(new Blob([paper()], { type: 'text/plain' }), `${fileName}.txt`), disabled: !canSave },
+            { label: 'MIDI', hint: 'Lines up with the stems in any DAW', onClick: () => save(new Blob([partMidi(info, saved?.notes ?? [], saved?.hits, part?.kind === 'bass' ? 33 : part?.kind === 'guitar' ? 29 : 0) as Uint8Array<ArrayBuffer>], { type: 'audio/midi' }), `${fileName}.mid`), disabled: !canSave },
           ]} />
         </div>
       </div>
@@ -284,7 +302,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
           <div className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center" role="status">
             <div className="rounded-2xl bg-surface px-6 py-4 shadow-2xl">
               <p className="text-base font-bold text-foreground">{busy ?? (empty ? 'I couldn’t pick out clear notes here. You can still play along with the track.' : `Working out the notes… ${Math.round((reading ?? 0) * 100)}%`)}</p>
-              {!busy && reading !== undefined && <p className="mt-1 text-sm text-foreground/65">Only the first time. You can already play the track.</p>}
+              {!busy && reading !== undefined && <p className="mt-1 text-sm text-foreground/65">Only the first time, and the other parts are read while you play.</p>}
             </div>
           </div>
         )}

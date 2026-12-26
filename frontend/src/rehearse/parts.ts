@@ -82,14 +82,22 @@ function settleOctaves(line: TimedNote[]): TimedNote[] {
   })
 }
 
+/** The fade in and out put on a slice before measuring it. Most slices are the same length, so it's kept. */
+let fade = new Float64Array(0)
+function fadeOf(length: number): Float64Array {
+  if (fade.length !== length) fade = Float64Array.from({ length }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (length - 1)))
+  return fade
+}
+
 /** How strong one pitch is in a slice of sound, trying a little either side for tuning. */
 function strength(samples: Float32Array, from: number, length: number, rate: number, pitch: number): number {
   let best = 0
+  const shape = fadeOf(length)
   for (const off of [0.985, 0.9925, 1, 1.0075, 1.015]) {
     const turn = 2 * Math.cos((2 * Math.PI * pitch * off) / rate)
     let one = 0, two = 0
     for (let i = 0; i < length; i++) {
-      const next = samples[from + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (length - 1))) + turn * one - two
+      const next = samples[from + i] * shape[i] + turn * one - two
       two = one; one = next
     }
     best = Math.max(best, Math.sqrt(Math.max(0, one * one + two * two - turn * one * two)))

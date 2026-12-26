@@ -37,7 +37,7 @@ export async function songId(files: readonly File[]): Promise<string> {
   return ids.sort().join('-')
 }
 
-/** Parts read from a song wait under its own name while another one is being learned. They take minutes to read. */
+/** Parts read from a song wait under its own name while another one is being learned. */
 const KEPT = 'kept:'
 async function putAway(id: string, target: UseStore) {
   for (const key of await keys(target)) {
