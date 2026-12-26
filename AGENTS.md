@@ -70,3 +70,7 @@ Riffmancer's workspaces:
 - The live band plays at a steady 129 BPM and the recording drifts between 128 and 130, so don't play them over each other.
 - `Section.chordNotes` and `SongSpec.sung` hold written-out chords and the real sung melody. They only fit the song as it came, so `src/song/stale.ts` drops them from whatever an edit changes.
 - Recorded instrument notes start with up to 70 ms of silence. Load them with `loadNotes` (`src/beatmaker/engine/trimStart.ts`), which cuts it, or the band drags behind its drums.
+
+## Reading notes
+
+Basic Pitch runs on WebAssembly in up to four workers (`frontend/src/riff/pitch/`), never on the page or the graphics chip: WebGL froze the page while it compiled, and took minutes without a good chip. `windows.ts` cuts and joins the song exactly as Basic Pitch's own code does, so the notes come out the same. The three `@tensorflow/*` packages must stay on the version `@spotify/basic-pitch` uses. Learn reads the chosen part first, then the others ahead (`readOnce` in `SongLearn.tsx`).
