@@ -217,6 +217,10 @@ export class SongConductor {
         for (const event of played) if (event.part === 'chords') events.push({ part: 'bass', notes: [event.notes[0] - 12], steps: event.muted ? 1 : event.steps, velocity: event.velocity })
       }
     }
+    if (section.chordNotes && section.parts.chords) {
+      events = events.filter((event) => event.part !== 'chords')
+      for (const hit of section.chordNotes) if (hit.step === step) events.push({ part: 'chords', notes: hit.notes, steps: hit.length, velocity: hit.velocity, muted: false, riff: true })
+    }
     // Notes written by hand for this section replace whatever else would play that part here.
     const handBass = section.notes?.bass
     if (handBass && section.parts.bass) {

@@ -48,10 +48,15 @@ function foldOctaves(notes: VoiceNote[]): VoiceNote[] {
 
 export interface TimedWord { text: string; at: number; line: number }
 
-/** Spreads each line's words over the time it is really sung, by length, so they sit under their notes. */
-export function placeWords(lines: { text: string }[], times: readonly number[], notes: readonly VoiceNote[], end: number): TimedWord[] {
+/** Measured word starts for a line, in seconds from the line's own start. */
+export interface KnownWords { text: string; at: number[] }
+
+/** Spreads each line's words over the time it is really sung, by length, so they sit under their notes. Measured times win while the line reads the same. */
+export function placeWords(lines: { text: string }[], times: readonly number[], notes: readonly VoiceNote[], end: number, known?: readonly KnownWords[]): TimedWord[] {
   return lines.flatMap((line, index) => {
     const from = times[index]
+    const measured = known?.[index]
+    if (measured?.text === line.text) return line.text.split(/\s+/).filter(Boolean).map((text, i) => ({ text, at: from + measured.at[i], line: index }))
     const until = Math.min(times[index + 1] ?? end, from + 9)
     const sung = notes.filter((note) => note[1] > from && note[0] < until - 0.05).map((note) => [Math.max(from, note[0]), Math.min(until, note[1])] as const)
     const spans = sung.length ? sung : [[from, Math.min(until, from + 3)] as const]
@@ -67,4 +72,21 @@ export function placeWords(lines: { text: string }[], times: readonly number[], 
       return { text, at, line: index }
     })
   })
+}
+
+/** How much of a line has been sung, 0 to 1 along its letters, from the same word times as the melody lane. */
+export function lineFill(words: readonly TimedWord[], line: number, notes: readonly VoiceNote[], seconds: number, until: number): number | undefined {
+  const mine = words.filter((word) => word.line === line)
+  if (!mine.length) return undefined
+  const last = mine.at(-1)!
+  const heard = notes.filter((note) => note[1] > last.at && note[0] < Math.min(until, last.at + 3)).at(-1)
+  const end = Math.max(last.at + 0.2, Math.min(until, heard?.[1] ?? last.at + 0.6))
+  const letters = mine.reduce((sum, word) => sum + word.text.length + 1, 0)
+  let before = 0
+  for (const [index, word] of mine.entries()) {
+    const stop = mine[index + 1]?.at ?? end
+    if (seconds < stop) return (before + Math.max(0, (seconds - word.at) / Math.max(0.05, stop - word.at)) * (word.text.length + 1)) / letters
+    before += word.text.length + 1
+  }
+  return 1
 }

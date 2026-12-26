@@ -31,7 +31,7 @@ function shown(sung: number, target: number | null | undefined, low: number, hig
  * The vocal viewer: the song's sung notes scroll toward a line on the left, with the words under
  * them, and a marker shows the pitch you're singing. Notes you hold on pitch light up.
  */
-export function VocalHighway({ chart, getBeat, playing }: { chart: VocalChart; getBeat: () => number | undefined; playing: boolean }) {
+export function VocalHighway({ chart, getBeat, playing, recorded }: { chart: VocalChart; /** The melody comes from a real singer. */ recorded?: boolean; getBeat: () => number | undefined; playing: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const micRef = useRef<MicPitch | null>(null)
   const scoreRef = useRef(new VocalScore())
@@ -214,7 +214,7 @@ export function VocalHighway({ chart, getBeat, playing }: { chart: VocalChart; g
         ) : <p className="text-foreground/50">That's all the words. Ride it out.</p>}
       </div>
       {micError && <p role="alert" className="text-sm text-red-300">{micError}</p>}
-      <p className="text-xs leading-5 text-foreground/45">Notes come from the guide melody Fret writes for your lyrics. Sing in any octave. Headphones help the mic hear you and not the band.</p>
+      <p className="text-xs leading-5 text-foreground/45">{recorded ? 'These are the notes the singer sang.' : 'Notes come from the guide melody Fret writes for your lyrics.'} Sing in any octave. Headphones help the mic hear you and not the band.</p>
     </section>
   )
 }

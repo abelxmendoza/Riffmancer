@@ -6,6 +6,7 @@ import { CrowdArt, LearnArt, MakeArt, RecordArt, SingArt, StemsArt } from './art
 import { UseYourAi } from './ui/AskAi'
 import { DawCards } from './ui/Daws'
 import { openMixCheck } from '../mix/tracks'
+import { SampleButton } from './ui/SampleButton'
 import { SUNO_PRICING_URL, SunoLinks } from './ui/SunoLinks'
 import { dispatchSongPrompt, dispatchStudio, openAssistant } from '../assistant/bus'
 import { GENRES } from '../beatmaker/genres'
@@ -82,7 +83,8 @@ export function Landing() {
             </h1>
             <p className="mt-6 text-2xl font-black text-foreground sm:text-3xl">Sing it, play it, record it.</p>
             <p className="mt-3 max-w-xl text-xl leading-8 text-foreground/80">Riffmancer is a sing-along studio for songs made with AI. Bring one from Suno, take the AI singer out, and put yourself and your band in.</p>
-            <SunoLinks className="mt-7" />
+            <SampleButton where="home" className="mt-7" />
+            <SunoLinks className="mt-6" />
           </div>
           <Logo3D className="order-first mx-auto max-w-[min(600px,92vw)] lg:order-none" />
         </div>

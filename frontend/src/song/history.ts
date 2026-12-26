@@ -1,4 +1,5 @@
 import { isSongSpec, type SongSpec } from './spec'
+import { dropStale } from './stale'
 
 /** One saved version of the song, with Fret's note about what changed. */
 export interface SongVersion {
@@ -29,10 +30,10 @@ export function commit(history: SongHistory, song: SongSpec, note: string, hand 
   const kept = history.versions.slice(0, history.index + 1)
   const last = kept.at(-1)
   if (hand && last?.hand && last.note === note) {
-    kept[kept.length - 1] = { ...last, song, at: now }
+    kept[kept.length - 1] = { ...last, song: dropStale(last.song, song), at: now }
     return { versions: kept, index: kept.length - 1 }
   }
-  const versions = [...kept, { song, note, at: now, hand }].slice(-MAX_VERSIONS)
+  const versions = [...kept, { song: last?.song.title === song.title ? dropStale(last.song, song) : song, note, at: now, hand }].slice(-MAX_VERSIONS)
   return { versions, index: versions.length - 1 }
 }
 
@@ -66,6 +67,9 @@ export function saveHistory(history: SongHistory, storage: Pick<Storage, 'setIte
   try {
     storage?.setItem(STORAGE_KEY, JSON.stringify(history))
   } catch {
+    // Full: keep the song and its last few steps rather than nothing.
+    const from = Math.max(0, history.index - 5)
+    try { storage?.setItem(STORAGE_KEY, JSON.stringify({ versions: history.versions.slice(from, history.index + 1), index: history.index - from })); return } catch { /* still full */ }
     // Storage full or blocked: the song still plays, it just won't survive a reload.
   }
 }

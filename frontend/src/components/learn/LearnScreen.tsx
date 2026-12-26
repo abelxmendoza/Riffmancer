@@ -12,6 +12,7 @@ import { fetchLocalSong } from '../../studio/localSong'
 import { giveWords, rehearse } from '../../rehearse/open'
 import { findWords } from '../../studio/findWords'
 import type { RehearsalSong } from '../../rehearse/store'
+import { SampleButton } from '../ui/SampleButton'
 import { followStudio, songToLearn } from '../../studio/learnSong'
 import { SunoLinks } from '../ui/SunoLinks'
 import { LearnArt } from '../art/Scenes'
@@ -84,6 +85,7 @@ export function LearnScreen() {
         <input ref={picker} type="file" multiple hidden data-testid="learn-files" accept=".zip,.txt,.lrc,audio/*,.wav,.mp3,.m4a,.flac,.ogg" onChange={(event) => { const list = Array.from(event.target.files ?? []); event.target.value = ''; void take(list) }} />
       </div>
       {problem && <p role="alert" className="text-amber-300">{problem}</p>}
+      <SampleButton onReady={(ready) => { setSong(ready); setOther(false) }} where="learn" />
       <SunoLinks />
       <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold">
         {song && <button type="button" onClick={() => setOther(false)} className="min-h-10 text-primary underline underline-offset-4">Back to {song.title}</button>}

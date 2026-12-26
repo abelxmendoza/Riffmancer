@@ -55,20 +55,21 @@ export function sortForSuno(entries: readonly PackEntry[]): { stems: PackEntry[]
   return { stems: audio.filter((entry) => stemKind(entry.name) !== 'lead'), singer: audio.filter((entry) => stemKind(entry.name) === 'lead') }
 }
 
-const HOW = (title: string) => `${title}: your vocal with Suno's own stems.
+/** The sample song isn't in anyone's Suno account, so there's no project there to add a vocal to. */
+const HOW = (title: string, inSuno: boolean) => `${title}: your vocal with Suno's own stems.
 
 In a DAW: start a new project and add every WAV beside this note at bar 1. They're all the same length, so they stay in time.
-
+${inSuno ? `
 In Suno Studio, add only your vocal. The song and its stems are already there, and Suno can refuse stems you upload again:
 ${BACK_TO_SUNO.map((step, index) => `${index + 1}. ${step.do} ${step.why}`).join('\n')}
-
+` : ''}
 The AI singer is in its own folder, for comparing. Leave it out, or you'll hear both voices.
 
 Made with Riffmancer: https://riffmancer.vercel.app
 `
 
 /** Your vocal and the stems it was sung over, same length and same sample rate, for a DAW or a backup. */
-export async function sunoPack(title: string, entries: readonly PackEntry[], vocal: (like: { rate: number; seconds: number } | undefined) => Promise<Blob>, onStep: (text: string) => void): Promise<Blob> {
+export async function sunoPack(title: string, entries: readonly PackEntry[], vocal: (like: { rate: number; seconds: number } | undefined) => Promise<Blob>, onStep: (text: string) => void, inSuno = true): Promise<Blob> {
   const { stems, singer } = sortForSuno(entries)
   if (!stems.length) throw new Error('This song has no separate stems to send back. Set it up again with the stems zip from Suno.')
   const zip = new ZipWriter()
@@ -79,7 +80,7 @@ export async function sunoPack(title: string, entries: readonly PackEntry[], voc
     onStep(`Packing ${entry.name} (${index + 1} of ${all.length})…`)
     await zip.add(folder + entry.name, await entry.read())
   }
-  await zip.add('Read me first.txt', new Blob([HOW(title)]))
+  await zip.add('Read me first.txt', new Blob([HOW(title, inSuno)]))
   return zip.finish()
 }
 

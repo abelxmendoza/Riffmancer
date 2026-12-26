@@ -61,3 +61,12 @@ Riffmancer's workspaces:
 - Back to Suno (`studio/backToSuno.ts`): only the vocal goes up. Never tell people to upload Suno's stems again, because Suno's copyright check can refuse them.
 - Songs (`studio/storage.ts`): `project:current` is the open song, and `saveProject` also keeps any song with audio in the Library. Never prune audio without counting every kept song, and never replace the open song without saving it first (`storage.test.ts`). The Studio remounts for each song. On localhost, `song/songs.json` lists folders of songs to load once.
 - Files we save (`studio/signature.ts`, `studio/pack.ts`): use `signedName` and `signWav` for anything exported, and never put a Suno link or anything about the person in the note. Suno's own files are kept with each song as `source:<id>` and must go back unchanged. Vocal chains are 12 ms late, so clips start through `clipTiming`; a new node that looks ahead changes `CHAIN_DELAY`.
+
+## The sample song
+
+`frontend/public/sample/` holds "Borrowed Voice": six MP3 stems and `song.json`. It was made with Suno for Riffmancer, and it is the only song allowed in this repo. Never commit anyone's own songs, lyrics or Suno links.
+
+- `song.json` has the timed lyrics, the beats, the parts Learn shows (`parts`) and the arrangement the live band plays (`band`). Bass, guitar and synth were read from the stems and checked against them; every note sits on a 16th of the measured beats. `src/sample/sample.test.ts` checks that they still agree.
+- The live band plays at a steady 129 BPM and the recording drifts between 128 and 130, so don't play them over each other.
+- `Section.chordNotes` and `SongSpec.sung` hold written-out chords and the real sung melody. They only fit the song as it came, so `src/song/stale.ts` drops them from whatever an edit changes.
+- Recorded instrument notes start with up to 70 ms of silence. Load them with `loadNotes` (`src/beatmaker/engine/trimStart.ts`), which cuts it, or the band drags behind its drums.

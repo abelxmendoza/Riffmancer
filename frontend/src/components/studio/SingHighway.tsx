@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { judge, scoreWord, VocalScore, type ChartNote } from '../../live/vocalChart'
-import { placeWords, type VoiceNote } from '../../studio/voiceNotes'
+import type { TimedWord, VoiceNote } from '../../studio/voiceNotes'
 
 const AHEAD = 5
 const BEHIND = 1.4
 const WORDS = 46
 
 interface SingHighwayProps {
+  words: readonly TimedWord[]
   notes: VoiceNote[]
-  lines: { text: string }[]
-  times: number[]
-  duration: number
   playing: boolean
   micOpen: boolean
   latencyMs: number
@@ -26,10 +24,9 @@ const beside = (sung: number, target: number) => sung - 12 * Math.round((sung - 
  * The pitch lane: the song's melody scrolls to a line, the words ride under it, and a marker shows
  * where your voice is. Notes light up while you're on them.
  */
-export function SingHighway({ notes, lines, times, duration, playing, micOpen, latencyMs, getPosition, getPitch }: SingHighwayProps) {
+export function SingHighway({ notes, words, playing, micOpen, latencyMs, getPosition, getPitch }: SingHighwayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [score, setScore] = useState(0)
-  const words = useMemo(() => placeWords(lines, times, notes, duration), [lines, times, notes, duration])
   const chart = useMemo(() => {
     const list = notes.map(([start, end, midi]): ChartNote => ({ beat: start, beats: end - start, midi, word: '', syllable: 0, line: 0 }))
     const pitches = notes.map((note) => note[2])

@@ -1,4 +1,4 @@
-import type { VoiceNote } from './voiceNotes'
+import type { KnownWords, VoiceNote } from './voiceNotes'
 import type { VocalMatch } from './analysis/vocalMatch'
 import { defaultPresetFor, type VocalChain } from './presets'
 import { cutClips } from './bestLines'
@@ -34,6 +34,8 @@ export interface SingSetup {
   /** True when the times were worked out from the voice, not set by the singer. */
   timesEstimated: boolean
   songId?: string
+  sample?: boolean
+  words?: KnownWords[]
   /** The AI singer's melody, for the pitch lane. */
   notes?: VoiceNote[]
 }
@@ -56,7 +58,7 @@ export function createSingProject(setup: SingSetup): StudioProject {
   return {
     ...project,
     lyrics: { ...emptyLyrics(), text: setup.text, times: setup.times, karaoke: true, guide: setup.guide },
-    sing: { guideId, backingId, songId: setup.songId, timesEstimated: setup.timesEstimated, notes: setup.notes },
+    sing: { guideId, backingId, songId: setup.songId, timesEstimated: setup.timesEstimated, ...(setup.sample && { sample: true }), ...(setup.words && { words: setup.words }), notes: setup.notes },
   }
 }
 

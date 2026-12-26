@@ -12,7 +12,7 @@ import {
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
-import { listSnapshots, loadAudio, loadProject, pruneAudio, saveAudio, saveProject, saveSources, takeInbox, type StoredAudio } from '../../studio/storage'
+import { listSnapshots, loadAudio, loadProject, openSong, pruneAudio, saveAudio, saveProject, saveSources, takeInbox, type StoredAudio } from '../../studio/storage'
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
 import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
@@ -75,6 +75,7 @@ const takesNow = (track: Track) => ({ trackId: track.id, clips: track.clips, pas
 const DERIVED = /\((no vocals|vocals reduced)\)$/
 import type { LyricsGuideSettings } from '../../studio/project'
 import { followStudio } from '../../studio/learnSong'
+import { onSampleAsked, sampleAsked, sampleWords, takeSampleAsk } from '../../sample/sample'
 import { likeSunoStems } from '../../studio/backToSuno'
 import { BackToSuno } from './BackToSuno'
 import { applyAutomationAsk } from '../../studio/automation'
@@ -554,7 +555,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
         setBusy('Finding the stems from Suno…')
         const sources = await findSources(current)
         if (!sources.length) { setNeedStems(true); return }
-        const blob = await sunoPack(cleanTitle(current.name), await openSources(sources), async (like) => (await mix.exportVocal(current, engine.buffers, false, like)).blob, setBusy)
+        const blob = await sunoPack(cleanTitle(current.name), await openSources(sources), async (like) => (await mix.exportVocal(current, engine.buffers, false, like)).blob, setBusy, !current.sing?.sample)
         mix.download(blob, signedName(current.name, 'suno-pack'))
         setNeedStems(false)
         setNotice('Saved the zip. Your vocal is in it, with Suno’s own stems.')
@@ -573,7 +574,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
           : await mix.exportStems(projectRef.current, engine.buffers, (done, total) => setBusy(`Rendering stems… ${done}/${total}`))
       mix.download(result.blob, result.name)
       if (viewRef.current === 'sing' && what === 'mix') setExportedMix(parts)
-      if (viewRef.current === 'sing' && what === 'vocal') setBackToSuno({ file: result.name })
+      if (viewRef.current === 'sing' && what === 'vocal' && !projectRef.current.sing?.sample) setBackToSuno({ file: result.name })
       setNotice(`Exported ${result.name}.`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Export failed.')
@@ -649,8 +650,9 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       setBusy('Listening for the tempo and key…')
       await new Promise((resolve) => setTimeout(resolve, 30))
       const fallback = defaultGuide(request.genre)
-      const heard = (() => { try { return mapBeat(inputOf(parts.band!), { beatsPerBar: 4, genreId: request.genre }) } catch { return undefined } })()
-      const bpm = Math.max(50, Math.min(240, Math.round(heard?.bpm ?? 120)))
+      const known = request.sample
+      const heard = known ? undefined : (() => { try { return mapBeat(inputOf(parts.band!), { beatsPerBar: 4, genreId: request.genre }) } catch { return undefined } })()
+      const bpm = Math.max(50, Math.min(240, Math.round(known?.bpm ?? heard?.bpm ?? 120)))
 
       setBusy('Lining up the lyrics…')
       await new Promise((resolve) => setTimeout(resolve, 30))
@@ -680,7 +682,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
         name: request.title || parts.name,
         genre: request.genre,
         bpm,
-        guide: heard && heard.keyConfidence !== 'low' ? { ...fallback, root: heard.root, scale: heard.scale } : fallback,
+        guide: known ? { ...fallback, root: known.root, scale: known.scale } : heard && heard.keyConfidence !== 'low' ? { ...fallback, root: heard.root, scale: heard.scale } : fallback,
         band: await keep(parts.band, parts.bandBlob, 'band.wav'),
         lead: parts.lead && await keep(parts.lead.buffer, parts.lead.blob, parts.lead.name),
         backing: parts.backing && await keep(parts.backing.buffer, parts.backing.blob, parts.backing.name),
@@ -688,6 +690,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
         times: timed?.times ?? found ?? [],
         timesEstimated: !timed || timed.times.some((time) => time === null),
         songId: parts.songId,
+        sample: Boolean(known),
+        words: known && sampleWords(known),
         notes: notes?.length ? notes : undefined,
       })
       const voice = voiceTrack(next)
@@ -712,6 +716,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       void saveProject(next).then(() => saveSources(next.id, request.files.filter((file) => /\.(zip|wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/i.test(file.name)))).then(() => pruneAudio(next)).catch(() => undefined)
       // The same stems teach the band their parts on Learn.
       if (!parts.singerInBand) void rehearse(request.files, text, next.name, { bpm, root: next.lyrics?.guide?.root, scale: next.lyrics?.guide?.scale, times: (next.lyrics?.times ?? []).map((time) => time ?? NaN) })
+        .then(async (song) => { if (known) await (await import('../../sample/open')).keepSampleParts(known); return song })
         .then((song) => { if (projectRef.current.id === next.id) update((current) => ({ ...current, sing: current.sing && { ...current.sing, rehearsalId: song.id } })) }).catch(() => undefined)
       setNotice(parts.singerInBand ? 'Ready, but the AI singer is still in the music. Add the stems zip from Suno to take it out.' : text ? 'Ready to sing.' : 'Almost ready. Add the words below.')
     } catch (reason) {
@@ -762,6 +767,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const lookedForSong = useRef(false)
   const openLocalSong = useCallback(() => {
     void (async () => {
+      if (sampleAsked()) return
       const only = takeAskedSong()
       if (!only && [projectRef.current, ...await listSnapshots()].some((song) => song.sing)) return
       const song = await fetchLocalSong({ only })
@@ -776,6 +782,23 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     if (!lookedForSong.current) { lookedForSong.current = true; openLocalSong() }
     return onLocalSongAsked(openLocalSong)
   }, [loaded, openLocalSong])
+
+  // The ready-made song. If it's here already, takes and all, it's opened rather than set up again.
+  const openSample = useCallback(() => {
+    if (!takeSampleAsk()) return
+    void (async () => {
+      await stopRef.current()
+      const here = [projectRef.current, ...await listSnapshots()].find((song) => song.sing?.sample)
+      if (here && here.id === projectRef.current.id) { setView('sing'); setSettingUp(false); return }
+      if (here) { await openSong(here.id); followStudio(true); onReopen(); return }
+      setView('sing')
+      setBusy('Getting the sample song…')
+      const { sampleFiles, sampleSong } = await import('../../sample/sample')
+      const [sample, files] = await Promise.all([sampleSong(), sampleFiles()])
+      await setUpSong({ files, text: sample.lyrics, title: sample.title, genre: sample.genre, sample })
+    })().catch((reason) => { setBusy(undefined); setError(reason instanceof Error ? reason.message : 'Could not open the sample song.') })
+  }, [setUpSong, onReopen])
+  useEffect(() => { if (!loaded) return; const off = onSampleAsked(openSample); openSample(); return off }, [loaded, openSample])
 
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)

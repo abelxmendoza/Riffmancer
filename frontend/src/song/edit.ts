@@ -1,3 +1,4 @@
+import { dropStale, withoutStaleChords } from './stale'
 import { keepLyrics } from './songLyrics'
 import { playedNotes } from './handNotes'
 import type { KitPatch, SynthPatch } from '../beatmaker/genres'
@@ -194,7 +195,7 @@ function mapSections(song: SongSpec, target: Target, change: (section: Section, 
   const indexes = new Set(resolveTarget(song, target))
   const sections = song.sections.map((section, index) => {
     if (!indexes.has(index)) return section
-    const next = change(section, index)
+    const next = withoutStaleChords(section, change(section, index))
     const problems = sectionProblems(next)
     if (problems.length) fail(problems.join('; '))
     return next
@@ -787,7 +788,7 @@ export function applyEdits(song: SongSpec, edits: SongEdit[]): EditsOutcome {
   for (const edit of edits) {
     try {
       const result = applyEdit(current, edit)
-      current = result.song
+      current = dropStale(current, result.song)
       summaries.push(result.summary)
     } catch (error) {
       if (!(error instanceof EditError)) throw error
