@@ -1,16 +1,34 @@
 # Riffmancer
 
-**Make the AI song yours. Sing it, play it, record it.**
+**Make your own music with your own AI. Sing it, play it, record it.**
 
-A sing-along studio for songs made with AI. Suno writes it, Riffmancer gets you
-performing it, and your DAW finishes it.
+Riffmancer is Abel Mendoza's personal music workstation, built first for his
+own songs and garage live practice — real bass and synth first. The headline
+is own-AI generation: we don't need Suno, because we should be able to make
+our own music with our own AI too. Fret, the in-app helper, writes a whole
+song from a description, and you sing it, play it, and record it. Importing a
+song made elsewhere (for example in Suno) is supported, but secondary.
+
+Live: https://riffmancer.vercel.app
+
+## Status (Dec 26, 2026)
+
+Early and actively being built on `main`. Recent work: a sample song to sing,
+learn, and play live (#47), background note-reading on WebAssembly workers
+(#48), guitar/keys notes lined up with real hits plus named chords (#49),
+rehearsal practice-state sync with queued song analysis, and changing a
+song's key by up to 6 semitones to fit your voice, drums untouched, with
+Learn's tab moved to match (#50). Audio quality is **not verified** until
+Abel's own headphone test passes — treat generated and processed sound as an
+approximation, not a finished or cloned recording. No user or revenue
+figures are claimed; none are documented in this repo.
 
 > **🚧 Still being built.** Riffmancer is an early work in progress. Read
 > [What's not done yet](#whats-not-done-yet) before relying on it. The same
 > list is in the app at `#/status` (the **Beta** badge in the nav).
 
-AI song generators hand you a finished song with someone else's voice on
-it. Riffmancer helps you take it over:
+Whether Fret wrote the song here or you brought one in from an AI song
+generator with someone else's voice on it, Riffmancer helps you take it over:
 
 - **Sing it.** Bring the stems, take the AI singer out, and sing with the
   words and melody on screen. Every take is kept and the best one plays on
@@ -20,16 +38,20 @@ it. Riffmancer helps you take it over:
 - **Record it.** Clean up your voice, match the original singer's sound, and
   export WAV, MIDI and stems.
 
-No song yet? Fret, the in-app helper, writes one from a description in 20+
-genres. He follows built-in rules and isn't connected to an AI model unless
-you add a key. Riffmancer isn't a DAW: when it's time to mix and master, it
+No song yet? Fret writes one from a description across many genres. He
+follows built-in rules and isn't connected to a live AI model unless you add
+a key — so "own AI" today means Riffmancer's own generation rules plus,
+optionally, a model key you supply. Riffmancer isn't a DAW: when it's time to mix and master, it
 exports to one.
 
-Local-first by design: everything runs in your browser and on your
-machine, no uploads, no accounts. Genre-native: built for actual
+Local-first by design: the core runs in your browser and on your machine,
+with no accounts; optional server features (live AI for Fret, sample search,
+lyric inspiration, stem splitting) are off until configured — see
+[What's not done yet](#whats-not-done-yet). Genre-native: built for actual
 scenes — post punk, metal, punk, drum & bass, reggaeton, boom bap,
-house — not generic pop presets. Every drum is synthesized, so there
-are no sample packs and no sample licenses.
+house — not generic pop presets. Synthesized drums need no sample packs or
+sample licenses; the recorded instruments and drum kits that ship with the
+app are credited in their folders.
 
 Riffmancer is a local-first music workstation with seven pages, and Fret, a chat assistant, on all of them:
 
@@ -46,12 +68,12 @@ Riffmancer is a local-first music workstation with seven pages, and Fret, a chat
 
 ## What's not done yet
 
-Riffmancer works, but it's early (as of December 23, 2026).
+Riffmancer works, but it's early (as of December 26, 2026). Nothing here counts as verified audio quality until Abel's headphone test passes.
 
 - **Real gear:** MIDI keyboards, instruments and phones have only been tested with simulated input. Real mics have barely been tried.
 - **Real songs:** three real Suno songs have been through Sing and Learn. Everything else was tested on computer-made audio.
 - **Estimates:** tempo, key, notes, tabs, lyric timing, pitch and copied sounds are worked out from audio. Trust your ears over them.
-- **Sound:** instruments, amps, drums and effects haven't been balanced by ear. Songs are notes played by built-in instruments, not AI audio.
+- **Sound:** instruments, amps, drums and effects haven't been balanced by ear, and Abel's headphone test is still the gate for calling any of it verified. Songs are notes played by built-in instruments, not AI audio.
 - **Exports:** the DAW pack hasn't been opened in a real DAW yet.
 - **Links:** audio from YouTube, SoundCloud and Bandcamp needs the local server with `pip install -e '.[links]'`, and was tested against a stand-in.
 - **Suno lyrics:** sing mode reads the song's public Suno page (`frontend/api/suno.ts`), so it breaks if Suno changes it. Pasting them always works.
@@ -130,7 +152,7 @@ Import an instrumental, arm a vocal track, put on headphones and hit Record (or 
 
 **DAW export pack** (Create screen and Studio, or ask Fret "export for Ableton / FL Studio / Reaper / my DAW"): one zip with the mix WAV (44.1 kHz/16-bit from Create), per-part/per-track WAV stems that are all the same length and line up at bar 1, MIDI files where note data exists (Create songs: drums GM-mapped, bass, chords/rhythm guitar, lead/solo — combined and per part), lyrics.txt when present, and a README with tempo, key, sections and import steps per DAW. Supported: **Ableton Live, FL Studio, Audacity, GarageBand, Reaper, Logic Pro, Cubase, Studio One, Bitwig, Cakewalk, BandLab** — and anything else that reads WAV and MIDI. Riffmancer does not generate proprietary project files (.als/.flp/.rpp are closed or undocumented); WAV + MIDI is the universal interchange every DAW reads.
 
-**Make your own music with our AI:** Fret generates whole songs in Create — no Suno needed. Full chain: **Riffmancer AI → stems/MIDI → any DAW**.
+**Make your own music with your own AI:** Fret generates whole songs in Create — no Suno needed. Full chain: **Riffmancer AI → stems/MIDI → any DAW**.
 
 **Or bring songs from elsewhere (optional):** if you already have a song from Suno (or Udio, or any AI song generator), download it as WAV or MP3, import it into the Player for stem separation, rehearse in Live Mode with your part muted, turn stems into MIDI, sing along with lyrics in the Studio, then export the DAW pack. Only import songs you have the rights to use; your Suno plan terms govern commercial use of songs you generate there.
 
