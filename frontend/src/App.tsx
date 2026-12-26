@@ -50,7 +50,7 @@ export default function App() {
     <div className="grain min-h-screen text-foreground">
       <NavBar route={route} />
       <BuildBanner onStatusPage={route === 'status'} />
-      <div key={route} className={`page-enter mx-auto max-w-[1500px] p-4 sm:p-6 pb-32 sm:pb-32`}>
+      <div key={route} className={`${route === 'learn' || route === 'studio' ? '' : 'page-enter '}mx-auto max-w-[1500px] p-4 sm:p-6 !pb-[calc(var(--dock-h,7rem)+1rem)]`}>
         {route === 'home' && <Landing />}
         {route === 'create' && <CreateScreen />}
         {route === 'riff' && <RiffLab />}

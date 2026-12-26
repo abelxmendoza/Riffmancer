@@ -18,6 +18,8 @@ import { takeColor } from './takeColors'
 import { FinishPanel, type Compare } from './FinishPanel'
 import type { FinishAmount } from '../../studio/finish/finish'
 import { keyWords } from '../../studio/songKey'
+import { Dock, useCalm } from '../ui/Dock'
+import { SongMap } from '../ui/SongMap'
 import { KeyPanel } from './KeyPanel'
 import { LineBoard, type LineBoardProps } from './LineBoard'
 import { SingHighway } from './SingHighway'
@@ -65,6 +67,8 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   onBackToSuno: () => void
   onExport: (what: 'vocal' | 'dryVocal' | 'mix' | 'sunoPack' | 'songFile') => void
   onOtherSong: () => void
+  /** Loudness along the band's recording, for the song's map. */
+  shape: readonly number[]
   /** Moves the song this many semitones from the key it came in. */
   onKey: (semitones: number) => void
   onFreshCopy: () => void
@@ -207,16 +211,69 @@ export function SingStage(props: SingStageProps) {
     : { text: 'To redo a part, pick it above and press Record. Happy with it?', action: 'Save the finished song', go: () => props.onExport('mix') }
 
   const sections = lines.flatMap((line, index) => (index === 0 || line.section !== lines[index - 1].section ? [{ name: line.section.split(/\s[–-]\s/)[0], index }] : []))
-  const inSection = sections.filter((section) => section.index <= Math.max(0, shown)).at(-1)
+  const parts = sections.map((section, index) => ({ name: section.name, time: times[section.index], end: times[sections[index + 1]?.index] ?? duration }))
+  if (parts.length && parts[0].time > 4) parts.unshift({ name: 'Intro', time: 0, end: parts[0].time })
+  useCalm(playing || recording)
   const takes = voice?.clips ?? []
   const passes = passesOf(voice)
   const toggle = (id: typeof panel) => setPanel((open) => (open === id ? undefined : id))
   const tabClass = (id: typeof panel) => `rounded-full px-4 py-2 text-sm font-bold transition-colors ${panel === id ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`
   const small = 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
 
+  const open = panel && !(recording && panel === 'key') && (
+        <>
+          {panel === 'mic' && (
+          <div className="grid gap-5 pt-4 sm:grid-cols-2">
+            <div>
+              <div className="h-4 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label="Mic level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.round(Math.max(-60, micLevel))}>
+                <div className={`h-full transition-[width] duration-75 ${advice.tone === 'hot' ? 'bg-red-500' : advice.tone === 'low' ? 'bg-amber-400' : 'bg-primary'}`} style={{ width: `${Math.max(0, Math.min(100, ((micLevel + 60) / 60) * 100))}%` }} />
+              </div>
+              <p role="status" className={`mt-2 text-sm font-semibold ${micOpen ? adviceTone : 'text-foreground/65'}`}>{micOpen ? advice.text : 'Allow the microphone when your browser asks'}</p>
+              <p className="mt-2 text-sm leading-6 text-foreground/60">Wear wired headphones, or the band leaks into your recording.</p>
+            </div>
+            <Slider label="My voice lands late by" value={project.latencyMs} min={0} max={400} step={5} display={`${project.latencyMs} ms`} onChange={props.onLatency} hint="Raise it if your takes sound behind the band. Applies to new takes." />
+          </div>
+        )}
+          {panel === 'key' && !recording && <KeyPanel project={project} busy={Boolean(busy)} onKey={props.onKey} onFreshCopy={props.onFreshCopy} />}
+          {panel === 'timing' && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
+            {tapping ? (
+              <>
+                <button type="button" onClick={tap} className="btn-primary px-6 py-4">“{lines[Math.min(tapAt.current, lines.length - 1)]?.text}” starts now</button>
+                <button type="button" onClick={() => setTapping(false)} className={small}>Done</button>
+                <span className="text-sm text-foreground/60">Press Space as each line begins.</span>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-2"><span className="text-sm text-foreground/70">This line</span>
+                  <button type="button" className={small} disabled={shown < 0 || !lines[shown]} onClick={() => onTimes(nudgeLine(times, shown, -0.2))}>Earlier</button>
+                  <button type="button" className={small} disabled={shown < 0 || !lines[shown]} onClick={() => onTimes(nudgeLine(times, shown, 0.2))}>Later</button></div>
+                <div className="flex items-center gap-2"><span className="text-sm text-foreground/70">Every line</span>
+                  <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, -0.2))}>Earlier</button>
+                  <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, 0.2))}>Later</button></div>
+                {project.sing?.timesEstimated && <span className="text-sm text-foreground/65">These times are estimated.</span>}
+                <button type="button" onClick={startTapping} disabled={!lines.length || recording} className="btn-outline">Tap along from here</button>
+              </>
+            )}
+          </div>
+        )}
+          {panel === 'sound' && voice?.chain && (
+          <div className="grid gap-5 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+            {MACROS.map((macro) => <Slider key={macro.id} label={macro.label} value={macroValue(voice.chain!, macro.id)} min={0} max={1} display={`${Math.round(macroValue(voice.chain!, macro.id) * 100)}%`} hint={`${macro.low} to ${macro.high.toLowerCase()}`} onChange={(value) => props.onChain(voice.id, setMacro(voice.chain!, macro.id, value))} />)}
+            <GuideFader label="AI backing vocals" hint="Keep the harmonies under your voice, or turn them off" track={backing} onTrack={props.onTrack} />
+          </div>
+        )}
+          {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onCompare={props.onCompare} />}
+          {panel === 'lines' && lines.length > 0 && (
+        <LineBoard project={project} lines={lines} times={times} duration={duration} current={shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
+          onChooseTake={props.onChooseTake} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
+      )}
+        </>
+  )
+
   return (
-    <section aria-label="Sing" className="pb-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section aria-label="Sing" className="flex min-h-[calc(100dvh-var(--nav-h,6rem)-var(--dock-h,12rem)-3rem)] flex-col">
+      <div className="steps-aside flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
           {props.switcher}
           <h1 className="min-w-0 truncate font-display text-xl font-black uppercase text-foreground sm:text-2xl">{project.name}</h1>
@@ -237,30 +294,21 @@ export function SingStage(props: SingStageProps) {
         </div>
       </div>
 
-      <div className="mt-5"><SingSteps now={step} done={(index) => index < step || (index === 5 && props.exported)} /></div>
+      {!playing && !recording && <div className="steps-aside mt-4"><SingSteps now={step} done={(index) => index < step || (index === 5 && props.exported)} /></div>}
       {coach && (
-        <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-primary/10 px-5 py-3">
+        <div role="status" className="steps-aside mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-primary/10 px-5 py-2">
           <p className="text-base text-foreground">{coach.text}</p>
           <button type="button" onClick={coach.go} disabled={Boolean(busy)} className="btn-primary disabled:opacity-40">{coach.action}</button>
         </div>
       )}
 
-      {sections.length > 1 && (
-        <nav aria-label="Parts of the song" className="mt-4 flex gap-1 overflow-x-auto pb-1">
-          {sections.map((section) => (
-            <button key={section.index} type="button" disabled={recording} onClick={() => onSeek(Math.max(0, times[section.index] - LEAD_IN))} aria-current={inSection?.index === section.index || undefined}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors disabled:cursor-default ${inSection?.index === section.index ? 'bg-primary/20 text-primary' : 'text-foreground/55 hover:text-foreground'}`}>{section.name}</button>
-          ))}
-        </nav>
-      )}
-
       {/* The melody and the words */}
-      <div ref={stage} className={`relative mt-3 grid scroll-mb-56 scroll-mt-24 ${notes ? '' : 'min-h-[46vh]'} content-center overflow-hidden rounded-3xl px-5 py-5 text-center transition-colors duration-500 sm:px-10 ${recording ? 'bg-red-500/10 ring-2 ring-red-500/60' : 'bg-foreground/[0.04]'}`}>
+      <div ref={stage} className={`relative mt-3 grid grow scroll-mb-56 scroll-mt-24 content-center overflow-hidden rounded-3xl px-5 py-5 text-center transition-colors duration-500 sm:px-10 ${recording ? 'bg-red-500/10 ring-2 ring-red-500/60' : 'bg-foreground/[0.04]'}`}>
         {lines.length ? (
           <>
             {notes && <SingHighway words={words} notes={notes} playing={playing} micOpen={micOpen} latencyMs={project.latencyMs} getPosition={getPosition} getPitch={props.getPitch} />}
             {!notes && <p className="min-h-7 text-lg text-foreground/30 sm:text-xl">{shown > 0 ? lines[shown - 1].text : ''}</p>}
-            <p data-testid="sing-line" className={`relative mx-auto my-4 max-w-5xl text-balance font-black leading-[1.12] ${notes ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-6xl'}`}>
+            <p data-testid="sing-line" className={`relative mx-auto my-4 max-w-5xl text-balance font-black leading-[1.12] text-4xl sm:text-6xl`}>
               <span className={resting ? 'text-foreground/45' : 'text-foreground/35'}>{lines[shown]?.text ?? ''}</span>
               <span aria-hidden className="absolute inset-0 text-primary" style={{ clipPath: `inset(-10% ${100 - fill * 100}% -10% 0)` }}>{lines[shown]?.text ?? ''}</span>
             </p>
@@ -278,33 +326,25 @@ export function SingStage(props: SingStageProps) {
         )}
       </div>
 
-      {/* Where you are, and what you've recorded */}
-      <div className="mt-4">
-        <div className="relative h-8">
-          <div className="absolute inset-x-0 top-3 h-2 overflow-hidden rounded-full bg-foreground/10">
-            <div className="h-full bg-foreground/40" style={{ width: `${duration ? Math.min(100, (seconds / duration) * 100) : 0}%` }} />
-          </div>
+      {/* Transport */}
+      <Dock label="Song controls" sheet={open}>
+        <SongMap seconds={seconds} duration={duration} sections={parts} shape={props.shape} disabled={recording} onSeek={(time) => onSeek(parts.some((part) => part.time === time) ? Math.max(0, time - LEAD_IN) : time)}>
           {duration > 0 && takes.map((clip) => {
             const length = Math.min(clip.length ?? Infinity, activeTake(clip).duration - clip.offset)
-            return <div key={clip.id} title="Your voice" className="absolute top-0 h-1.5 rounded-full" style={{ backgroundColor: takeColor(passes.findIndex((pass) => pass.take.id === activeTake(clip).id)), left: `${(clip.start / duration) * 100}%`, width: `${Math.min(100, (length / duration) * 100)}%` }} />
+            return <span key={clip.id} title="Your voice" className="pointer-events-none absolute -top-1 h-2 rounded-full" style={{ backgroundColor: takeColor(passes.findIndex((pass) => pass.take.id === activeTake(clip).id)), left: `${(clip.start / duration) * 100}%`, width: `${Math.min(100, (length / duration) * 100)}%` }} />
           })}
-          <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(seconds, duration || 1)} disabled={recording} onChange={(event) => onSeek(Number(event.target.value))} aria-label="Song position" aria-valuetext={clock(seconds)} className="absolute inset-0 h-8 w-full cursor-pointer opacity-0 focus-visible:opacity-60" />
-        </div>
-        <div className="flex justify-between font-mono text-xs text-foreground/55"><span>{clock(seconds)}</span><span>{takes.length ? 'Your voice is marked above the line' : project.sing?.timesEstimated ? 'Line times are estimated' : ''}</span><span>{clock(duration)}</span></div>
-      </div>
-
-      {/* Transport */}
-      <div className="z-30 mt-4 rounded-3xl border border-foreground/10 bg-surface px-4 py-3 shadow-2xl sm:sticky sm:bottom-[5.75rem]">
-        <div className="flex flex-wrap items-center gap-4">
+        </SongMap>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 pr-14">
           <button type="button" onClick={props.onToggleRecord} disabled={Boolean(busy)} aria-label={recording ? 'Stop recording' : 'Record'} aria-pressed={recording}
-            className={`flex h-14 items-center gap-3 rounded-full px-6 text-base font-black transition-colors disabled:opacity-40 ${recording ? 'bg-foreground text-background' : 'bg-red-600 text-white hover:bg-red-500'}`}>
+            className={`flex h-12 items-center gap-3 rounded-full px-6 text-base font-black transition-colors disabled:opacity-40 ${recording ? 'bg-foreground text-background' : 'bg-red-600 text-white hover:bg-red-500'}`}>
             <span aria-hidden className={recording ? 'h-4 w-4 rounded-sm bg-red-600' : 'h-4 w-4 rounded-full bg-white'} />{recording ? 'Stop' : 'Record'}
           </button>
-          <PlayButton playing={playing && !recording} onClick={props.onTogglePlay} label="Play" size="lg" disabled={recording} />
-          <button type="button" onClick={() => onSeek(0)} disabled={recording} className={small}>From the top</button>
-          <div className="min-w-44 flex-1"><GuideFader label="AI singer" hint="Turn it up to learn the line, off to record" track={guide} onTrack={props.onTrack} /></div>
+          <PlayButton playing={playing && !recording} onClick={props.onTogglePlay} label="Play" disabled={recording} />
+          <span className="min-w-24 font-mono text-sm tabular-nums text-foreground/75">{clock(seconds)} / {clock(duration)}</span>
+          <button type="button" onClick={() => onSeek(0)} disabled={recording} className={`${small} hidden sm:block`}>From the top</button>
+          <div className="min-w-36 max-w-64 flex-1"><GuideFader label="AI singer" hint="Turn it up to learn the line, off to record" track={guide} onTrack={props.onTrack} /></div>
           {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>{props.undoIsPick ? 'Undo' : props.undoIsFix ? 'Undo last fix' : 'Undo last take'}</button>}
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="-mx-1 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap px-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
             {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass('lines')}>My lines</button>}
             {takes.length > 0 && <button type="button" aria-expanded={panel === 'finish'} onClick={() => toggle('finish')} className={tabClass('finish')}>Finish</button>}
             <button type="button" aria-expanded={panel === 'mic'} onClick={() => { if (panel !== 'mic' && !micOpen) props.onMicCheck(); toggle('mic') }} className={tabClass('mic')}>Check my mic</button>
@@ -314,52 +354,7 @@ export function SingStage(props: SingStageProps) {
           </div>
         </div>
 
-        {panel === 'mic' && (
-          <div className="grid gap-5 pt-4 sm:grid-cols-2">
-            <div>
-              <div className="h-4 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label="Mic level" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.round(Math.max(-60, micLevel))}>
-                <div className={`h-full transition-[width] duration-75 ${advice.tone === 'hot' ? 'bg-red-500' : advice.tone === 'low' ? 'bg-amber-400' : 'bg-primary'}`} style={{ width: `${Math.max(0, Math.min(100, ((micLevel + 60) / 60) * 100))}%` }} />
-              </div>
-              <p role="status" className={`mt-2 text-sm font-semibold ${micOpen ? adviceTone : 'text-foreground/65'}`}>{micOpen ? advice.text : 'Allow the microphone when your browser asks'}</p>
-              <p className="mt-2 text-sm leading-6 text-foreground/60">Wear wired headphones, or the band leaks into your recording.</p>
-            </div>
-            <Slider label="My voice lands late by" value={project.latencyMs} min={0} max={400} step={5} display={`${project.latencyMs} ms`} onChange={props.onLatency} hint="Raise it if your takes sound behind the band. Applies to new takes." />
-          </div>
-        )}
-        {panel === 'key' && !recording && <KeyPanel project={project} busy={Boolean(busy)} onKey={props.onKey} onFreshCopy={props.onFreshCopy} />}
-        {panel === 'timing' && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
-            {tapping ? (
-              <>
-                <button type="button" onClick={tap} className="btn-primary px-6 py-4">“{lines[Math.min(tapAt.current, lines.length - 1)]?.text}” starts now</button>
-                <button type="button" onClick={() => setTapping(false)} className={small}>Done</button>
-                <span className="text-sm text-foreground/60">Press Space as each line begins.</span>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center gap-2"><span className="text-sm text-foreground/70">This line</span>
-                  <button type="button" className={small} disabled={shown < 0 || !lines[shown]} onClick={() => onTimes(nudgeLine(times, shown, -0.2))}>Earlier</button>
-                  <button type="button" className={small} disabled={shown < 0 || !lines[shown]} onClick={() => onTimes(nudgeLine(times, shown, 0.2))}>Later</button></div>
-                <div className="flex items-center gap-2"><span className="text-sm text-foreground/70">Every line</span>
-                  <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, -0.2))}>Earlier</button>
-                  <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, 0.2))}>Later</button></div>
-                <button type="button" onClick={startTapping} disabled={!lines.length || recording} className="btn-outline">Tap along from here</button>
-              </>
-            )}
-          </div>
-        )}
-        {panel === 'sound' && voice?.chain && (
-          <div className="grid gap-5 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            {MACROS.map((macro) => <Slider key={macro.id} label={macro.label} value={macroValue(voice.chain!, macro.id)} min={0} max={1} display={`${Math.round(macroValue(voice.chain!, macro.id) * 100)}%`} hint={`${macro.low} to ${macro.high.toLowerCase()}`} onChange={(value) => props.onChain(voice.id, setMacro(voice.chain!, macro.id, value))} />)}
-            <GuideFader label="AI backing vocals" hint="Keep the harmonies under your voice, or turn them off" track={backing} onTrack={props.onTrack} />
-          </div>
-        )}
-      </div>
-      {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onCompare={props.onCompare} />}
-      {panel === 'lines' && lines.length > 0 && (
-        <LineBoard project={project} lines={lines} times={times} duration={duration} current={shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
-          onChooseTake={props.onChooseTake} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
-      )}
+      </Dock>
     </section>
   )
 }

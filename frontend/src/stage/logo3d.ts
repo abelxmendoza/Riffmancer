@@ -8,6 +8,8 @@ const GRID = 256
 /** Where things are in the emblem, as fractions of its width and height from the top left. */
 const JAW_TOP = 0.592
 const LETTERS_TOP = 0.79
+/** The lettering stands flat, in front of the skull. */
+const LETTERS_Z = 0.3
 const EYE = { left: 0.29, right: 0.71, top: 0.36, bottom: 0.482, y: 0.4255 }
 
 export interface LogoColors { primary: string; secondary: string }
@@ -28,7 +30,7 @@ export function logoBlocks(data: Uint8ClampedArray, size: number): LogoBlock[] {
     const eye = !letters && v > EYE.top && v < EYE.bottom && ((u > EYE.left && u < 0.452) || (u < EYE.right && u > 0.548)) && Math.abs(v - EYE.y) < 0.062 && red > 90 && inEye(u, v)
     // A skull is a dome: the middle comes forward, the sides fall away. The letters stay flat, in front.
     const dome = Math.sqrt(Math.max(0, 1 - ((u - 0.5) / 0.34) ** 2 * 0.9 - ((v - 0.42) / 0.5) ** 2 * 0.55))
-    blocks.push({ x: u * 2 - 1, y: 1 - v * 2, z: letters ? 0.3 : dome * 0.62 - 0.12 - (eye ? 0.2 : 0), tone: Math.min(1, Math.max(0, (red - 40) / 110)), jaw: !letters && v > JAW_TOP ? 1 : 0, eye: eye ? 1 : 0 })
+    blocks.push({ x: u * 2 - 1, y: 1 - v * 2, z: letters ? LETTERS_Z : dome * 0.62 - 0.12 - (eye ? 0.2 : 0), tone: Math.min(1, Math.max(0, (red - 40) / 110)), jaw: !letters && v > JAW_TOP ? 1 : 0, eye: eye ? 1 : 0 })
   }
   return blocks
 }
@@ -41,13 +43,14 @@ function inEye(u: number, v: number): boolean {
 
 const VERTEX = /* glsl */ `
 attribute vec3 home; attribute vec4 trait;
-uniform float uTime, uRise, uBurst; uniform vec2 uPointer;
+uniform float uTime, uRise, uBurst, uMouth, uBeat; uniform vec2 uPointer;
 varying float vTone, vLight, vGlow;
 float ease(float t) { t = clamp(t, 0.0, 1.0); return 1.0 - pow(1.0 - t, 3.0); }
 void main() {
   float seed = trait.w;
   // Singing: two rates against each other, so it reads as words and not a metronome.
-  float mouth = max(0.0, sin(uTime * 5.1)) * (0.55 + 0.45 * sin(uTime * 1.7));
+  // With a real singer to follow, the mouth is theirs.
+  float mouth = uMouth < 0.0 ? max(0.0, sin(uTime * 5.1)) * (0.55 + 0.45 * sin(uTime * 1.7)) : uMouth * 1.9;
   vec3 at = home;
   at.y -= trait.y * mouth * 0.042 * step(0.98, uRise);
   float bar = trait.z * (0.55 + 0.75 * abs(sin(uTime * 4.0 + home.x * 26.0)));
@@ -69,17 +72,43 @@ void main() {
   vLight = 0.42 + 0.72 * max(0.0, dot(face, normalize(vec3(-0.35 + uPointer.x * 0.6, 0.45, 0.85))));
   vTone = trait.x;
   // A wave of light runs up the skull now and then.
-  vGlow = smoothstep(0.16, 0.0, abs(home.y - (mod(uTime * 0.55, 4.0) - 1.4))) * 0.5 + trait.z * 0.25 + (1.0 - turn) * 0.4;
+  vGlow = smoothstep(0.16, 0.0, abs(home.y - (mod(uTime * 0.55, 4.0) - 1.4))) * 0.5 + trait.z * (0.25 + uBeat * 0.9) + (1.0 - turn) * 0.4;
   gl_Position = projectionMatrix * viewMatrix * world;
 }`
 
 const FRAGMENT = /* glsl */ `
-uniform vec3 uPrimary, uSecondary;
+uniform vec3 uPrimary, uSecondary; uniform float uFade;
 varying float vTone, vLight, vGlow;
 void main() {
   vec3 color = mix(uSecondary, uPrimary, vTone) * vLight;
-  gl_FragColor = vec4(color + mix(uPrimary, vec3(1.0), 0.35) * vGlow * vLight, 1.0);
+  gl_FragColor = vec4((color + mix(uPrimary, vec3(1.0), 0.35) * vGlow * vLight) * uFade, 1.0);
 }`
+
+export interface Skull { mesh: InstancedMesh; material: ShaderMaterial; geometry: BoxGeometry }
+
+/** The emblem as blocks, ready to put in a scene. Fewer blocks (`grid`) and no lettering suit a smaller place. */
+export function buildSkull(image: HTMLImageElement, grid = GRID, lettering = true): Skull {
+  const sheet = document.createElement('canvas')
+  sheet.width = sheet.height = grid
+  const paper = sheet.getContext('2d', { willReadFrequently: true })
+  if (!paper) throw new Error('No canvas')
+  paper.imageSmoothingQuality = 'high'
+  paper.drawImage(image, 0, 0, grid, grid)
+  const blocks = logoBlocks(paper.getImageData(0, 0, grid, grid).data, grid).filter((block) => lettering || block.z !== LETTERS_Z)
+  const side = 2 / grid
+  const geometry = new BoxGeometry(side * 0.94, side * 0.94, side)
+  const home = new Float32Array(blocks.length * 3), trait = new Float32Array(blocks.length * 4)
+  blocks.forEach((block, i) => {
+    home.set([block.x, block.y, block.z], i * 3)
+    trait.set([block.tone, block.jaw, block.eye, ((i * 7919) % 1009) / 1009], i * 4)
+  })
+  geometry.setAttribute('home', new InstancedBufferAttribute(home, 3))
+  geometry.setAttribute('trait', new InstancedBufferAttribute(trait, 4))
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { uTime: { value: 0 }, uRise: { value: 0 }, uBurst: { value: 0 }, uMouth: { value: -1 }, uBeat: { value: 0 }, uFade: { value: 1 }, uPointer: { value: new Vector2() }, uPrimary: { value: new Color() }, uSecondary: { value: new Color() } } })
+  const mesh = new InstancedMesh(geometry, material, blocks.length)
+  mesh.frustumCulled = false
+  return { mesh, material, geometry }
+}
 
 export class LogoScene {
   private readonly renderer: WebGLRenderer
@@ -88,7 +117,7 @@ export class LogoScene {
   private readonly material: ShaderMaterial
   private readonly geometry: BoxGeometry
   private readonly holder = new Object3D()
-  private readonly pointer = new Vector2()
+  private readonly pointer: Vector2
   private readonly mesh: InstancedMesh
   private frame = 0
   private last = 0
@@ -97,28 +126,11 @@ export class LogoScene {
   private awake = false
 
   constructor(canvas: HTMLCanvasElement, image: HTMLImageElement, colors: LogoColors) {
-    const sheet = document.createElement('canvas')
-    sheet.width = sheet.height = GRID
-    const paper = sheet.getContext('2d', { willReadFrequently: true })
-    if (!paper) throw new Error('No canvas')
-    paper.imageSmoothingQuality = 'high'
-    paper.drawImage(image, 0, 0, GRID, GRID)
-    const blocks = logoBlocks(paper.getImageData(0, 0, GRID, GRID).data, GRID)
-
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    const side = 2 / GRID
-    this.geometry = new BoxGeometry(side * 0.94, side * 0.94, side)
-    const home = new Float32Array(blocks.length * 3), trait = new Float32Array(blocks.length * 4)
-    blocks.forEach((block, i) => {
-      home.set([block.x, block.y, block.z], i * 3)
-      trait.set([block.tone, block.jaw, block.eye, ((i * 7919) % 1009) / 1009], i * 4)
-    })
-    this.geometry.setAttribute('home', new InstancedBufferAttribute(home, 3))
-    this.geometry.setAttribute('trait', new InstancedBufferAttribute(trait, 4))
-    this.material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { uTime: { value: 0 }, uRise: { value: 0 }, uBurst: { value: 0 }, uPointer: { value: this.pointer }, uPrimary: { value: new Color() }, uSecondary: { value: new Color() } } })
-    this.mesh = new InstancedMesh(this.geometry, this.material, blocks.length)
-    this.mesh.frustumCulled = false
+    const { mesh, material, geometry } = buildSkull(image)
+    this.mesh = mesh; this.material = material; this.geometry = geometry
+    this.pointer = material.uniforms.uPointer.value as Vector2
     this.holder.add(this.mesh)
     this.scene.add(this.holder, new AmbientLight())
     this.camera.position.set(0, 0, 4.15)

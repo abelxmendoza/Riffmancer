@@ -158,7 +158,7 @@ Import an instrumental, arm a vocal track, put on headphones and hit Record (or 
 
 ### Learn a Suno song with your band
 
-**Learn → Your part** turns a song's stems into parts people can play. Drop in the stems zip (songs you set up to sing are already there), pick Bass, Guitar, Drums, Keys or Synth, and the tab, notes or drum grid scrolls with the real track. Turn the recorded player down or off, slow it to 50% at the same pitch, loop a section, and use your own recorded vocal in place of the AI singer. Chord names for the whole band sit above the lane. Tap a note to fix it. Print the part, or save it as text or MIDI.
+**Learn → Your part** turns a song's stems into parts people can play. Drop in the stems zip (songs you set up to sing are already there), pick Bass, Guitar, Drums, Keys or Synth, and the tab, notes or drum grid scrolls with the real track. Turn the recorded player down or off, slow it to 50% at the same pitch, loop a section, and use your own recorded vocal in place of the AI singer. The notes come at you down a 3D road, with the Riffmancer skull singing at the far end, and **Setup** switches to a flat tab. Drag across the song at the bottom to loop any stretch. The band's chord is named beside the road. Tap a note to fix it. Print the part, or save it as text or MIDI.
 
 It all runs in the browser. Notes come from Spotify's Basic Pitch (Apache-2.0), beats, drums and fingering from our own code in `frontend/src/rehearse/`. Everything it works out is an estimate.
 

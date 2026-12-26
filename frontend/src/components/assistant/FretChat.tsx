@@ -1,3 +1,4 @@
+import { useSeat } from '../ui/seat'
 import { createPortal } from 'react-dom'
 import { instrumentTabFor, openInstrument } from '../instruments/instrumentTab'
 import { dispatchJam } from '../../jam/bus'
@@ -213,6 +214,7 @@ function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMe
  */
 export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const docked = Boolean(page)
+  const seat = useSeat()
   const messages = useFretMessages()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
@@ -461,6 +463,44 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   const latest = messages.at(-1)
   const peek = singing && !open && !studio.recording && !studio.playing && latest?.peek && latest.id > since.current && latest.id !== hidden ? latest : undefined
 
+  const peekCard = peek && (
+        <section aria-label="Fret on your take" role="status" className={`${seat ? '' : 'mb-3 '}rounded-[20px]${seat ? '' : ' sm:mb-[6.75rem]'} border border-foreground/15 bg-surface p-4 shadow-[0_24px_64px_rgba(0,0,0,0.6)]`}>
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-base font-bold leading-6 text-foreground">{peek.text}</p>
+            <button type="button" aria-label="Dismiss" onClick={() => setHidden(peek.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-foreground/60 hover:bg-foreground/10 hover:text-foreground">×</button>
+          </div>
+          {peek.list && peek.list.length > 0 && <ul className="mt-2 grid gap-x-6 gap-y-1 text-sm leading-6 text-foreground/75 sm:grid-cols-2">{peek.list.map((item) => <li key={item}>{item}</li>)}</ul>}
+          {!peek.done && peek.actions && peek.actions.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {peek.actions.map((action, index) => <button key={action.label} type="button" onClick={() => runAction(peek.id, action, (text) => void sendRef.current(text))} className={index === 0 ? 'rounded-full bg-primary px-4 py-2 text-sm font-bold text-background hover:bg-secondary' : 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-primary hover:text-foreground'}>{action.label}</button>)}
+            </div>
+          )}
+        </section>
+  )
+
+  // On a page with its own dock, Fret is a face at the end of it, and the chat opens above.
+  if (seat) return (
+    <>
+      {createPortal(
+        <button type="button" onClick={() => { setOpen((value) => !value); if (!open) requestAnimationFrame(() => inputRef.current?.focus()) }} aria-label={open ? `Hide ${ASSISTANT_NAME}` : `Talk to ${ASSISTANT_NAME}`} aria-expanded={open} title={`Ask ${ASSISTANT_NAME}`} className="grid h-12 w-12 place-items-center rounded-full bg-background hover:bg-foreground/10">
+          <FretBot mood={mood} size={40} />
+        </button>, seat)}
+      {createPortal(
+        <div className="chat-bar pointer-events-none fixed bottom-[calc(var(--dock-h,0px)+0.75rem)] right-3 z-50 w-[min(520px,calc(100vw-24px))] sm:right-6">
+          {open ? (
+            <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="pointer-events-auto flex max-h-[min(60dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
+              {header}
+              <AiNotice live={live} className="border-b border-amber-400/25 bg-amber-400/10 px-4 py-2" />
+              <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runAction(id, action, (text) => void sendRef.current(text))} />
+              {page?.children}
+              {chips.length > 0 && chipRow}
+              {composer(false)}
+            </section>
+          ) : peekCard && <div className="pointer-events-auto">{peekCard}</div>}
+        </div>, document.body)}
+    </>
+  )
+
   // A portal keeps the bar fixed to the window even inside a page that animates in (transform).
   return createPortal(
     <div className="chat-bar fixed bottom-4 left-1/2 z-50 w-[min(760px,calc(100vw-24px))] -translate-x-1/2">
@@ -473,20 +513,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
           {chips.length > 0 && chipRow}
         </section>
       )}
-      {peek && (
-        <section aria-label="Fret on your take" role="status" className="mb-3 rounded-[20px] sm:mb-[6.75rem] border border-foreground/15 bg-surface p-4 shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-base font-bold leading-6 text-foreground">{peek.text}</p>
-            <button type="button" aria-label="Dismiss" onClick={() => setHidden(peek.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-foreground/60 hover:bg-foreground/10 hover:text-foreground">×</button>
-          </div>
-          {peek.list && peek.list.length > 0 && <ul className="mt-2 grid gap-x-6 gap-y-1 text-sm leading-6 text-foreground/75 sm:grid-cols-2">{peek.list.map((item) => <li key={item}>{item}</li>)}</ul>}
-          {!peek.done && peek.actions && peek.actions.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {peek.actions.map((action, index) => <button key={action.label} type="button" onClick={() => runAction(peek.id, action, (text) => void sendRef.current(text))} className={index === 0 ? 'rounded-full bg-primary px-4 py-2 text-sm font-bold text-background hover:bg-secondary' : 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-primary hover:text-foreground'}>{action.label}</button>)}
-            </div>
-          )}
-        </section>
-      )}
+      {peekCard}
       {composer(true)}
     </div>,
     document.body,

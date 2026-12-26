@@ -74,6 +74,7 @@ const takesNow = (track: Track) => ({ trackId: track.id, clips: track.clips, pas
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
 import type { LyricsGuideSettings } from '../../studio/project'
+import { loudnessOf, shapeOf } from '../../rehearse/feel'
 import { freshCopy, inKey, keyWords, songTakes } from '../../studio/songKey'
 import { followStudio } from '../../studio/learnSong'
 import { onSampleAsked, sampleAsked, sampleWords, takeSampleAsk } from '../../sample/sample'
@@ -805,6 +806,14 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     })().catch((reason) => { setBusy(undefined); setError(reason instanceof Error ? reason.message : 'Could not open the sample song.') })
   }, [setUpSong, onReopen])
   useEffect(() => { if (!loaded) return; const off = onSampleAsked(openSample); openSample(); return off }, [loaded, openSample])
+
+  // The band's outline, for the song's map.
+  const bandAudio = project.sing && songTakes(project).find((take) => !take.voice)?.takeId
+  const shape = useMemo(() => {
+    const audioId = bandAudio && project.tracks.flatMap((track) => track.clips).map(activeTake).find((take) => take.id === bandAudio)?.audioId
+    const buffer = audioId ? buffers.current.get(audioId) : undefined
+    return buffer ? shapeOf(loudnessOf(buffer.getChannelData(0), buffer.sampleRate), 260) : []
+  }, [bandAudio, project.sing?.key, bufferVersion]) // eslint-disable-line react-hooks/exhaustive-deps -- the recording only changes with these
 
   // ---- The key ----
   const moveKey = useCallback(async (semitones: number) => {
@@ -1720,6 +1729,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onOtherSong={() => { void stop(); setSettingUp(true) }}
             onKey={(semitones) => void moveKey(semitones)}
             onFreshCopy={copyForKey}
+            shape={shape}
           />
         )}
       </div>
