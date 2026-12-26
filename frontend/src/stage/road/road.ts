@@ -218,7 +218,7 @@ export class RoadScene {
   private frames: number[] = []
   private before?: { usual: number; sharpness: number }
   private settled = false
-  private size = { width: 1, height: 1 }
+  private size = { width: 1, height: 1, top: 0 }
 
   constructor(private readonly canvas: HTMLCanvasElement, colors: RoadColors, private readonly calm: boolean) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -316,12 +316,17 @@ export class RoadScene {
     this.road.add(points)
   }
 
-  resize(width: number, height: number) {
+  /** `top` is how much of the canvas the page's menus cover. The scene is framed below that, and the road's haze fills behind them. */
+  resize(width: number, height: number, top = this.size.top) {
     if (!width || !height) return
-    this.size = { width, height }
+    const above = Math.min(top, height * 0.45)
+    // On a short window the words get their own strip under the road.
+    const open = height - above - (height - above < 460 ? 44 : 0)
+    this.size = { width, height, top }
     this.renderer.setSize(width, height, false)
-    this.camera.aspect = width / height
-    this.shared.uSize.value = height * this.sharpness * 0.16
+    this.camera.aspect = width / open
+    this.camera.setViewOffset(width, open, 0, -above, width, height)
+    this.shared.uSize.value = open * this.sharpness * 0.16
     this.frame()
   }
 

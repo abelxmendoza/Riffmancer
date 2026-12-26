@@ -317,6 +317,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
 
   const tab = (id: NonNullable<typeof sheet>, label: string) => <button type="button" aria-expanded={sheet === id} onClick={() => setSheet((now) => (now === id ? undefined : id))} className={`min-h-11 rounded-full px-4 text-sm font-bold ${sheet === id ? 'bg-foreground text-background' : 'text-foreground/75 hover:bg-foreground/10 hover:text-foreground'}`}>{label}</button>
   const pickNote = playing ? undefined : setSelected
+  const menus = useRef<HTMLDivElement>(null)
   const getPosition = useCallback(() => player.current?.position ?? 0, [])
 
   const editor = (picked || pickedHit) && (
@@ -346,7 +347,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
       <div className="fixed inset-x-0 bottom-[var(--dock-h,12rem)] top-0 z-0 overflow-hidden">
         {flat
           ? <div className="absolute inset-x-0 bottom-20 px-3 sm:px-6"><PartHighway frets={frets} tuning={tuning} notes={frets ? undefined : saved?.notes} hits={saved?.hits} chords={part?.kind === 'drums' ? undefined : chords} beats={grid.beats} downbeat={grid.downbeat} loop={loop} selected={selected} getPosition={getPosition} onPick={pickNote} /></div>
-          : <Road plan={plan} beats={grid.beats} downbeat={grid.downbeat} feel={feel} playing={playing} selected={selected} label={saved?.hits ? 'Drum part' : onStrings ? 'Tab' : 'Notes'} getPosition={getPosition} onPick={pickNote} onFail={() => setFlat(true)} />}
+          : <Road menus={menus} plan={plan} beats={grid.beats} downbeat={grid.downbeat} feel={feel} playing={playing} selected={selected} label={saved?.hits ? 'Drum part' : onStrings ? 'Tab' : 'Notes'} getPosition={getPosition} onPick={pickNote} onFail={() => setFlat(true)} />}
         {!flat && (chord >= 0 || nextChord) && (
           <p className="pointer-events-none absolute bottom-24 left-10 hidden sm:block" aria-live="off">
             <span className="block font-display text-7xl font-black leading-none text-foreground">{chord >= 0 ? chordName(chords[chord]) : ''}</span>
@@ -364,7 +365,7 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
         )}
       </div>
 
-      <div className="steps-aside relative z-10">
+      <div ref={menus} className="steps-aside relative z-10">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <h1 className={`${PAGE_TITLE} min-w-0 truncate !text-2xl sm:!text-3xl`}>{song.title}{song.key ? <span className="ml-3 whitespace-nowrap font-sans text-base font-bold normal-case tracking-normal text-foreground/65">{keyWords(song.key)}</span> : null}</h1>
           <div className="flex flex-wrap items-center gap-2">

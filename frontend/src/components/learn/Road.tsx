@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useReducedMotion } from '../../lib/motion'
 import { feelAt, type Feel } from '../../rehearse/feel'
 import type { RoadPlan } from '../../stage/road/layout'
@@ -21,6 +21,8 @@ interface RoadProps {
   label: string
   getPosition: () => number
   onPick?: (index: number | undefined) => void
+  /** What lies over the top of the road. */
+  menus?: RefObject<HTMLElement | null>
   /** This computer can't draw it. */
   onFail: () => void
 }
@@ -44,8 +46,15 @@ export function Road(props: RoadProps) {
       const { plan, beats, downbeat } = live.current
       made.load(plan, beats, downbeat)
       const holder = sheet.parentElement!
-      const fit = new ResizeObserver(() => made.resize(holder.clientWidth, holder.clientHeight))
+      // On a wide screen the skull sits between the song's name and its buttons. On a narrow one it sits below them.
+      const menus = live.current.menus?.current
+      const measure = () => {
+        const wide = holder.clientWidth > holder.clientHeight * 1.6
+        made.resize(holder.clientWidth, holder.clientHeight, menus ? Math.max(0, menus.getBoundingClientRect()[wide ? 'top' : 'bottom'] + window.scrollY) : 0)
+      }
+      const fit = new ResizeObserver(measure)
       fit.observe(holder)
+      if (menus) { fit.observe(menus); if (menus.parentElement) fit.observe(menus.parentElement) }
       const theme = new MutationObserver(() => made.colors(colors()))
       theme.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme', 'class'] })
       const image = new Image()
