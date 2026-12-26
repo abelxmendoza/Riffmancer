@@ -30,7 +30,7 @@ export const STATUS_SECTIONS: StatusSection[] = [
     id: 'new',
     heading: 'Just added',
     items: [
-      { title: 'Sing a Suno song', detail: 'Drop in a Suno song, or open the sample, and sing it yourself with the words and melody on screen.' },
+      { title: 'Sing a Suno song', detail: 'Drop in a Suno song, or open the sample, and sing it yourself in a key that suits you, with the words on screen.' },
       { title: 'Run it with your own AI', detail: 'Claude, ChatGPT, Codex or Muse can work Suno, Riffmancer and a DAW for you. New, and not tested with those apps yet.' },
       { title: 'Finish my vocal', detail: 'Blends your best takes and moves them toward the original singer’s timing and melody. Not tried on real singers yet.' },
       { title: 'Check my mix', detail: 'Finds what’s in the way of the voice and writes the message for Suno Studio’s chat. Not tried in Studio itself yet.' },
