@@ -1,6 +1,6 @@
 # Riffmancer trailer
 
-The Riffmancer trailer. There is one: v2-claude, "One More Take". The finished video is on the landing page, at `frontend/public/trailer/riffmancer-trailer.mp4`.
+The Riffmancer trailer. The one on the landing page (`frontend/public/trailer/riffmancer-trailer.mp4`) is v5-claude-torque: "One hook. Six genres." It is the v2 "One More Take" cut with v3's 3D Learn Road re-themed per genre (v4), intercut with Torque's (Muse) garage-rehearsal footage of a bass player. `v5-claude-torque/EDIT-LIST.md` lists every shot and its source time; `v5-claude-torque/source/` renders the Learn Road and export-card scenes. Torque's source clips are not in the repo.
 
 `v2-claude/source/` has the exact code used to build it, and `versions.json` has its scene timings. "One More Take": one song in six genres, each a take. A raw vocal gets cleaned up in Sing mode, then every genre sings the same line, in that genre's app colours.
 

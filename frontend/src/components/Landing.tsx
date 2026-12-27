@@ -191,7 +191,7 @@ export function Landing() {
 
       <section aria-labelledby="demo-title">
         <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">One song. Every genre. Your take.</h2>
-        <p id="demo-body" className="mt-3 max-w-3xl text-base leading-7 text-foreground/70">Watch a raw vocal take get cleaned up, then hear the same song as metal, post-punk, drum and bass, punk, reggaeton and darkwave. Turn the sound on. The song was made in Suno for this trailer.</p>
+        <p id="demo-body" className="mt-3 max-w-3xl text-base leading-7 text-foreground/70">One hook, six genres. Watch a raw vocal take get cleaned up, then hear the same song as metal, post-punk, drum and bass, punk, reggaeton and darkwave. Turn the sound on. The song was made in Suno for this trailer.</p>
         <video controls playsInline preload="none" poster="/trailer/riffmancer-trailer-poster.jpg" width={1920} height={1080} className="mx-auto mt-6 w-full max-w-5xl rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
           <source src="/trailer/riffmancer-trailer.mp4" type="video/mp4" />
         </video>
