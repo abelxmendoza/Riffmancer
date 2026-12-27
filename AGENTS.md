@@ -64,7 +64,7 @@ Riffmancer's workspaces:
 
 ## The sample song
 
-`frontend/public/sample/` holds "Borrowed Voice": six MP3 stems and `song.json`. It was made with Suno for Riffmancer, and it is the only song allowed in this repo. Never commit anyone's own songs, lyrics or Suno links.
+`frontend/public/sample/` holds "Borrowed Voice": six MP3 stems and `song.json`. It was made with Suno for Riffmancer, and it is the only song allowed in this repo, apart from the trailer video in `frontend/public/trailer/` (its song, "One More Take", was made in Suno for the trailer, and the owner asked for it on the landing page). Never commit anyone's own songs, lyrics or Suno links.
 
 - `song.json` has the timed lyrics, the beats, the parts Learn shows (`parts`) and the arrangement the live band plays (`band`). Bass, guitar and synth were read from the stems and checked against them; every note sits on a 16th of the measured beats. `src/sample/sample.test.ts` checks that they still agree.
 - The live band plays at a steady 129 BPM and the recording drifts between 128 and 130, so don't play them over each other.
