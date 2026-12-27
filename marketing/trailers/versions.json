@@ -59,5 +59,51 @@
         "Emblem · six genre chips · Make the AI song yours. · riffmancer.vercel.app · rights line"
       ]
     ]
+  },
+  {
+    "id": "v3-antigravity",
+    "title": "v3 · Antigravity · Borrowed Voice → Make It Yours (real stems + 3D Learn Road + Key Shift)",
+    "date": "2026-12-26",
+    "length": "0:36",
+    "status": "candidate",
+    "model": "Antigravity",
+    "music": "'Borrowed Voice' (6 real separated stems from frontend/public/sample/) with live lead-vocal muting, audible -2 st key shift (drums untouched), raw->studio vocal cleanup, and procedural studio SFX.",
+    "scenes": [
+      [
+        "0:00",
+        "Hook",
+        "Full 6-stem mix of Borrowed Voice → 'AI can make a song in seconds. But it isn't yours. Not yet.'"
+      ],
+      [
+        "0:04.7",
+        "Split & Mute",
+        "5-stem rack: cursor clicks MUTE on Lead Vocals and the AI singer actually drops out of the audio mix"
+      ],
+      [
+        "0:09.5",
+        "Sing · Key · Finish",
+        "Live pitch highway + lyrics: Key shifts -2 st (drums untouched!) then Finish my vocal snaps raw take to studio green"
+      ],
+      [
+        "0:15.3",
+        "3D Learn Road",
+        "Chorus drop: real Borrowed Voice Bass & Guitar notes from song.json race down a 3D road from the kick-reactive skull"
+      ],
+      [
+        "0:22.3",
+        "Fret & 6 Genres",
+        "Fret writes 'Midnight Voltage' live with 16-step sequencer flashing across all 6 genre palettes"
+      ],
+      [
+        "0:28.1",
+        "Own It",
+        "'It came a stranger. It leaves yours.' — Live Mode, Back to Suno (vocal only), and Any DAW (WAV + MIDI)"
+      ],
+      [
+        "0:31.7",
+        "End",
+        "Notation-skull emblem · Make the AI song yours. · riffmancer.vercel.app · plain rights line"
+      ]
+    ]
   }
 ]

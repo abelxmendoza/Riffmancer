@@ -1,10 +1,21 @@
-# Riffmancer trailer
+# Riffmancer trailers
 
-The Riffmancer trailer. There is one: v2-claude, "One More Take". The finished video is on the landing page, at `frontend/public/trailer/riffmancer-trailer.mp4`.
+Compare trailer versions side by side by serving `marketing/trailers/` (or opening `index.html` from a local server):
 
-`v2-claude/source/` has the exact code used to build it, and `versions.json` has its scene timings. "One More Take": one song in six genres, each a take. A raw vocal gets cleaned up in Sing mode, then every genre sings the same line, in that genre's app colours.
+| Version | Made with | Status | What it is |
+| --- | --- | --- | --- |
+| [v2-claude](v2-claude/) | Claude | on the landing page | "One More Take" — six genre takes, raw vocal cleaned up (45s) |
+| [v3-antigravity](v3-antigravity/) | Antigravity | candidate | 100% repo-reproducible 36s cut with real Borrowed Voice stem muting, audible -2 st key shift (drums untouched), 3D Learn Road driven by real `song.json` notes & kick drum, Fret 6-genre stage, and Live/Suno/DAW handoff |
 
-## Rebuild v2
+## Rebuild v3 (Antigravity)
+
+```bash
+bash marketing/trailers/v3-antigravity/source/build.sh /tmp/rm-v3 frontend/public/sample marketing/trailers/v3-antigravity/riffmancer-trailer.mp4
+```
+
+Requires local Chrome/Chromium, Node 24, Python 3 (`numpy`, `scipy`), and `ffmpeg`. Uses only `frontend/public/sample/` stems — no external audio needed.
+
+## Rebuild v2 (Claude)
 
 The music was made in Suno for the trailer. The finished video is in `frontend/public/trailer/`; the separate song files are not in the repo.
 

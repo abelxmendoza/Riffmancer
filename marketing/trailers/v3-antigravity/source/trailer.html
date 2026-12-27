@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Riffmancer Trailer v3 — Antigravity</title>
+<link rel="stylesheet" href="fonts.css" />
+<script src="songData.js"></script>
+<style>
+  :root {
+    --bg: #080E0D;
+    --surface: #14201B;
+    --card: #111C18;
+    --lime: #A3E635;
+    --green: #22C55E;
+    --fg: #E5F7E7;
+    --accent: #A3E635;
+    --accent2: #22C55E;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font-family: 'Inter', -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #bg-glow {
+    position: fixed; inset: 0; z-index: 1;
+    background:
+      radial-gradient(ellipse 64% 52% at 78% 14%, rgba(163, 230, 53, 0.16), transparent 62%),
+      radial-gradient(ellipse 52% 48% at 14% 90%, rgba(34, 197, 94, 0.13), transparent 60%),
+      var(--bg);
+  }
+  #fx { position: fixed; inset: 0; width: 1920px; height: 1080px; z-index: 2; pointer-events: none; }
+  #stage { position: fixed; inset: 0; width: 1920px; height: 1080px; z-index: 3; }
+
+  .scene { position: absolute; inset: 0; display: none; }
+  .scene.on { display: block; }
+
+  .kicker {
+    font-family: 'JetBrains Mono', monospace; font-weight: 700;
+    letter-spacing: 0.28em; text-transform: uppercase;
+    font-size: 22px; color: var(--green); text-align: center;
+  }
+  .headline {
+    font-family: 'Archivo Black', sans-serif; text-transform: uppercase;
+    letter-spacing: -0.015em; line-height: 1.02; text-align: center;
+  }
+  .lime { color: var(--lime); text-shadow: 0 0 36px rgba(163, 230, 53, 0.45); }
+  .glass {
+    background: linear-gradient(160deg, rgba(20, 32, 27, 0.90), rgba(10, 17, 15, 0.94));
+    border: 1px solid rgba(163, 230, 53, 0.24);
+    box-shadow: 0 32px 96px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(229, 247, 231, 0.08);
+    backdrop-filter: blur(12px);
+  }
+
+  .cursor {
+    position: absolute; width: 34px; height: 34px; pointer-events: none; z-index: 40;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.8)) drop-shadow(0 0 14px rgba(163,230,53,0.75));
+    transform-origin: 4px 4px;
+  }
+  .ring {
+    position: absolute; width: 68px; height: 68px; border-radius: 50%; pointer-events: none; z-index: 39;
+    border: 3px solid var(--lime); box-shadow: 0 0 24px rgba(163, 230, 53, 0.8);
+    transform: translate(-50%, -50%) scale(0.2); opacity: 0;
+  }
+
+  /* ==================== SCENE 1: HOOK ==================== */
+  #hook .win {
+    position: absolute; left: 360px; top: 190px; width: 1200px; height: 560px;
+    border-radius: 28px; overflow: hidden;
+  }
+  #hook .bar {
+    height: 62px; padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 21px; color: rgba(229,247,231,0.58);
+  }
+  #hook .dots { display: inline-flex; gap: 10px; }
+  #hook .dots i { width: 13px; height: 13px; border-radius: 50%; background: rgba(255,255,255,0.18); display: block; }
+  #hook .body { padding: 34px 38px; display: flex; flex-direction: column; gap: 26px; }
+  #hook .prompt {
+    align-self: flex-end; padding: 20px 28px; border-radius: 22px 22px 6px 22px;
+    background: var(--lime); color: #081207; font-size: 30px; font-weight: 700;
+  }
+  #hook .gen-card {
+    padding: 26px 30px; border-radius: 22px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(163,230,53,0.22);
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  #hook .gen-top { display: flex; align-items: center; justify-content: space-between; }
+  #hook .gen-title { display: flex; align-items: center; gap: 18px; }
+  #hook .play-dot {
+    width: 58px; height: 58px; border-radius: 50%; background: var(--lime); color: #081207;
+    display: grid; place-items: center; font-size: 24px; font-weight: 900;
+  }
+  #hook .gen-title b { font-size: 34px; display: block; }
+  #hook .gen-title span { font-size: 21px; color: rgba(229,247,231,0.56); font-family: 'JetBrains Mono', monospace; }
+  #hook .gen-badge {
+    font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 700;
+    padding: 8px 18px; border-radius: 999px; background: rgba(255,255,255,0.08); color: rgba(229,247,231,0.75);
+  }
+  #hook .wave-bars { display: flex; align-items: center; gap: 6px; height: 96px; }
+  #hook .wave-bars i { flex: 1; border-radius: 4px; background: var(--lime); opacity: 0.85; display: block; }
+  #hook .punch {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; pointer-events: none;
+  }
+  #hook .h1 { font-size: 98px; }
+  #hook .h2 { font-size: 46px; font-weight: 700; margin-top: 22px; color: rgba(229,247,231,0.78); }
+
+  /* ==================== SCENE 2: SPLIT & LIVE MUTE ==================== */
+  #split .top { position: absolute; top: 54px; left: 0; right: 0; }
+  #split .top .h { font-size: 74px; margin-top: 8px; }
+  #split .rack {
+    position: absolute; left: 170px; right: 170px; top: 224px;
+    border-radius: 28px; padding: 30px 34px; display: flex; flex-direction: column; gap: 16px;
+  }
+  #split .lane {
+    display: grid; grid-template-columns: 240px 1fr 170px; align-items: center; gap: 24px;
+    height: 98px; padding: 0 26px; border-radius: 18px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(163,230,53,0.18);
+  }
+  #split .lane.muted {
+    background: rgba(239, 68, 68, 0.09); border-color: rgba(248, 113, 113, 0.45);
+  }
+  #split .lane .name { font-size: 27px; font-weight: 800; display: flex; align-items: center; gap: 14px; }
+  #split .lane .name i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  #split .lane .wv { display: flex; align-items: center; gap: 4px; height: 56px; }
+  #split .lane .wv s { flex: 1; border-radius: 3px; text-decoration: none; display: block; }
+  #split .lane .btn {
+    text-align: center; padding: 12px 18px; border-radius: 12px;
+    font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 700; text-transform: uppercase;
+    border: 1px solid rgba(255,255,255,0.16); color: rgba(229,247,231,0.72); background: rgba(255,255,255,0.06);
+  }
+  #split .lane.muted .btn {
+    background: #ef4444; border-color: #fca5a5; color: #fff;
+    box-shadow: 0 0 26px rgba(239, 68, 68, 0.55);
+  }
+  #split .lane.active .btn {
+    background: rgba(163,230,53,0.14); border-color: rgba(163,230,53,0.45); color: var(--lime);
+  }
+  #split .foot {
+    position: absolute; bottom: 48px; left: 0; right: 0; text-align: center;
+    font-size: 28px; color: rgba(229,247,231,0.72);
+  }
+
+  /* ==================== SCENE 3: SING + KEY CHANGE + CLEANUP ==================== */
+  #sing_key .top { position: absolute; top: 44px; left: 0; right: 0; }
+  #sing_key .top .h { font-size: 62px; margin-top: 6px; }
+  #sing_key .studio {
+    position: absolute; left: 130px; right: 130px; top: 186px; height: 760px;
+    border-radius: 28px; padding: 28px 34px; display: flex; flex-direction: column; gap: 22px;
+  }
+  #sing_key .ctrl-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  #sing_key .song-meta { display: flex; align-items: center; gap: 16px; }
+  #sing_key .song-meta img { width: 42px; height: 42px; }
+  #sing_key .song-meta b { font-size: 28px; }
+  #sing_key .song-meta span { font-family: 'JetBrains Mono', monospace; font-size: 20px; color: rgba(229,247,231,0.55); }
+  #sing_key .pills { display: flex; gap: 14px; }
+  #sing_key .ctrl-pill {
+    padding: 12px 24px; border-radius: 999px; font-size: 22px; font-weight: 700;
+    border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.05); color: rgba(229,247,231,0.8);
+  }
+  #sing_key .ctrl-pill.on {
+    background: rgba(163,230,53,0.18); border-color: var(--lime); color: var(--lime);
+    box-shadow: 0 0 28px rgba(163,230,53,0.35);
+  }
+  #sing_key .ctrl-pill.cyan-on {
+    background: rgba(56,189,248,0.18); border-color: #38bdf8; color: #bae6fd;
+    box-shadow: 0 0 28px rgba(56,189,248,0.35);
+  }
+  #sing_key .lyrics-stage {
+    flex: 1; border-radius: 22px; padding: 34px 40px;
+    background: rgba(8, 14, 13, 0.72); border: 1px solid rgba(163,230,53,0.18);
+    display: flex; flex-direction: column; justify-content: space-between; position: relative;
+  }
+  #sing_key .pitch-box { height: 150px; position: relative; }
+  #sing_key .lyric-line {
+    font-size: 54px; font-weight: 800; text-align: center; letter-spacing: -0.02em;
+  }
+  #sing_key .lyric-next {
+    font-size: 32px; font-weight: 600; text-align: center; color: rgba(229,247,231,0.42); margin-top: 8px;
+  }
+  #sing_key .vocal-track {
+    height: 120px; border-radius: 18px; padding: 16px 24px;
+    display: flex; align-items: center; gap: 22px;
+    border: 1px solid rgba(248,113,113,0.4); background: rgba(239,68,68,0.08);
+  }
+  #sing_key .vocal-track.clean {
+    border-color: rgba(163,230,53,0.65); background: rgba(163,230,53,0.10);
+    box-shadow: 0 0 40px rgba(163,230,53,0.22);
+  }
+  #sing_key .vocal-track .lbl { width: 280px; }
+  #sing_key .vocal-track .lbl b { font-size: 24px; display: block; }
+  #sing_key .vocal-track .lbl span { font-family: 'JetBrains Mono', monospace; font-size: 18px; color: rgba(229,247,231,0.65); }
+  #sing_key .vocal-track .wv { flex: 1; display: flex; align-items: center; gap: 4px; height: 74px; }
+  #sing_key .vocal-track .wv s { flex: 1; border-radius: 3px; text-decoration: none; display: block; }
+
+  /* ==================== SCENE 4: 3D LEARN ROAD ==================== */
+  #learn_road .hud-top {
+    position: absolute; top: 38px; left: 56px; right: 56px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  #learn_road .road-badge {
+    padding: 12px 24px; border-radius: 999px; font-family: 'JetBrains Mono', monospace;
+    font-size: 21px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    background: rgba(8,14,13,0.82); border: 1px solid rgba(163,230,53,0.45); color: var(--lime);
+  }
+  #learn_road .part-pills { display: flex; gap: 12px; }
+  #learn_road .part-pill {
+    padding: 11px 26px; border-radius: 999px; font-size: 22px; font-weight: 800;
+    background: rgba(8,14,13,0.78); border: 1px solid rgba(255,255,255,0.16); color: rgba(229,247,231,0.55);
+  }
+  #learn_road .part-pill.on {
+    background: var(--lime); border-color: var(--lime); color: #081207;
+    box-shadow: 0 0 28px rgba(163,230,53,0.55);
+  }
+  #learn_road .road-title {
+    position: absolute; top: 108px; left: 0; right: 0; text-align: center;
+    font-size: 62px; text-shadow: 0 8px 36px rgba(0,0,0,0.92);
+  }
+  #learn_road .dock {
+    position: absolute; left: 160px; right: 160px; bottom: 38px; height: 96px;
+    border-radius: 26px; padding: 0 32px; display: flex; align-items: center; justify-content: space-between;
+  }
+  #learn_road .dock .song-map {
+    display: flex; align-items: center; gap: 10px;
+  }
+  #learn_road .dock .sec {
+    padding: 8px 18px; border-radius: 10px; font-family: 'JetBrains Mono', monospace;
+    font-size: 18px; font-weight: 700; background: rgba(255,255,255,0.06); color: rgba(229,247,231,0.6);
+  }
+  #learn_road .dock .sec.on { background: rgba(163,230,53,0.22); border: 1px solid var(--lime); color: var(--lime); }
+  #learn_road .dock .ctl { display: flex; align-items: center; gap: 18px; font-size: 21px; font-weight: 700; color: rgba(229,247,231,0.8); }
+  #learn_road .dock .fret-seat { width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--lime); overflow: hidden; background: #080E0D; }
+  #learn_road .dock .fret-seat img { width: 100%; height: 100%; object-fit: cover; }
+
+  /* ==================== SCENE 5: FRET + 6 GENRES ==================== */
+  #fret_genres .top { position: absolute; top: 44px; left: 0; right: 0; }
+  #fret_genres .top .h { font-size: 64px; margin-top: 6px; }
+  #fret_genres .grid {
+    position: absolute; left: 120px; right: 120px; top: 188px; height: 740px;
+    display: grid; grid-template-columns: 560px 1fr; gap: 32px;
+  }
+  #fret_genres .fret-card {
+    border-radius: 28px; padding: 30px; display: flex; flex-direction: column; gap: 20px;
+  }
+  #fret_genres .fret-head { display: flex; align-items: center; gap: 18px; }
+  #fret_genres .fret-head img { width: 82px; height: 82px; border-radius: 50%; border: 2px solid var(--accent); background: #080E0D; }
+  #fret_genres .fret-head b { font-size: 32px; display: block; }
+  #fret_genres .fret-head span { font-size: 20px; color: rgba(229,247,231,0.6); }
+  #fret_genres .f-user {
+    padding: 18px 22px; border-radius: 18px 18px 4px 18px;
+    background: var(--accent); color: #081207; font-size: 24px; font-weight: 700;
+  }
+  #fret_genres .f-reply {
+    padding: 20px 22px; border-radius: 18px; background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12); font-size: 23px; line-height: 1.45;
+  }
+  #fret_genres .song-card {
+    border-radius: 28px; padding: 30px 34px; display: flex; flex-direction: column; gap: 22px;
+  }
+  #fret_genres .genre-strip { display: flex; flex-wrap: wrap; gap: 10px; }
+  #fret_genres .g-chip {
+    padding: 10px 22px; border-radius: 999px; font-size: 21px; font-weight: 800;
+    border: 1px solid rgba(255,255,255,0.14); color: rgba(229,247,231,0.58); background: rgba(255,255,255,0.04);
+  }
+  #fret_genres .g-chip.on {
+    background: var(--accent); border-color: var(--accent); color: #081207;
+    box-shadow: 0 0 28px var(--accent);
+  }
+  #fret_genres .sec-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  #fret_genres .sec-box {
+    padding: 16px; border-radius: 14px; text-align: center; font-family: 'JetBrains Mono', monospace;
+    font-size: 20px; font-weight: 700; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+  }
+  #fret_genres .sec-box.hot { border-color: var(--accent); color: var(--accent); background: rgba(163,230,53,0.12); }
+  #fret_genres .step-lanes { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+  #fret_genres .s-lane { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 18px; }
+  #fret_genres .s-lane b { font-family: 'JetBrains Mono', monospace; font-size: 20px; color: rgba(229,247,231,0.75); }
+  #fret_genres .steps { display: grid; grid-template-columns: repeat(16, 1fr); gap: 7px; height: 54px; }
+  #fret_genres .step { border-radius: 8px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.06); }
+  #fret_genres .step.on { background: var(--accent); opacity: 0.85; }
+  #fret_genres .step.play { opacity: 1; box-shadow: 0 0 20px var(--accent); transform: scaleY(1.12); }
+
+  /* ==================== SCENE 6: OWN IT EVERYWHERE ==================== */
+  #own_it .top { position: absolute; top: 82px; left: 0; right: 0; }
+  #own_it .top .h { font-size: 76px; margin-top: 8px; }
+  #own_it .cards {
+    position: absolute; left: 130px; right: 130px; top: 280px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px;
+  }
+  #own_it .card {
+    border-radius: 28px; padding: 38px 34px; display: flex; flex-direction: column; gap: 18px;
+  }
+  #own_it .card .tag {
+    font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 700;
+    letter-spacing: 0.2em; text-transform: uppercase; color: var(--lime);
+  }
+  #own_it .card h3 { font-family: 'Archivo Black', sans-serif; font-size: 38px; text-transform: uppercase; }
+  #own_it .card p { font-size: 24px; line-height: 1.48; color: rgba(229,247,231,0.76); }
+  #own_it .card .pill {
+    margin-top: auto; padding: 12px 18px; border-radius: 12px;
+    font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 700;
+    background: rgba(163,230,53,0.12); border: 1px solid rgba(163,230,53,0.35); color: var(--lime);
+  }
+  #own_it .foot {
+    position: absolute; bottom: 86px; left: 0; right: 0; text-align: center;
+    font-size: 28px; font-weight: 600; color: rgba(229,247,231,0.76);
+  }
+
+  /* ==================== SCENE 7: END CARD ==================== */
+  #end .wrap {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+  }
+  #end .emblem {
+    width: 440px; height: auto; mix-blend-mode: lighten; border-radius: 40px;
+    filter: drop-shadow(0 0 56px rgba(163, 230, 53, 0.38));
+  }
+  #end .tag { font-size: 64px; margin-top: 22px; }
+  #end .chips { display: flex; gap: 14px; margin-top: 28px; }
+  #end .chip {
+    padding: 10px 24px; border-radius: 999px; font-size: 21px; font-weight: 700;
+    border: 1px solid rgba(163,230,53,0.35); background: rgba(20,32,27,0.85); color: var(--fg);
+  }
+  #end .url {
+    margin-top: 28px; font-family: 'JetBrains Mono', monospace; font-size: 32px; font-weight: 700;
+    color: var(--lime); letter-spacing: 0.05em;
+  }
+  #end .rights {
+    position: absolute; bottom: 38px; left: 0; right: 0; text-align: center;
+    font-size: 20px; color: rgba(229,247,231,0.48);
+  }
+  #end .fadeout { position: absolute; inset: 0; background: var(--bg); pointer-events: none; z-index: 20; }
+</style>
+</head>
+<body>
+<div id="bg-glow"></div>
+<canvas id="fx" width="1920" height="1080"></canvas>
+
+<div id="stage">
+  <!-- SCENE 1: HOOK -->
+  <section class="scene" id="hook">
+    <div class="win glass" id="hk-win">
+      <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span>AI Song Generator</span></div>
+      <div class="body">
+        <div class="prompt" id="hk-prompt"></div>
+        <div class="gen-card" id="hk-card">
+          <div class="gen-top">
+            <div class="gen-title">
+              <div class="play-dot">▶</div>
+              <div><b>Borrowed Voice</b><span>Post-Punk · 129 BPM · Generated in 6s</span></div>
+            </div>
+            <span class="gen-badge">AI Vocal · Locked mix</span>
+          </div>
+          <div class="wave-bars" id="hk-wave"></div>
+        </div>
+      </div>
+    </div>
+    <div class="punch">
+      <div class="headline h1" id="hk-h1">AI CAN MAKE A SONG <span class="lime">IN SECONDS.</span></div>
+      <div class="h2" id="hk-h2">But it isn’t yours. Not yet.</div>
+    </div>
+  </section>
+
+  <!-- SCENE 2: SPLIT & LIVE MUTE -->
+  <section class="scene" id="split">
+    <div class="top" id="sp-top">
+      <div class="kicker">Riffmancer · Stem Separation</div>
+      <div class="headline h">TAKE THE AI SINGER <span class="lime">OUT.</span></div>
+    </div>
+    <div class="rack glass" id="sp-rack">
+      <div class="lane" id="sp-vox"><div class="name"><i style="background:#f87171"></i>Lead Vocals (AI)</div><div class="wv" id="sw-0"></div><div class="btn" id="sp-mute-btn">Active</div></div>
+      <div class="lane active"><div class="name"><i style="background:#A3E635"></i>Drums</div><div class="wv" id="sw-1"></div><div class="btn">Live</div></div>
+      <div class="lane active"><div class="name"><i style="background:#22C55E"></i>Bass</div><div class="wv" id="sw-2"></div><div class="btn">Live</div></div>
+      <div class="lane active"><div class="name"><i style="background:#38BDF8"></i>Guitar</div><div class="wv" id="sw-3"></div><div class="btn">Live</div></div>
+      <div class="lane active"><div class="name"><i style="background:#FACC15"></i>Synth</div><div class="wv" id="sw-4"></div><div class="btn">Live</div></div>
+    </div>
+    <svg class="cursor" id="sp-cur" viewBox="0 0 32 32" fill="none"><path d="M5 3L26 15.5L16.5 18L12.5 27.5L5 3Z" fill="#fff" stroke="#080E0D" stroke-width="2.2" stroke-linejoin="round"/></svg>
+    <div class="ring" id="sp-ring"></div>
+    <div class="foot" id="sp-foot">Hear it drop out? The band stays tight. Now the mic is yours.</div>
+  </section>
+
+  <!-- SCENE 3: SING + KEY CHANGE + FINISH MY VOCAL -->
+  <section class="scene" id="sing_key">
+    <div class="top" id="sk-top">
+      <div class="kicker">Sing Mode · Key Shift · Finish My Vocal</div>
+      <div class="headline h">FIT YOUR VOICE. <span class="lime">CLEAN YOUR TAKE.</span></div>
+    </div>
+    <div class="studio glass" id="sk-studio">
+      <div class="ctrl-bar">
+        <div class="song-meta"><img src="skull.webp" alt="" /><div><b>Borrowed Voice</b> <span>· Sing Mode</span></div></div>
+        <div class="pills">
+          <div class="ctrl-pill" id="sk-key-btn">Key: Original</div>
+          <div class="ctrl-pill" id="sk-fin-btn">Finish my vocal</div>
+        </div>
+      </div>
+      <div class="lyrics-stage">
+        <div class="pitch-box" id="sk-pitch"><canvas id="sk-canvas" width="1520" height="170" style="width:100%;height:100%"></canvas></div>
+        <div>
+          <div class="lyric-line" id="sk-l1">A little rough, a little late</div>
+          <div class="lyric-next" id="sk-l2">But every mark was mine to make</div>
+        </div>
+      </div>
+      <div class="vocal-track" id="sk-track">
+        <div class="lbl"><b id="sk-vtitle">Your Mic Take (Raw)</b><span id="sk-vsub">Room noise · Slight drift</span></div>
+        <div class="wv" id="sk-wv"></div>
+      </div>
+    </div>
+    <svg class="cursor" id="sk-cur" viewBox="0 0 32 32" fill="none"><path d="M5 3L26 15.5L16.5 18L12.5 27.5L5 3Z" fill="#fff" stroke="#080E0D" stroke-width="2.2" stroke-linejoin="round"/></svg>
+    <div class="ring" id="sk-ring"></div>
+  </section>
+
+  <!-- SCENE 4: 3D LEARN ROAD -->
+  <section class="scene" id="learn_road">
+    <div class="hud-top">
+      <div class="road-badge">Learn · 3D Road · 129 BPM</div>
+      <div class="part-pills">
+        <div class="part-pill on" id="lr-bass">Bass Tab</div>
+        <div class="part-pill" id="lr-gtr">Guitar Tab</div>
+        <div class="part-pill">Drums</div>
+        <div class="part-pill">Keys</div>
+      </div>
+    </div>
+    <div class="headline road-title" id="lr-title">LEARN EVERY PART <span class="lime">ON THE 3D ROAD.</span></div>
+    <div class="dock glass">
+      <div class="song-map">
+        <span class="sec">INTRO</span>
+        <span class="sec">VERSE</span>
+        <span class="sec on">CHORUS · LOOP</span>
+        <span class="sec">VERSE 2</span>
+        <span class="sec">OUTRO</span>
+      </div>
+      <div class="ctl">
+        <span>0.75× Practice</span>
+        <span>·</span>
+        <span style="color:var(--lime)">Real notes from your stems</span>
+        <div class="fret-seat"><img src="fret.png" alt="Fret" /></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 5: FRET + 6 GENRES -->
+  <section class="scene" id="fret_genres">
+    <div class="top" id="fg-top">
+      <div class="kicker" id="fg-kicker">Meet Fret · Write Whole Songs</div>
+      <div class="headline h">OR WRITE A BRAND-NEW SONG <span class="lime" id="fg-acc">IN SECONDS.</span></div>
+    </div>
+    <div class="grid">
+      <div class="fret-card glass">
+        <div class="fret-head"><img src="fret.png" alt="Fret" /><div><b>Fret</b><span>Built-in music brain</span></div></div>
+        <div class="f-user" id="fg-prompt"></div>
+        <div class="f-reply" id="fg-reply">Built <b>Midnight Voltage</b> (132 BPM · Drop D) — 5 sections, drums, bass, guitar &amp; lead synth ready to jam.</div>
+      </div>
+      <div class="song-card glass" id="fg-song">
+        <div class="genre-strip">
+          <span class="g-chip on" id="gc-0">Post-Punk</span>
+          <span class="g-chip" id="gc-1">Metal</span>
+          <span class="g-chip" id="gc-2">Drum &amp; Bass</span>
+          <span class="g-chip" id="gc-3">Punk</span>
+          <span class="g-chip" id="gc-4">Reggaeton</span>
+          <span class="g-chip" id="gc-5">Darkwave</span>
+        </div>
+        <div class="sec-row">
+          <div class="sec-box">INTRO</div>
+          <div class="sec-box">VERSE</div>
+          <div class="sec-box hot">CHORUS</div>
+          <div class="sec-box">SOLO</div>
+          <div class="sec-box">OUTRO</div>
+        </div>
+        <div class="step-lanes" id="fg-lanes"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 6: OWN IT EVERYWHERE -->
+  <section class="scene" id="own_it">
+    <div class="top" id="oi-top">
+      <div class="kicker">Rehearse · Export · Keep Control</div>
+      <div class="headline h">IT CAME A STRANGER. <span class="lime">IT LEAVES YOURS.</span></div>
+    </div>
+    <div class="cards">
+      <div class="card glass" id="oi-0">
+        <div class="tag">01 · Garage Rehearsal</div>
+        <h3>Live Mode</h3>
+        <p>Full setlist, your instrument muted, 4-beat count-in, click track, and instant section loops.</p>
+        <div class="pill">Big-type stage view</div>
+      </div>
+      <div class="card glass" id="oi-1">
+        <div class="tag">02 · Vocal Handoff</div>
+        <h3>Back to Suno</h3>
+        <p>Export your finished vocal stem cleanly with Mix Check fixes ready for your track.</p>
+        <div class="pill">Vocal stem only · Zero rejects</div>
+      </div>
+      <div class="card glass" id="oi-2">
+        <div class="tag">03 · Open Formats</div>
+        <h3>Any DAW</h3>
+        <p>Synced WAV stems, Standard MIDI, and lyrics pack ready for Ableton, Logic, FL Studio, or Reaper.</p>
+        <div class="pill">WAV + MIDI interchange</div>
+      </div>
+    </div>
+    <div class="foot" id="oi-foot">Runs in your browser &nbsp;·&nbsp; No account required &nbsp;·&nbsp; Your audio stays local</div>
+  </section>
+
+  <!-- SCENE 7: END CARD -->
+  <section class="scene" id="end">
+    <div class="wrap">
+      <img class="emblem" id="ec-emblem" src="emblem.png" alt="Riffmancer" />
+      <div class="headline tag" id="ec-tag">MAKE THE AI SONG <span class="lime">YOURS.</span></div>
+      <div class="chips" id="ec-chips">
+        <span class="chip">Sing</span>
+        <span class="chip">Learn 3D</span>
+        <span class="chip">Key Shift</span>
+        <span class="chip">Live Mode</span>
+        <span class="chip">Write with Fret</span>
+      </div>
+      <div class="url" id="ec-url">riffmancer.vercel.app</div>
+    </div>
+    <div class="rights" id="ec-rights">Only import songs you have the rights to. Suno isn’t required — Fret can write the whole song.</div>
+    <div class="fadeout" id="ec-fade"></div>
+  </section>
+</div>
+
+<script>
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const prog = (t, t0, dur) => clamp((t - t0) / dur, 0, 1);
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeOutBack = (x) => { const c1 = 1.45, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const easeInOut = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const lerp = (a, b, x) => a + (b - a) * x;
+
+const fx = document.getElementById('fx');
+const ctx = fx.getContext('2d');
+const skullImg = new Image();
+skullImg.src = 'skull.webp';
+
+// Populate waveform bars
+function fillWave(elId, count, color, seed) {
+  const el = document.getElementById(elId);
+  let s = seed;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  el.innerHTML = '';
+  for (let i = 0; i < count; i++) {
+    const bar = document.createElement(elId === 'hk-wave' ? 'i' : 's');
+    const h = 18 + rnd() * 78;
+    bar.dataset.base = String(h);
+    bar.style.height = h + '%';
+    if (color) bar.style.background = color;
+    el.appendChild(bar);
+  }
+}
+fillWave('hk-wave', 58, null, 11);
+fillWave('sw-0', 52, '#f87171', 21);
+fillWave('sw-1', 52, '#A3E635', 31);
+fillWave('sw-2', 52, '#22C55E', 41);
+fillWave('sw-3', 52, '#38BDF8', 51);
+fillWave('sw-4', 52, '#FACC15', 61);
+fillWave('sk-wv', 64, '#f87171', 71);
+
+// Populate Fret step lanes
+const STEP_PATTERNS = [
+  { name: 'DRUMS',  on: [0,2,4,6,8,10,12,14,15] },
+  { name: 'BASS',   on: [0,1,3,4,6,8,9,11,12,14] },
+  { name: 'GUITAR', on: [0,2,3,6,8,10,11,14] },
+  { name: 'SYNTH',  on: [0,4,7,8,12,15] },
+];
+const fgLanes = document.getElementById('fg-lanes');
+STEP_PATTERNS.forEach((p, li) => {
+  const row = document.createElement('div');
+  row.className = 's-lane';
+  row.innerHTML = `<b>${p.name}</b><div class="steps">${Array.from({length:16}, (_, si) => `<div class="step ${p.on.includes(si) ? 'on' : ''}" id="st-${li}-${si}"></div>`).join('')}</div>`;
+  fgLanes.appendChild(row);
+});
+
+// Deterministic sparks/embers
+const EMBERS = (() => {
+  let s = 91;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  return Array.from({ length: 70 }, () => ({
+    x: rnd() * 1920, y: rnd() * 1080, r: 1.4 + rnd() * 2.8,
+    vx: (rnd() - 0.5) * 24, vy: -18 - rnd() * 34, phase: rnd() * 6.28,
+  }));
+})();
+
+function drawEmbers(t, col = '163,230,53', mul = 0.65) {
+  for (const p of EMBERS) {
+    const x = ((p.x + p.vx * t) % 1920 + 1920) % 1920;
+    const y = ((p.y + p.vy * t) % 1080 + 1080) % 1080;
+    const a = (0.35 + 0.65 * Math.sin(t * 3 + p.phase) ** 2) * mul;
+    ctx.beginPath();
+    ctx.fillStyle = `rgba(${col},${a.toFixed(3)})`;
+    ctx.arc(x, y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function animateWave(elId, t, active = true, color = null) {
+  const bars = document.getElementById(elId).children;
+  for (let i = 0; i < bars.length; i++) {
+    const base = Number(bars[i].dataset.base);
+    const pulse = active ? (0.55 + 0.45 * Math.abs(Math.sin(t * 9.5 + i * 0.42))) : 0.12;
+    bars[i].style.height = `${Math.max(8, base * pulse)}%`;
+    bars[i].style.opacity = active ? '0.9' : '0.22';
+    if (color) bars[i].style.background = color;
+  }
+}
+
+function showScene(id) {
+  document.querySelectorAll('.scene').forEach((s) => s.classList.toggle('on', s.id === id));
+}
+
+function setTheme(accent, bgTint) {
+  document.documentElement.style.setProperty('--accent', accent);
+  document.getElementById('bg-glow').style.background =
+    `radial-gradient(ellipse 64% 52% at 78% 14%, ${bgTint}, transparent 62%), radial-gradient(ellipse 52% 48% at 14% 90%, rgba(34,197,94,0.12), transparent 60%), #080E0D`;
+}
+
+// ---------- SCENE 1: HOOK ----------
+function renderHook(t) {
+  setTheme('#A3E635', 'rgba(163,230,53,0.16)');
+  drawEmbers(t, '163,230,53', 0.45);
+  const prompt = 'Write a driving post-punk track called "Borrowed Voice"';
+  const len = Math.floor(easeOut(prog(t, 0.18, 1.15)) * prompt.length);
+  document.getElementById('hk-prompt').textContent = prompt.slice(0, len) + (len < prompt.length ? '▍' : '');
+
+  const cardP = easeOut(prog(t, 1.35, 0.45));
+  const card = document.getElementById('hk-card');
+  card.style.opacity = String(cardP);
+  card.style.transform = `translateY(${lerp(24, 0, cardP)}px)`;
+  animateWave('hk-wave', t, true);
+
+  const blurOut = easeInOut(prog(t, 2.75, 0.65));
+  const win = document.getElementById('hk-win');
+  win.style.opacity = String(1 - blurOut * 0.94);
+  win.style.filter = `blur(${(blurOut * 16).toFixed(1)}px)`;
+  win.style.transform = `scale(${lerp(1, 0.91, blurOut)})`;
+
+  const h1p = easeOut(prog(t, 3.05, 0.55));
+  const h2p = easeOut(prog(t, 3.55, 0.55));
+  const h1 = document.getElementById('hk-h1');
+  const h2 = document.getElementById('hk-h2');
+  h1.style.opacity = String(h1p);
+  h1.style.transform = `translateY(${lerp(36, 0, h1p)}px)`;
+  h2.style.opacity = String(h2p);
+  h2.style.transform = `translateY(${lerp(24, 0, h2p)}px)`;
+}
+
+// ---------- SCENE 2: SPLIT & LIVE MUTE ----------
+function renderSplit(t) {
+  setTheme('#A3E635', 'rgba(163,230,53,0.16)');
+  drawEmbers(t + 4.7, '163,230,53', 0.4);
+  const muted = t >= 1.65;
+  document.getElementById('sp-vox').classList.toggle('muted', muted);
+  document.getElementById('sp-mute-btn').textContent = muted ? 'MUTED' : 'Active';
+
+  animateWave('sw-0', t, !muted);
+  animateWave('sw-1', t, true);
+  animateWave('sw-2', t, true);
+  animateWave('sw-3', t, true);
+  animateWave('sw-4', t, true);
+
+  const rack = document.getElementById('sp-rack');
+  const rp = easeOut(prog(t, 0.0, 0.55));
+  rack.style.opacity = String(rp);
+  rack.style.transform = `perspective(1400px) rotateX(${lerp(7, 0, rp)}deg) translateY(${lerp(30, 0, rp)}px)`;
+
+  // Cursor clicks Lead Vocals MUTE button at (1635, 303) at t = 1.65s
+  const cur = document.getElementById('sp-cur');
+  const ring = document.getElementById('sp-ring');
+  const m = easeInOut(prog(t, 0.55, 1.05));
+  cur.style.left = `${lerp(1100, 1635, m)}px`;
+  cur.style.top = `${lerp(660, 303, m)}px`;
+  cur.style.opacity = String(prog(t, 0.5, 0.2) * (1 - prog(t, 2.7, 0.45)));
+  cur.style.transform = `scale(${t >= 1.60 && t <= 1.78 ? 0.82 : 1})`;
+
+  const ringP = prog(t, 1.63, 0.5);
+  ring.style.left = '1635px'; ring.style.top = '303px';
+  ring.style.opacity = ringP > 0 && ringP < 1 ? String((1 - ringP) * 0.95) : '0';
+  ring.style.transform = `translate(-50%,-50%) scale(${lerp(0.25, 1.4, easeOut(ringP))})`;
+
+  const fp = easeOut(prog(t, 1.85, 0.55));
+  document.getElementById('sp-foot').style.opacity = String(fp);
+}
+
+// ---------- SCENE 3: SING + KEY SHIFT + CLEANUP ----------
+function renderSingKey(t) {
+  setTheme('#A3E635', 'rgba(163,230,53,0.16)');
+  drawEmbers(t + 9.5, '163,230,53', 0.4);
+
+  const shifted = t >= 2.0 && t < 3.95;
+  const cleaned = t >= 3.95;
+
+  const keyBtn = document.getElementById('sk-key-btn');
+  keyBtn.classList.toggle('cyan-on', shifted);
+  keyBtn.textContent = shifted ? 'Key: -2 st · Drums untouched' : 'Key: Original';
+
+  const finBtn = document.getElementById('sk-fin-btn');
+  finBtn.classList.toggle('on', cleaned);
+  finBtn.textContent = cleaned ? '✓ Vocal finished' : 'Finish my vocal';
+
+  const track = document.getElementById('sk-track');
+  track.classList.toggle('clean', cleaned);
+  document.getElementById('sk-vtitle').textContent = cleaned ? 'Your Vocal · Studio Chain' : 'Your Mic Take (Raw)';
+  document.getElementById('sk-vsub').textContent = cleaned ? 'Noise cut · Timing & pitch locked' : 'Room noise · Slight drift';
+  animateWave('sk-wv', t, true, cleaned ? '#A3E635' : '#f87171');
+
+  // Lyrics progress
+  if (t >= 2.6) {
+    document.getElementById('sk-l1').textContent = 'But every mark was mine to make';
+    document.getElementById('sk-l2').textContent = 'Give me that borrowed voice…';
+  } else {
+    document.getElementById('sk-l1').textContent = 'A little rough, a little late';
+    document.getElementById('sk-l2').textContent = 'But every mark was mine to make';
+  }
+
+  // Draw live pitch highway inside #sk-canvas right above the lyrics!
+  const skc = document.getElementById('sk-canvas');
+  const sctx = skc.getContext('2d');
+  sctx.clearRect(0, 0, skc.width, skc.height);
+  const x0 = 20, x1 = 1500, yMid = 84;
+  // Subtle pitch grid lines
+  sctx.strokeStyle = 'rgba(229,247,231,0.08)';
+  sctx.lineWidth = 1;
+  for (let gy = 26; gy <= 144; gy += 29) {
+    sctx.beginPath(); sctx.moveTo(x0, gy); sctx.lineTo(x1, gy); sctx.stroke();
+  }
+  const blocks = [
+    [0.04, 0.16, -28], [0.18, 0.30, -8], [0.33, 0.48, 14], [0.52, 0.67, -20], [0.71, 0.90, 24],
+  ];
+  const shiftY = shifted ? 22 : 0;
+  for (const [a, b, dy] of blocks) {
+    const bx = lerp(x0, x1, a), bw = (b - a) * (x1 - x0);
+    sctx.fillStyle = cleaned ? 'rgba(163,230,53,0.28)' : 'rgba(229,247,231,0.13)';
+    sctx.strokeStyle = cleaned ? '#A3E635' : 'rgba(229,247,231,0.42)';
+    sctx.lineWidth = 2.5;
+    sctx.beginPath();
+    sctx.roundRect(bx, yMid + dy + shiftY - 13, bw, 26, 9);
+    sctx.fill(); sctx.stroke();
+  }
+  const playX = lerp(x0, x1, clamp(t / 5.8, 0, 1));
+  sctx.beginPath();
+  for (let x = x0; x <= playX; x += 8) {
+    const u = (x - x0) / (x1 - x0);
+    let targetY = yMid + shiftY;
+    for (const [a, b, dy] of blocks) if (u >= a - 0.03 && u <= b + 0.03) targetY = yMid + dy + shiftY;
+    const wobble = cleaned ? Math.sin(u * 40) * 1.5 : Math.sin(u * 55 + t * 5) * 16 + Math.cos(u * 23) * 10;
+    if (x === x0) sctx.moveTo(x, targetY + wobble);
+    else sctx.lineTo(x, targetY + wobble);
+  }
+  sctx.strokeStyle = cleaned ? '#A3E635' : '#fb923c';
+  sctx.lineWidth = 5;
+  sctx.shadowColor = cleaned ? '#A3E635' : '#fb923c';
+  sctx.shadowBlur = 18;
+  sctx.stroke();
+  sctx.shadowBlur = 0;
+
+  // Cursor clicks Key (-2 st) at t=2.0 (1350, 240) then Finish at t=3.95 (1625, 240)
+  const cur = document.getElementById('sk-cur');
+  const ring = document.getElementById('sk-ring');
+  let cx = 1100, cy = 500, op = 0, sc = 1;
+  if (t < 2.6) {
+    const m = easeInOut(prog(t, 1.1, 0.85));
+    cx = lerp(1100, 1345, m); cy = lerp(520, 240, m);
+    op = prog(t, 1.0, 0.25);
+    if (t >= 1.96 && t <= 2.12) sc = 0.84;
+  } else {
+    const m = easeInOut(prog(t, 3.0, 0.90));
+    cx = lerp(1345, 1625, m); cy = 240;
+    op = 1 - prog(t, 4.7, 0.5);
+    if (t >= 3.91 && t <= 4.08) sc = 0.84;
+  }
+  cur.style.left = `${cx}px`; cur.style.top = `${cy}px`; cur.style.opacity = String(op); cur.style.transform = `scale(${sc})`;
+
+  const r1 = prog(t, 1.98, 0.45), r2 = prog(t, 3.93, 0.45);
+  if (r1 > 0 && r1 < 1) {
+    ring.style.left = '1345px'; ring.style.top = '240px'; ring.style.opacity = String((1 - r1) * 0.95);
+    ring.style.transform = `translate(-50%,-50%) scale(${lerp(0.25, 1.35, easeOut(r1))})`;
+  } else if (r2 > 0 && r2 < 1) {
+    ring.style.left = '1625px'; ring.style.top = '240px'; ring.style.opacity = String((1 - r2) * 0.95);
+    ring.style.transform = `translate(-50%,-50%) scale(${lerp(0.25, 1.35, easeOut(r2))})`;
+  } else {
+    ring.style.opacity = '0';
+  }
+}
+
+// ---------- SCENE 4: 3D LEARN ROAD (REAL BORROWED VOICE NOTES + KICK SKULL!) ----------
+function renderLearnRoad(t) {
+  setTheme('#A3E635', 'rgba(163,230,53,0.18)');
+  const data = window.SONG_DATA || { bpm: 129, kick: [], bass: [], guitar: [] };
+  const frameIdx = Math.min(data.kick.length - 1, Math.max(0, Math.floor(t * 30)));
+  const kick = data.kick[frameIdx] || 0;
+
+  const isGuitar = t >= 3.6;
+  document.getElementById('lr-bass').classList.toggle('on', !isGuitar);
+  document.getElementById('lr-gtr').classList.toggle('on', isGuitar);
+
+  const horizonY = 355;
+  const strikeY = 895;
+  const topW = 290;
+  const botW = 1480;
+  const lanes = isGuitar ? 6 : 4;
+  const laneColors = isGuitar
+    ? ['#A3E635', '#22C55E', '#38BDF8', '#FACC15', '#FB923C', '#E879F9']
+    : ['#A3E635', '#22C55E', '#38BDF8', '#FACC15'];
+
+  // Kick-reactive radial horizon flare behind the singing skull
+  ctx.save();
+  const flare = ctx.createRadialGradient(960, horizonY - 30, 10, 960, horizonY - 30, 420 + kick * 160);
+  flare.addColorStop(0, `rgba(163, 230, 53, ${(0.28 + kick * 0.34).toFixed(3)})`);
+  flare.addColorStop(0.5, `rgba(34, 197, 94, ${(0.12 + kick * 0.14).toFixed(3)})`);
+  flare.addColorStop(1, 'rgba(8, 14, 13, 0)');
+  ctx.fillStyle = flare;
+  ctx.fillRect(0, 0, 1920, 1080);
+
+  // Horizon singing skull (pulses on every real kick drum hit!)
+  if (skullImg.complete && skullImg.naturalWidth) {
+    const skSize = 186 + kick * 28;
+    ctx.save();
+    ctx.shadowColor = '#A3E635';
+    ctx.shadowBlur = 24 + kick * 36;
+    ctx.drawImage(skullImg, 960 - skSize / 2, horizonY - skSize * 0.84, skSize, skSize);
+    ctx.restore();
+  }
+
+  // 3D Highway deck trapezoid
+  const grad = ctx.createLinearGradient(0, horizonY, 0, 1040);
+  grad.addColorStop(0, 'rgba(10, 20, 17, 0.35)');
+  grad.addColorStop(0.25, 'rgba(14, 28, 22, 0.88)');
+  grad.addColorStop(1, 'rgba(8, 14, 13, 0.98)');
+  ctx.beginPath();
+  ctx.moveTo(960 - topW / 2, horizonY);
+  ctx.lineTo(960 + topW / 2, horizonY);
+  ctx.lineTo(960 + botW / 2, 1030);
+  ctx.lineTo(960 - botW / 2, 1030);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Glowing side rails
+  ctx.strokeStyle = '#A3E635';
+  ctx.lineWidth = 4;
+  ctx.shadowColor = '#A3E635';
+  ctx.shadowBlur = 20;
+  ctx.beginPath();
+  ctx.moveTo(960 - topW / 2, horizonY); ctx.lineTo(960 - botW / 2, 1030);
+  ctx.moveTo(960 + topW / 2, horizonY); ctx.lineTo(960 + botW / 2, 1030);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Perspective projection helper: z in [0 (horizon) .. 1 (strike line)]
+  const projY = (z) => lerp(horizonY, strikeY, Math.pow(z, 2.2));
+  const projW = (z) => lerp(topW, botW, Math.pow(z, 2.2));
+
+  // Scrolling beat bars at exact 129 BPM (beat period = 60/129 = 0.4651s)
+  const beatDur = 60 / (data.bpm || 129);
+  const lookAhead = 2.0;
+  const firstBeat = Math.floor(t / beatDur);
+  for (let b = firstBeat; b < firstBeat + 6; b++) {
+    const dt = b * beatDur - t;
+    const z = 1 - dt / lookAhead;
+    if (z <= 0.02 || z > 1.08) continue;
+    const y = projY(clamp(z, 0, 1.08));
+    const w = projW(clamp(z, 0, 1.08));
+    ctx.strokeStyle = b % 4 === 0 ? 'rgba(163,230,53,0.48)' : 'rgba(229,247,231,0.16)';
+    ctx.lineWidth = b % 4 === 0 ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(960 - w / 2, y); ctx.lineTo(960 + w / 2, y);
+    ctx.stroke();
+  }
+
+  // String rails
+  for (let i = 0; i < lanes; i++) {
+    const frac = (i + 0.5) / lanes - 0.5;
+    ctx.strokeStyle = 'rgba(229, 247, 231, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(960 + frac * topW, horizonY);
+    ctx.lineTo(960 + frac * botW, 1030);
+    ctx.stroke();
+  }
+
+  // Strike line bar
+  const sw = projW(1);
+  ctx.strokeStyle = '#E5F7E7';
+  ctx.lineWidth = 5;
+  ctx.shadowColor = '#A3E635';
+  ctx.shadowBlur = 24;
+  ctx.beginPath();
+  ctx.moveTo(960 - sw / 2, strikeY); ctx.lineTo(960 + sw / 2, strikeY);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // REAL Borrowed Voice notes racing down the 3D road!
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, horizonY - 20, 1920, 938 - (horizonY - 20));
+  ctx.clip();
+  const notes = isGuitar ? data.guitar : data.bass;
+  const minMidi = isGuitar ? 46 : 31;
+  const openMidi = isGuitar ? [40, 45, 50, 55, 59, 64] : [28, 33, 38, 43];
+
+  for (const n of notes) {
+    const dt = n.t - t;
+    if (dt < -0.14 || dt > lookAhead) continue;
+    const z = clamp(1 - dt / lookAhead, 0.02, 1.04);
+    const y = projY(z);
+    const w = projW(z);
+    const laneIdx = clamp(Math.floor(((n.midi - minMidi) / (isGuitar ? 26 : 14)) * lanes), 0, lanes - 1);
+    const frac = (laneIdx + 0.5) / lanes - 0.5;
+    const nx = 960 + frac * w;
+    const noteW = (w / lanes) * 0.72;
+    const noteH = lerp(12, 46, Math.pow(z, 2.2));
+    const col = laneColors[laneIdx];
+    const fret = Math.max(0, Math.min(15, n.midi - openMidi[laneIdx]));
+
+    // Strike spark burst right at the strike bar!
+    if (Math.abs(dt) < 0.11) {
+      const sparkR = (1 - Math.abs(dt) / 0.11) * 78;
+      const sg = ctx.createRadialGradient(nx, strikeY, 4, nx, strikeY, sparkR);
+      sg.addColorStop(0, '#ffffff');
+      sg.addColorStop(0.35, col);
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(nx, strikeY, sparkR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.fillStyle = col;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 18 * z;
+    ctx.beginPath();
+    ctx.roundRect(nx - noteW / 2, y - noteH / 2, noteW, noteH, Math.max(4, noteH * 0.25));
+    ctx.fill();
+    if (z > 0.35) {
+      ctx.fillStyle = '#081207';
+      ctx.font = `900 ${Math.round(lerp(14, 30, z))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(fret), nx, y + 1);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+// ---------- SCENE 5: FRET + 6 GENRES ----------
+const GENRES = [
+  { name: 'Post-Punk',   col: '#A3E635', tint: 'rgba(163,230,53,0.18)' },
+  { name: 'Metal',       col: '#EF4444', tint: 'rgba(239,68,68,0.22)' },
+  { name: 'Drum & Bass', col: '#22D3EE', tint: 'rgba(34,211,238,0.20)' },
+  { name: 'Punk',        col: '#FACC15', tint: 'rgba(250,204,21,0.20)' },
+  { name: 'Reggaeton',   col: '#FB923C', tint: 'rgba(251,146,60,0.20)' },
+  { name: 'Darkwave',    col: '#34D399', tint: 'rgba(52,211,153,0.20)' },
+];
+
+function renderFretGenres(t) {
+  let gIdx = 0;
+  if (t >= 2.65) gIdx = Math.min(5, 1 + Math.floor((t - 2.65) / 0.52));
+  const g = GENRES[gIdx];
+  setTheme(g.col, g.tint);
+  document.getElementById('fg-acc').style.color = g.col;
+  document.getElementById('fg-kicker').style.color = g.col;
+
+  drawEmbers(t + 22.3, '163,230,53', 0.35);
+
+  const prompt = 'Make a heavier chorus — Drop D guitar & driving drums';
+  const len = Math.floor(easeOut(prog(t, 0.12, 1.25)) * prompt.length);
+  document.getElementById('fg-prompt').textContent = prompt.slice(0, len) + (len < prompt.length ? '▍' : '');
+  const rep = document.getElementById('fg-reply');
+  const rp = easeOut(prog(t, 1.45, 0.45));
+  rep.style.opacity = String(rp);
+  rep.style.transform = `translateY(${lerp(18, 0, rp)}px)`;
+
+  for (let i = 0; i < 6; i++) document.getElementById(`gc-${i}`).classList.toggle('on', i === gIdx);
+
+  // Live 16-step playhead pulsing at 129 BPM
+  const stepIdx = Math.floor((t * (129 / 60) * 4) % 16);
+  for (let li = 0; li < 4; li++) {
+    for (let si = 0; si < 16; si++) {
+      const el = document.getElementById(`st-${li}-${si}`);
+      el.classList.toggle('play', si === stepIdx && el.classList.contains('on'));
+    }
+  }
+}
+
+// ---------- SCENE 6: OWN IT EVERYWHERE ----------
+function renderOwnIt(t) {
+  setTheme('#A3E635', 'rgba(163,230,53,0.16)');
+  drawEmbers(t + 28.1, '163,230,53', 0.48);
+  [0, 1, 2].forEach((i) => {
+    const c = document.getElementById(`oi-${i}`);
+    const p = easeOutBack(prog(t, 0.12 + i * 0.25, 0.55));
+    c.style.opacity = String(clamp(p, 0, 1));
+    c.style.transform = `translateY(${lerp(36, 0, clamp(p, 0, 1))}px) scale(${lerp(0.94, 1, clamp(p, 0, 1))})`;
+  });
+  document.getElementById('oi-foot').style.opacity = String(easeOut(prog(t, 1.1, 0.55)));
+}
+
+// ---------- SCENE 7: END CARD ----------
+function renderEnd(t) {
+  setTheme('#A3E635', 'rgba(163,230,53,0.20)');
+  const g = ctx.createRadialGradient(960, 410, 30, 960, 430, 680);
+  g.addColorStop(0, `rgba(163,230,53,${(0.18 + 0.04 * Math.sin(t * 2.8)).toFixed(3)})`);
+  g.addColorStop(0.55, 'rgba(34,197,94,0.08)');
+  g.addColorStop(1, 'rgba(8,14,13,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1920, 1080);
+  drawEmbers(t + 31.7, '163,230,53', 0.72);
+
+  const ep = easeOutBack(prog(t, 0.06, 0.8));
+  const emb = document.getElementById('ec-emblem');
+  emb.style.opacity = String(clamp(ep, 0, 1));
+  emb.style.transform = `scale(${lerp(0.84, 1.0, clamp(ep, 0, 1)).toFixed(4)})`;
+
+  const tp = easeOut(prog(t, 0.45, 0.65));
+  const tag = document.getElementById('ec-tag');
+  tag.style.opacity = String(tp); tag.style.transform = `translateY(${lerp(24, 0, tp)}px)`;
+
+  const cp = easeOut(prog(t, 0.85, 0.6));
+  document.getElementById('ec-chips').style.opacity = String(cp);
+
+  const up = easeOut(prog(t, 1.15, 0.55));
+  document.getElementById('ec-url').style.opacity = String(up);
+  document.getElementById('ec-rights').style.opacity = String(easeOut(prog(t, 1.4, 0.55)));
+
+  document.getElementById('ec-fade').style.opacity = String(easeInOut(prog(t, 3.85, 0.45)));
+}
+
+const RENDERERS = {
+  hook: renderHook,
+  split: renderSplit,
+  sing_key: renderSingKey,
+  learn_road: renderLearnRoad,
+  fret_genres: renderFretGenres,
+  own_it: renderOwnIt,
+  end: renderEnd,
+};
+
+window.renderAt = async (sceneId, t) => {
+  showScene(sceneId);
+  ctx.clearRect(0, 0, 1920, 1080);
+  RENDERERS[sceneId]?.(t);
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+};
+
+Promise.all([
+  document.fonts.ready,
+  ...[...document.querySelectorAll('img'), skullImg].map((i) => i.decode ? i.decode().catch(() => {}) : Promise.resolve()),
+]).then(() => { window.__READY__ = true; });
+</script>
+</body>
+</html>

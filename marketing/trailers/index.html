@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Riffmancer trailer versions</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+ body{margin:0;background:#080E0D;color:#E5F7E7;font:16px/1.5 system-ui,sans-serif;padding:32px}
+ h1{margin:0 0 4px} .sub{color:rgba(229,247,231,.65);margin-bottom:24px}
+ .bar{display:flex;gap:12px;margin-bottom:20px;align-items:center;flex-wrap:wrap}
+ button{background:#A3E635;color:#081207;border:0;border-radius:10px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:24px}
+ .card{background:#14201B;border:1px solid rgba(163,230,53,.28);border-radius:16px;padding:16px}
+ video{width:100%;border-radius:10px;background:#000} .meta{color:rgba(229,247,231,.65);font-size:14px}
+ .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid rgba(163,230,53,.45);color:#A3E635;margin-left:6px}
+ table{width:100%;font-size:13px;border-collapse:collapse;margin-top:10px} td{padding:4px 6px;border-top:1px solid rgba(229,247,231,.1);vertical-align:top}
+</style></head><body>
+<h1>Riffmancer trailer versions</h1>
+<div class="sub">Compare v2 (Claude) and v3 (Antigravity) side by side.</div>
+<div class="bar"><button id="playAll">▶ Play all in sync</button><button id="pauseAll">❚❚ Pause all</button><button id="restart">⟲ Restart all</button></div>
+<div class="grid" id="grid"></div>
+<script>
+const SRC_MAP = {
+  'v2-claude': { video: '../../frontend/public/trailer/riffmancer-trailer.mp4', poster: '../../frontend/public/trailer/riffmancer-trailer-poster.jpg' },
+  'v3-antigravity': { video: 'v3-antigravity/riffmancer-trailer.mp4', poster: 'v3-antigravity/poster.jpg', sheet: 'v3-antigravity/contact-sheet.jpg' },
+};
+fetch('versions.json').then(r=>r.json()).then(vs=>{
+  const g=document.getElementById('grid');
+  for(const v of vs){
+    const s = SRC_MAP[v.id] || { video: `${v.id}/riffmancer-trailer.mp4`, poster: `${v.id}/poster.jpg`, sheet: `${v.id}/contact-sheet.jpg` };
+    const c=document.createElement('div');c.className='card';
+    c.innerHTML=`<h2 style="margin:0 0 4px">${v.title}<span class="tag">${v.status}</span></h2>
+      <div class="meta">Made with <b>${v.model||"?"}</b> · ${v.date} · ${v.length}</div>
+      <video controls preload="metadata" poster="${s.poster}" src="${s.video}" style="margin-top:10px"></video>
+      <p style="font-size:14px;color:rgba(229,247,231,.8)">${v.music||""}</p>
+      ${v.scenes?`<table>${v.scenes.map(sc=>`<tr><td style="color:#A3E635;white-space:nowrap">${sc[0]}</td><td><b>${sc[1]}</b></td><td>${sc[2]}</td></tr>`).join('')}</table>`:''}
+      ${s.sheet?`<p class="meta"><a style="color:#A3E635" href="${s.sheet}">contact sheet</a></p>`:''}`;
+    g.appendChild(c);
+  }
+});
+const all=()=>[...document.querySelectorAll('video')];
+playAll.onclick=()=>all().forEach(v=>v.play());
+pauseAll.onclick=()=>all().forEach(v=>v.pause());
+restart.onclick=()=>all().forEach(v=>{v.currentTime=0;v.play()});
+</script></body></html>
