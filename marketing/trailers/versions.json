@@ -1,0 +1,63 @@
+[
+  {
+    "id": "v2-claude",
+    "title": "v2 · Claude · One More Take (one song, six genre takes, raw vocal cleaned up)",
+    "date": "2026-12-26",
+    "length": "0:45",
+    "status": "on the landing page",
+    "model": "Claude",
+    "music": "'One More Take', made in Suno for this trailer: one hook sung in metal, post-punk, drum and bass, punk, reggaeton and darkwave. Audio is not in the repo.",
+    "scenes": [
+      [
+        "0:00",
+        "Hook",
+        "AI writes the metal song 'One More Take' → 'AI can make you a song in seconds. But it isn't yours. Not yet.' (Blood Moon colours)"
+      ],
+      [
+        "0:06",
+        "Split",
+        "Take the AI singer out: lead vocal MUTED, it drops out of the soundtrack"
+      ],
+      [
+        "0:08.5",
+        "Take 1 · Metal",
+        "App footage: Sing mode, a rough raw take on the mic, words and pitch line light up"
+      ],
+      [
+        "0:13.5",
+        "Clean up",
+        "App footage: Cut the noise ('Done: took out the background noise'), the cleaned vocal comes back"
+      ],
+      [
+        "0:18",
+        "Take 2 · Post-punk",
+        "Player, Oscilloscope, Coldwave colours"
+      ],
+      [
+        "0:21.2",
+        "Take 3 · Drum & bass",
+        "Player, Hyperspace, Neon Rave colours"
+      ],
+      [
+        "0:25.4",
+        "Take 4 · Punk",
+        "Drum machine, Punk beat, Riot colours"
+      ],
+      [
+        "0:28",
+        "Take 5 · Reggaeton",
+        "Player, Spectrum, Fuego colours"
+      ],
+      [
+        "0:30.5",
+        "Fret",
+        "Chat makes 'Midnight Machine' (darkwave), then 'make the chorus heavier'"
+      ],
+      [
+        "0:36",
+        "End",
+        "Emblem · six genre chips · Make the AI song yours. · riffmancer.vercel.app · rights line"
+      ]
+    ]
+  }
+]
