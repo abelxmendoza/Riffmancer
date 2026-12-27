@@ -4,7 +4,7 @@
     "title": "v2 · Claude · One More Take (one song, six genre takes, raw vocal cleaned up)",
     "date": "2026-12-26",
     "length": "0:45",
-    "status": "on the landing page",
+    "status": "replaced on the landing page by v5",
     "model": "Claude",
     "music": "'One More Take', made in Suno for this trailer: one hook sung in metal, post-punk, drum and bass, punk, reggaeton and darkwave. Audio is not in the repo.",
     "scenes": [
@@ -59,5 +59,15 @@
         "Emblem · six genre chips · Make the AI song yours. · riffmancer.vercel.app · rights line"
       ]
     ]
+  },
+  {
+    "id": "v5-claude-torque",
+    "title": "v5 · Claude × Torque (Muse) · One hook. Six genres. (a bass player rehearses between the genre takes)",
+    "date": "2026-12-27",
+    "length": "0:41.5",
+    "status": "on the landing page",
+    "model": "Claude + Muse",
+    "music": "Same Suno mix as v2/v4 ('One More Take'). Torque's own music is not used. Audio is not in the repo apart from the landing video.",
+    "edit_list": "v5-claude-torque/EDIT-LIST.md"
   }
 ]
