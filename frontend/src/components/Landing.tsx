@@ -101,6 +101,15 @@ export function Landing() {
         </div>
       </section>
 
+      <section aria-labelledby="demo-title">
+        <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">One song. Every genre. Your take.</h2>
+        <p id="demo-body" className="mt-3 max-w-3xl text-base leading-7 text-foreground/70">One hook, six genres. Watch a raw vocal take get cleaned up, then hear the same song as metal, post-punk, drum and bass, punk, reggaeton and darkwave. Turn the sound on. The song was made in Suno for this trailer.</p>
+        <video controls playsInline preload="none" poster="/trailer/riffmancer-trailer-poster.jpg" width={1920} height={1080} className="mx-auto mt-6 w-full max-w-5xl rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
+          <source src="/trailer/riffmancer-trailer.mp4" type="video/mp4" />
+        </video>
+      </section>
+
+
       <section aria-labelledby="suno-title" className="rounded-[2rem] bg-surface px-6 py-10 sm:px-10">
         <h2 id="suno-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">New to Suno?</h2>
         <p className="mt-3 max-w-2xl text-lg leading-8 text-foreground/80">Suno is a website that makes songs with AI. It isn’t part of Riffmancer, but the two work well together: Suno writes it, and Riffmancer gets you performing it.</p>
@@ -187,14 +196,6 @@ export function Landing() {
         <p className="mb-6 mt-3 max-w-3xl text-lg leading-8 text-foreground/80">Suno writes it, Riffmancer gets you performing it, and a DAW finishes it. Riffmancer isn’t a DAW (yet): that’s the software people use to record, mix and polish a finished song, and there are already great ones. Export your stems and MIDI from here, then take them into one of these.</p>
         <DawCards />
         <p className="mt-4 max-w-3xl text-sm leading-6 text-foreground/70">Any other DAW works too. These are independent apps, not partners or sponsors.</p>
-      </section>
-
-      <section aria-labelledby="demo-title">
-        <h2 id="demo-title" className="font-display text-2xl font-black uppercase text-foreground sm:text-3xl">One song. Every genre. Your take.</h2>
-        <p id="demo-body" className="mt-3 max-w-3xl text-base leading-7 text-foreground/70">One hook, six genres. Watch a raw vocal take get cleaned up, then hear the same song as metal, post-punk, drum and bass, punk, reggaeton and darkwave. Turn the sound on. The song was made in Suno for this trailer.</p>
-        <video controls playsInline preload="none" poster="/trailer/riffmancer-trailer-poster.jpg" width={1920} height={1080} className="mx-auto mt-6 w-full max-w-5xl rounded-3xl border border-primary/20 bg-black shadow-[0_0_60px_color-mix(in_oklab,var(--color-primary)_12%,transparent)]" aria-describedby="demo-body">
-          <source src="/trailer/riffmancer-trailer.mp4" type="video/mp4" />
-        </video>
       </section>
 
       <section className="relative overflow-hidden rounded-[2rem] bg-primary/10 px-6 pt-14 text-center">
