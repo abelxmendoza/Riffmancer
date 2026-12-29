@@ -1,6 +1,7 @@
 import { DELAY_LABELS, NATURAL, type DelayTime, type VocalChain } from '../presets'
 import { fft } from './fft'
 import { sanitizeChain } from '../vocalSound'
+import { detectChopPattern, type ChopPattern } from './vocalChop'
 
 /**
  * Listens to a reference song and estimates the effects on its voice: how much reverb and how
@@ -14,7 +15,7 @@ import { sanitizeChain } from '../vocalSound'
 export type Confidence = 'low' | 'medium' | 'high'
 
 export interface Trait {
-  id: 'reverb' | 'echo' | 'brightness' | 'grit' | 'width' | 'compression' | 'band'
+  id: 'reverb' | 'echo' | 'brightness' | 'grit' | 'width' | 'compression' | 'band' | 'chop'
   label: string
   /** Plain-word reading, e.g. "long, about 3.2 s". */
   reading: string
@@ -29,6 +30,8 @@ export interface VocalMatch {
   /** Seconds of audio analysed. */
   seconds: number
   bpm?: number
+  /** Chop/stutter pattern heard in the voice, when there is one. Pattern only, no source audio. */
+  chop?: ChopPattern
 }
 
 export interface AudioInput {
@@ -442,7 +445,16 @@ export function analyzeVocalEffects(input: AudioInput): VocalMatch {
   traits.push({ id: 'compression', label: 'Compression', reading: range < 8 ? 'heavily compressed, very even' : range < 12 ? 'compressed' : 'light, natural dynamics', confidence: active.length > 300 ? 'medium' : 'low' })
   if (range < 8) said.push('compressed')
 
+  // Chop/stutter: the same syllable cut up and repeated. Pattern only — timing and
+  // count, never the source audio or words — re-playable on the person's own vocal.
+  const chop = detectChopPattern(vocal, sampleRate, bpm)
+  if (chop) {
+    traits.push({ id: 'chop', label: 'Chop / stutter', reading: chop.reading, confidence: chop.confidence })
+    said.push(`${chop.hits}× chop`)
+  }
+
   return {
+    chop,
     chain: sanitizeChain(chain),
     traits,
     description: said.length ? said.join(', ') : 'natural, light effects',

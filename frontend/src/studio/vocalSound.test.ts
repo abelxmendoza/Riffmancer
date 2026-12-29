@@ -110,5 +110,8 @@ describe('copying a vocal sound from a song', () => {
     const song = generateSong('punk', { seed: 3 })
     expect(respondSong('copy the vocal sound from a song i like', song).studio).toEqual([{ type: 'matchReference' }])
     expect(respondSong('copy the vocal sound from a song i like', undefined).studio).toEqual([{ type: 'matchReference' }])
+    for (const ask of ['extract the stutter from this vocal', 'copy that ma-ma-ma chop onto my voice', 'grab the vocal chop from this song']) {
+      expect(respondSong(ask, song).studio, ask).toEqual([{ type: 'matchReference' }])
+    }
   })
 })

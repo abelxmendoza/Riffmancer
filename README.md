@@ -194,7 +194,7 @@ Start the backend (below) and run the frontend with `npm run dev`; the Player th
 - Browse imported songs and inspect duration, format, sample rate, channels, and file size
 - Play, pause, and seek on an interactive waveform
 - Return useful errors for invalid or unsupported files
-- Queue Demucs separation outside request handlers with one active worker
+- Queue stem separation (Demucs by default, or Meta's Stem Fission) outside request handlers with one active worker
 - Persist queued, running, completed, failed, and interrupted jobs
 - Audition vocals, drums, bass, and other on one synchronized Web Audio transport
 - Mute, multi-solo, change volume, seek, and switch safely between original and stems
@@ -229,6 +229,8 @@ cd backend
 ```
 
 The first separation downloads the `htdemucs` model into PyTorch's local cache and therefore needs internet access once. Python/Torch/Demucs can occupy several gigabytes. Audio working space scales with song duration because four uncompressed WAVs exist temporarily before atomic publication; keep at least 10 GB free for an hour-long source, plus space for the Python environment and model cache.
+
+Alternatively, Meta's Stem Fission (MIT code and weights, run locally) can be the separation provider: install `.[dev,stem-fission]`, set `RIFFMANCER_SEPARATION_PROVIDER=stem-fission`, and optionally `RIFFMANCER_STEM_FISSION_DEREVERB=1` to publish a dry vocals stem with the reverb split out. v1-Small is the default (1.8 GB weights on first use, about 4 GB VRAM). See [docs/STEM_FISSION.md](docs/STEM_FISSION.md) and `NOTICE`. Meta's 12-stem DeFormer is CC-BY-NC (non-commercial), so it is not used.
 
 Demucs uses an available supported accelerator through its normal device selection and otherwise runs on CPU. CPU separation is functional but can take substantially longer than the song. Hardware acceleration and memory use depend on the installed PyTorch build; Riffmancer does not claim a percentage because Demucs does not expose a stable machine-readable progress signal.
 

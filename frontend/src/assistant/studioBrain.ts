@@ -70,6 +70,11 @@ export function describedVocalAction(text: string, genre: string): { action: Ext
 /** "copy the vocal effects from a song I like", "match the singer's voice on this track". */
 export const COPY_VOCAL = /\b(copy|match|steal|clone|grab|same|recreate|reuse|use)\b.*\b(vocals?|voice|singer|singing)\b.*\b(song|track|record|tune|radio|singer|artist|effects?|sound)\b|\b(vocals?|voice|singer)\b.*\b(like|from) (a|this|that|the|my|some) (song|track|record|tune)\b/
 
+/** "extract the stutter from this vocal", "copy that ma-ma-ma chop onto my voice". */
+export const SPLIT_LINES = /\b(split|cut|break)\b.*\b(lines?|takes?|phrases?|sections?)\b|\b(each|every) line\b.*\b(effects?|preset|sound|chain)\b|\bper[- ]line\b/
+
+export const EXTRACT_CHOP = /\b(extract|copy|grab|steal|recreate|reuse|use|put|apply)\b.*\b(chop|stutter|glitch|repeat|ma[- ]?ma)\b|\b(chop|stutter)\b.*\b(vocals?|voice|singer|song|track)\b/
+
 /** "mute the vocals", "remove the singer", "karaoke version of this song". */
 export const MUTE_VOCALS = /\b(mute|remove|kill|take out|strip|cut out|get rid of|lose|drop)\b.*\b(vocals?|singer|singing|voice)\b.*?(song|track|it|this|original|$)|\b(karaoke|instrumental) version\b|\bsing over (a|this|the|my) song\b/
 
@@ -150,6 +155,24 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
     return { text: 'Vocals happen in the Studio. Opening it now: import your instrumental, put on headphones and hit Record.', navigate: 'studio' }
   }
   if (!onStudio && !aboutStudio) return undefined
+
+  if (SPLIT_LINES.test(text) && !isQuestion(text.replace(/^can you /, ''))) {
+    return {
+      text: `Line by line it is. Upload the song or vocal stem${onStudio ? '' : ' in the Studio'} under "Split a song into lines" and I'll cut it at the breaths, estimate each line's own reverb, echo, chop and grit, and let you put a line's chain on your track, record takes through it, swap or tweak per line, then comp the best take per line. Estimates, settings only.`,
+      studioActions: [{ type: 'matchReference' }],
+      navigate: onStudio ? undefined : 'studio',
+      mood: 'ready',
+    }
+  }
+
+  if (EXTRACT_CHOP.test(text) && !isQuestion(text.replace(/^can you /, ''))) {
+    return {
+      text: `Let's pull that chop out. Upload the song or vocal stem${onStudio ? '' : ' in the Studio'} and I'll spot the stutter pattern — how many repeats, how far apart — then you can hear it re-played on your own vocal, dry against chopped. Pattern only: no audio or words from that song are copied. It's an estimate, so trust your ears.`,
+      studioActions: [{ type: 'matchReference' }],
+      navigate: onStudio ? undefined : 'studio',
+      mood: 'ready',
+    }
+  }
 
   if (COPY_VOCAL.test(text) && !isQuestion(text.replace(/^can you /, ''))) {
     return {

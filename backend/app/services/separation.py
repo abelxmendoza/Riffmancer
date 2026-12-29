@@ -28,7 +28,7 @@ class SeparationError(RuntimeError):
 
 
 class SeparationDependencyError(SeparationError):
-    code = "demucs_unavailable"
+    code = "separation_dependency_unavailable"
 
 
 class ModelDownloadError(SeparationError):
@@ -96,6 +96,134 @@ class DemucsSeparationProvider:
                 raise SeparationError(f"Demucs did not produce exactly one {stem_name}.wav output.")
             found[stem_name] = matches[0]
         return found
+
+
+# Meta's Stem Fission (facebook/stem-fission on Hugging Face, facebookresearch/stem-fission
+# on GitHub): MIT-licensed code and weights, run locally as an optional provider beside
+# Demucs. Weights download from Hugging Face on first use and are never bundled here.
+# Meta's 12-stem DeFormer is CC-BY-NC 4.0 (non-commercial, gated): deliberately not used.
+STEM_FISSION_MODELS = ("v1-Small", "v1-Large")
+STEM_FISSION_DEREVERB_MODEL = "dereverb-v1-Large"
+STEM_FISSION_INSTALL = (
+    "Stem Fission is not installed in the backend environment. Install the optional "
+    "provider first: pip install 'riffmancer-backend[stem-fission]' (or "
+    "uv tool install --python 3.12 git+https://github.com/facebookresearch/stem-fission). "
+    "It runs locally; weights (1.8 GB for v1-Small) download from Hugging Face on first "
+    "use, and a GPU with about 4 GB of VRAM is strongly recommended."
+)
+
+
+class StemFissionSeparationProvider:
+    """Four stems via Meta's Stem Fission CLI, optionally with a dereverb pass on vocals.
+
+    v1-Small is the default: consumer hardware, about 4 GB VRAM, far faster than v1-Large.
+    With dereverb on, the vocals stem is split again into dry vocals + reverb and the dry
+    vocal is published as the vocals stem — the clean input vocal-effects and chop
+    analysis want — while reverb.wav is kept beside the provider output for inspection.
+    """
+
+    def __init__(
+        self,
+        model: str = "v1-Small",
+        dereverb: bool = False,
+        runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+        command: str | None = None,
+    ) -> None:
+        if model not in STEM_FISSION_MODELS:
+            raise ValueError(f"Unknown Stem Fission model {model!r}; choose one of {STEM_FISSION_MODELS}.")
+        self.model = model
+        self.dereverb = dereverb
+        self.name = f"stem-fission-{model.lower()}" + ("+dereverb" if dereverb else "")
+        self._runner = runner
+        self._command = command
+
+    def _executable(self) -> str | None:
+        return self._command or shutil.which("stem-fission")
+
+    def available(self) -> bool:
+        if self._executable():
+            return True
+        try:
+            result = self._runner(
+                [sys.executable, "-c", "import stem_fission"], capture_output=True, text=True, timeout=15, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return result.returncode == 0
+
+    def _run_cli(self, source: Path, output_dir: Path, model: str, stage: str, report_stage: StageReporter) -> None:
+        report_stage(stage)
+        executable = self._executable()
+        command = (
+            [executable] if executable else [sys.executable, "-m", "stem_fission"]
+        ) + [str(source), "--model", model, "--output-dir", str(output_dir)]
+        try:
+            result = self._runner(command, capture_output=True, text=True, timeout=60 * 60, check=False)
+        except subprocess.TimeoutExpired as exc:
+            raise SeparationError("Stem Fission exceeded the one-hour processing limit.") from exc
+        except OSError as exc:
+            raise SeparationDependencyError(f"Stem Fission could not start: {exc}") from exc
+        if result.returncode != 0:
+            details = (result.stderr or result.stdout or "Stem Fission exited without details.").strip()[-2000:]
+            lowered = details.lower()
+            if any(token in lowered for token in ("download", "connection", "urlopen", "name resolution", "certificate", "http error", "network", "huggingface")):
+                raise ModelDownloadError(f"Stem Fission could not download or load its weights: {details}")
+            if any(token in lowered for token in ("cuda", "out of memory", "no gpu", "mps")):
+                raise SeparationError(
+                    "Stem Fission needs a GPU (about 4 GB VRAM for v1-Small, 7 GB for v1-Large/dereverb) "
+                    f"and could not use one here: {details}"
+                )
+            raise SeparationError(f"Stem Fission failed: {details}")
+
+    @staticmethod
+    def _find(output_dir: Path, stem_name: str) -> Path:
+        matches = sorted(output_dir.rglob(f"{stem_name}.wav"))
+        if len(matches) != 1:
+            raise SeparationError(f"Stem Fission did not produce exactly one {stem_name}.wav output.")
+        return matches[0]
+
+    def separate(self, source: Path, output_dir: Path, report_stage: StageReporter) -> dict[StemName, Path]:
+        if not self.available():
+            raise SeparationDependencyError(STEM_FISSION_INSTALL)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        self._run_cli(
+            source, output_dir, self.model,
+            f"Separating with Stem Fission {self.model} (weights download on first use)",
+            report_stage,
+        )
+        report_stage("Validating separated WAV files")
+        found = {stem_name: self._find(output_dir, stem_name) for stem_name in STEM_NAMES}
+        if self.dereverb:
+            dereverb_dir = output_dir / "dereverb"
+            self._run_cli(
+                found["vocals"], dereverb_dir, STEM_FISSION_DEREVERB_MODEL,
+                "Splitting dry vocals from their reverb (Stem Fission dereverb)",
+                report_stage,
+            )
+            dry = self._find(dereverb_dir, "vocals")
+            reverb = self._find(dereverb_dir, "reverb")
+            # Keep the reverb beside the stems for inspection; publish the dry vocal.
+            shutil.copyfile(reverb, output_dir / "reverb.wav")
+            found["vocals"] = dry
+        return found
+
+
+def separation_provider_from_environment(environ: dict[str, str] | None = None) -> SeparationProvider:
+    """RIFFMANCER_SEPARATION_PROVIDER=demucs (default) or stem-fission.
+
+    Stem Fission knobs: RIFFMANCER_STEM_FISSION_MODEL=v1-Small|v1-Large,
+    RIFFMANCER_STEM_FISSION_DEREVERB=1 for the dry-vocal pass.
+    """
+    env = os.environ if environ is None else environ
+    choice = env.get("RIFFMANCER_SEPARATION_PROVIDER", "demucs").strip().lower()
+    if choice in ("", "demucs"):
+        return DemucsSeparationProvider()
+    if choice in ("stem-fission", "stem_fission", "stemfission"):
+        return StemFissionSeparationProvider(
+            model=env.get("RIFFMANCER_STEM_FISSION_MODEL", "v1-Small").strip() or "v1-Small",
+            dereverb=env.get("RIFFMANCER_STEM_FISSION_DEREVERB", "").strip().lower() in ("1", "true", "yes"),
+        )
+    raise ValueError(f"Unknown RIFFMANCER_SEPARATION_PROVIDER {choice!r}; use 'demucs' or 'stem-fission'.")
 
 
 class SeparationManager:

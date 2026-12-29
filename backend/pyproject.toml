@@ -22,12 +22,18 @@ separation = [
   "demucs>=4.0.1,<5",
   "numpy>=1.26",
 ]
+stem-fission = [
+  "stem-fission @ git+https://github.com/facebookresearch/stem-fission",
+]
 transcription = [
   "basic-pitch>=0.4,<1",
 ]
 links = [
   "yt-dlp>=2025.1.1",
 ]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
