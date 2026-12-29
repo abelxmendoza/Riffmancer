@@ -18,7 +18,7 @@ import { parseGuitarPlay } from '../song/guitar'
 import { defaultPresetFor } from '../studio/presets'
 import { describeVocal, vocalName } from '../studio/vocalSound'
 import type { StudioAction } from './bus'
-import { COPY_VOCAL } from './studioBrain'
+import { COPY_VOCAL, EXTRACT_CHOP } from './studioBrain'
 import type { SectionKind, SectionParts, SongSpec } from '../song/spec'
 import { findGenre, findKey, findSynthTweak, findTempo, normalize, type Mood } from './engine'
 import { RIFF_LAB } from '../riff/riffBrain'
@@ -242,6 +242,9 @@ export function respondSong(input: string, song: SongSpec | undefined, options?:
   if (kit) return reply(kit.text, { edits: kit.edits, bandlab: kit.bandlab, sampler: kit.sampler, play: kit.edits.length ? { type: 'play' } : undefined, mood: kit.bandlab ? 'ready' : 'rocking' })
 
   // Vocals: presets for this song, described vocal sounds, and sending the song to the Studio.
+  if (EXTRACT_CHOP.test(text)) {
+    return reply(`✂️ Opening the Studio: upload the song or vocal stem and I'll extract the chop/stutter pattern — repeats and spacing only, no audio or words copied — then re-play it on your own vocal so you can A/B dry against chopped. It's an estimate, so trust your ears.`, { studio: [{ type: 'matchReference' }] })
+  }
   if (COPY_VOCAL.test(text)) {
     return reply(`🎯 Opening the Studio: upload the song you like or play it near your mic, and I'll estimate its vocal effects and save them as a preset for your voice. It's an estimate, so trust your ears.`, { studio: [{ type: 'matchReference' }] })
   }

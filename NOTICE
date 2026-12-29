@@ -1,0 +1,17 @@
+Riffmancer can optionally run Meta's Stem Fission locally for stem separation.
+
+Stem Fission — music source separation into vocals, drums, bass and other, plus a
+dereverb model that splits isolated vocals into dry vocals and reverb.
+Code: https://github.com/facebookresearch/stem-fission
+Weights: https://huggingface.co/facebook/stem-fission
+License: MIT (code and weights). The audio encoder weights are derived from PupuM2D
+and are covered by that project's own MIT license (LICENSE_PupuM2D upstream); keep
+both notices if you redistribute the weights.
+
+Riffmancer does not bundle Stem Fission code or weights. They are an optional
+backend extra, installed by the user, and weights download from Hugging Face on
+first use. The MIT license covers the model, not the recordings you feed it:
+only separate songs you have the rights to use.
+
+Meta's DeFormer (12-stem separation) is licensed CC-BY-NC 4.0 — non-commercial
+and gated — so Riffmancer does not use or bundle it.

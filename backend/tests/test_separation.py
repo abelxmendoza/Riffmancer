@@ -154,3 +154,109 @@ def test_demucs_provider_reports_missing_optional_dependency(tmp_path: Path, mon
     monkeypatch.setattr(provider, "available", lambda: False)
     with pytest.raises(SeparationDependencyError, match="optional separation dependencies"):
         provider.separate(tmp_path / "source.wav", tmp_path / "output", lambda _: None)
+
+
+class FakeStemFissionRunner:
+    """Stands in for the stem-fission CLI: writes stem WAVs, downloads nothing."""
+
+    def __init__(self, fail_with: str | None = None) -> None:
+        self.commands: list[list[str]] = []
+        self.fail_with = fail_with
+
+    def __call__(self, command, **kwargs):  # noqa: ANN001, ANN003 - subprocess.run stand-in
+        import subprocess
+
+        self.commands.append(list(command))
+        if command[1:3] == ["-c", "import stem_fission"]:
+            return subprocess.CompletedProcess(command, 0, "", "")
+        if self.fail_with:
+            return subprocess.CompletedProcess(command, 1, "", self.fail_with)
+        source = Path(command[1] if command[0].endswith("stem-fission") else command[3])
+        model = command[command.index("--model") + 1]
+        output_dir = Path(command[command.index("--output-dir") + 1])
+        stems = ("vocals", "reverb") if model.startswith("dereverb") else STEM_NAMES
+        nested = output_dir / source.stem
+        nested.mkdir(parents=True, exist_ok=True)
+        for stem_name in stems:
+            (nested / f"{stem_name}.wav").write_bytes(wav_bytes())
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+
+def test_stem_fission_provider_defaults_to_small_and_finds_stems(tmp_path: Path) -> None:
+    from app.services.separation import StemFissionSeparationProvider
+
+    runner = FakeStemFissionRunner()
+    provider = StemFissionSeparationProvider(runner=runner, command="stem-fission")
+    assert provider.name == "stem-fission-v1-small"
+    source = tmp_path / "song.wav"
+    source.write_bytes(wav_bytes())
+    stages: list[str] = []
+    outputs = provider.separate(source, tmp_path / "out", stages.append)
+    assert set(outputs) == set(STEM_NAMES)
+    assert all(path.is_file() for path in outputs.values())
+    cli = runner.commands[-1]
+    assert cli[cli.index("--model") + 1] == "v1-Small"
+    assert any("first use" in stage for stage in stages)
+
+
+def test_stem_fission_dereverb_publishes_dry_vocal_and_keeps_reverb(tmp_path: Path) -> None:
+    from app.services.separation import StemFissionSeparationProvider
+
+    runner = FakeStemFissionRunner()
+    provider = StemFissionSeparationProvider(dereverb=True, runner=runner, command="stem-fission")
+    source = tmp_path / "song.wav"
+    source.write_bytes(wav_bytes())
+    outputs = provider.separate(source, tmp_path / "out", lambda _: None)
+    models = [command[command.index("--model") + 1] for command in runner.commands if "--model" in command]
+    assert models == ["v1-Small", "dereverb-v1-Large"]
+    assert "dereverb" in outputs["vocals"].parts
+    assert (tmp_path / "out" / "reverb.wav").is_file()
+
+
+def test_stem_fission_missing_install_and_gpu_errors_are_actionable(tmp_path: Path) -> None:
+    from app.services.separation import ModelDownloadError, StemFissionSeparationProvider
+
+    missing = StemFissionSeparationProvider(runner=FakeStemFissionRunner(), command="")
+    missing._command = None
+    import shutil as _shutil
+
+    original_which = _shutil.which
+    _shutil.which = lambda _: None  # type: ignore[assignment]
+    try:
+        # import stem_fission succeeds in the fake, so force the unavailable path directly
+        missing.available = lambda: False  # type: ignore[method-assign]
+        with pytest.raises(SeparationDependencyError, match="Stem Fission is not installed"):
+            missing.separate(tmp_path / "song.wav", tmp_path / "out", lambda _: None)
+    finally:
+        _shutil.which = original_which
+
+    gpu = StemFissionSeparationProvider(
+        runner=FakeStemFissionRunner(fail_with="CUDA out of memory"), command="stem-fission"
+    )
+    source = tmp_path / "song.wav"
+    source.write_bytes(wav_bytes())
+    with pytest.raises(SeparationError, match="needs a GPU"):
+        gpu.separate(source, tmp_path / "out2", lambda _: None)
+
+    download = StemFissionSeparationProvider(
+        runner=FakeStemFissionRunner(fail_with="huggingface download failed: connection"), command="stem-fission"
+    )
+    with pytest.raises(ModelDownloadError, match="download or load its weights"):
+        download.separate(source, tmp_path / "out3", lambda _: None)
+
+
+def test_separation_provider_selection_from_environment() -> None:
+    from app.services.separation import (
+        DemucsSeparationProvider,
+        StemFissionSeparationProvider,
+        separation_provider_from_environment,
+    )
+
+    assert isinstance(separation_provider_from_environment({}), DemucsSeparationProvider)
+    chosen = separation_provider_from_environment(
+        {"RIFFMANCER_SEPARATION_PROVIDER": "stem-fission", "RIFFMANCER_STEM_FISSION_DEREVERB": "1"}
+    )
+    assert isinstance(chosen, StemFissionSeparationProvider)
+    assert chosen.model == "v1-Small" and chosen.dereverb
+    with pytest.raises(ValueError, match="Unknown RIFFMANCER_SEPARATION_PROVIDER"):
+        separation_provider_from_environment({"RIFFMANCER_SEPARATION_PROVIDER": "deformer"})

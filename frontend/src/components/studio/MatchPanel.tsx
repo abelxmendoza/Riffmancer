@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { VocalMatch } from '../../studio/analysis/vocalMatch'
+import type { ChopPattern } from '../../studio/analysis/vocalChop'
 
 type Stage = { kind: 'pick' } | { kind: 'recording'; seconds: number } | { kind: 'listening'; name: string } | { kind: 'done'; name: string; match: VocalMatch } | { kind: 'error'; message: string }
 
@@ -22,6 +23,99 @@ async function analyse(blob: Blob): Promise<VocalMatch> {
   } finally {
     void context.close()
   }
+}
+
+
+/** Decodes a blob to mono samples at the context rate. */
+async function decodeMono(blob: Blob): Promise<{ samples: Float32Array; sampleRate: number }> {
+  const bytes = await blob.arrayBuffer()
+  const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+  const context = new AudioContextClass()
+  try {
+    const buffer = await context.decodeAudioData(bytes)
+    const samples = new Float32Array(buffer.length)
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      const data = buffer.getChannelData(channel)
+      for (let i = 0; i < buffer.length; i++) samples[i] += data[i] / buffer.numberOfChannels
+    }
+    return { samples, sampleRate: buffer.sampleRate }
+  } finally {
+    void context.close()
+  }
+}
+
+function playSamples(samples: Float32Array, sampleRate: number) {
+  const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+  const context = new AudioContextClass()
+  const buffer = context.createBuffer(1, samples.length, sampleRate)
+  buffer.copyToChannel(samples.slice(), 0)
+  const source = context.createBufferSource()
+  source.buffer = buffer
+  source.connect(context.destination)
+  source.onended = () => void context.close()
+  source.start()
+}
+
+/**
+ * A/B for an extracted chop: upload your own vocal, hear it dry and with the pattern
+ * re-played on your first syllable, and download the chopped take. The pattern is timing
+ * and repeat count only — no audio or words from the reference are copied or kept.
+ */
+function ChopPreview({ chop }: { chop: ChopPattern }) {
+  const [take, setTake] = useState<{ dry: Float32Array; chopped: Float32Array; sampleRate: number }>()
+  const [error, setError] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const load = async (file: File) => {
+    setError('')
+    try {
+      const [{ applyChopPattern }, { samples, sampleRate }] = await Promise.all([
+        import('../../studio/analysis/vocalChop'),
+        decodeMono(file),
+      ])
+      setTake({ dry: samples, chopped: applyChopPattern(samples, sampleRate, chop), sampleRate })
+    } catch (reason) {
+      setTake(undefined)
+      setError(reason instanceof Error && reason.message ? reason.message : "Couldn't read that audio. Try an MP3, WAV or M4A.")
+    }
+  }
+
+  const download = async () => {
+    if (!take) return
+    const [{ default: audioBufferToWav }, { signedName, signWav }] = await Promise.all([
+      import('audiobuffer-to-wav'),
+      import('../../studio/signature'),
+    ])
+    const buffer = new OfflineAudioContext(1, take.chopped.length, take.sampleRate).createBuffer(1, take.chopped.length, take.sampleRate)
+    buffer.copyToChannel(take.chopped.slice(), 0)
+    const wav = signWav(audioBufferToWav(buffer, { float32: true }), { title: 'Chopped vocal', made: 'my-vocal' })
+    const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = signedName('Chopped vocal', 'my-vocal')
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <div className="rounded-2xl border border-secondary/30 bg-background/40 p-3">
+      <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-secondary">Chop / stutter found</h4>
+      <p className="mt-1 text-xs leading-5 text-foreground/65">
+        {chop.reading}. I extracted the pattern only — timing and repeats, no audio or words from that song.
+        Upload your own vocal and I'll re-play it on your first syllable. Your dry take stays untouched.
+      </p>
+      {error && <p role="alert" className="alert-error mt-2 text-xs">{error}</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={() => fileInput.current?.click()} className="rounded-full bg-secondary px-3 py-1.5 text-xs font-black text-background hover:brightness-110">Upload my vocal</button>
+        {take && <>
+          <button type="button" onClick={() => playSamples(take.dry, take.sampleRate)} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:text-foreground">▶ A · dry</button>
+          <button type="button" onClick={() => playSamples(take.chopped, take.sampleRate)} className="rounded-full border border-secondary px-3 py-1.5 text-xs font-bold text-secondary hover:bg-secondary hover:text-background">▶ B · chopped</button>
+          <button type="button" onClick={() => void download()} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:text-foreground">Download chopped WAV</button>
+        </>}
+      </div>
+      <input ref={fileInput} type="file" accept="audio/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void load(file) }} />
+    </div>
+  )
 }
 
 /**
@@ -104,7 +198,7 @@ export function MatchPanel({ onSave, onClose, initialAudio }: { onSave: (name: s
 
       {(stage.kind === 'pick' || stage.kind === 'error') && (
         <div className="mt-2 space-y-2">
-          <p className="text-xs leading-5 text-foreground/65">Upload a song you like, or play it near your mic. I'll estimate the reverb, echo, tone, grit, width and compression on the voice and turn it into a preset for yours.</p>
+          <p className="text-xs leading-5 text-foreground/65">Upload a song you like, or play it near your mic. I'll estimate the reverb, echo, tone, grit, width and compression on the voice, spot any chop or stutter pattern (ma-ma-ma-mala), and turn it into a preset for yours.</p>
           {stage.kind === 'error' && <p role="alert" className="alert-error text-xs">{stage.message}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => fileInput.current?.click()} className="rounded-full bg-secondary px-3 py-1.5 text-xs font-black text-background hover:brightness-110">Upload a song</button>
@@ -136,6 +230,7 @@ export function MatchPanel({ onSave, onClose, initialAudio }: { onSave: (name: s
               </li>
             ))}
           </ul>
+          {stage.match.chop && <ChopPreview chop={stage.match.chop} />}
           <label className="block">
             <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Preset name</span>
             <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none" />

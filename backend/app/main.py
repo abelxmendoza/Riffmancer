@@ -19,7 +19,7 @@ from app.services.analysis import AnalysisManager, AnalysisProvider
 from app.services.audio import ffprobe_available
 from app.services.lyrics import LyricsProvider, LyricsService
 from app.services.project_repository import ProjectRepository
-from app.services.separation import DemucsSeparationProvider, SeparationManager, SeparationProvider
+from app.services.separation import SeparationManager, SeparationProvider, separation_provider_from_environment
 from app.services.charts import ChartProvider, ChartService
 from app.services.transcription import BasicPitchProvider, TranscriptionManager, TranscriptionProvider
 from app.services.workspace import WorkspaceService
@@ -37,7 +37,7 @@ def create_app(
     projects = ProjectRepository(active_settings.data_dir, active_settings.max_upload_bytes)
     separation = SeparationManager(
         projects,
-        separation_provider or DemucsSeparationProvider(),
+        separation_provider or separation_provider_from_environment(),
         active_settings.separation_queue_size,
     )
     analysis = AnalysisManager(projects, analysis_provider, queue_size=4)
