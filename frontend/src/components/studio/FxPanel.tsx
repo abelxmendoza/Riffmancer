@@ -6,6 +6,7 @@ import type { VocalMatch } from '../../studio/analysis/vocalMatch'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { MatchPanel } from './MatchPanel'
 import { LineFxPanel } from './LineFxPanel'
+import { VocalSuitePanel } from './VocalSuitePanel'
 import { useState } from 'react'
 import { macroValue, MACROS, setMacro } from '../../studio/macros'
 import { TUNE_STYLE, tuneLabel, type TuneAmount } from '../../studio/tune/tune'
@@ -80,6 +81,7 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
 }) {
   const [all, setAll] = useState(false)
   const [lines, setLines] = useState(false)
+  const [suite, setSuite] = useState(false)
   const chain = track.chain
   if (!chain) {
     return (
@@ -108,6 +110,9 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
           {lines
             ? <LineFxPanel onClose={() => setLines(false)} onApplyChain={(chain) => onChange(chain)} />
             : <button type="button" onClick={() => setLines(true)} className="w-full rounded-2xl border border-dashed border-secondary/50 px-3 py-2 text-left text-xs font-bold text-secondary hover:border-secondary hover:bg-secondary/10">✂️ Split a song into lines, copy each line's sound</button>}
+          {suite
+            ? <VocalSuitePanel onClose={() => setSuite(false)} onApplyChain={(chain) => onChange(chain)} />
+            : <button type="button" onClick={() => setSuite(true)} className="w-full rounded-2xl border border-dashed border-secondary/50 px-3 py-2 text-left text-xs font-bold text-secondary hover:border-secondary hover:bg-secondary/10">🧬 Vocal suite: DNA, coach, keep AI backups, dissect my song</button>}
         </div>
         <div className="space-y-4">
         <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2" data-testid="vocal-macros">
