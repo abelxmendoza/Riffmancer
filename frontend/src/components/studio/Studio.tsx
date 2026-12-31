@@ -13,6 +13,7 @@ import {
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { registerUpdateGuard } from '../../lib/appUpdates'
+import { arrangementKey, editArrangement, type ArrangementEdit } from '../../studio/arrangement'
 import { listSnapshots, loadAudio, loadProject, openSong, pruneAudio, saveAudio, saveProject, saveSources, takeInbox, type StoredAudio } from '../../studio/storage'
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
 import { UploadIcon } from '../Icons'
@@ -169,6 +170,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   playheadRef.current = playhead
   const [selectedTrackId, setSelectedTrackId] = useState<string>()
   const [selectedClip, setSelectedClip] = useState<{ trackId: string; clipId: string }>()
+  const [arrangementUndo, setArrangementUndo] = useState<{ projectId: string; after: string; before: { id: string; clips: Track['clips']; automation: Track['automation'] }[] }[]>([])
   const [coach, setCoach] = useState<{ takeId: string; report?: VocalTakeReport; applied?: string }>()
   const [zoom, setZoom] = useState(28)
   const [levels, setLevels] = useState({ master: -Infinity, mic: -Infinity })
@@ -296,6 +298,39 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   }, [zoom])
 
   const update = useCallback((change: (current: StudioProject) => StudioProject) => setProject((current) => change(current)), [])
+
+  const applyArrangement = useCallback((edit: ArrangementEdit): boolean => {
+    if (engineRef.current?.isRecording) { setError('Stop recording before editing the arrangement.'); return false }
+    const current = projectRef.current
+    const result = editArrangement(current, edit)
+    if (result.error) { setError(result.error); return false }
+    if (result.project === current) return false
+    const before = current.tracks.map(({ id, clips, automation }) => ({ id, clips, automation }))
+    const next = { ...result.project, updatedAt: Date.now() }
+    setArrangementUndo((list) => [...list.filter((item) => item.projectId === current.id), { projectId: current.id, before, after: arrangementKey(next) }].slice(-20))
+    projectRef.current = next
+    setProject(next)
+    setSelectedClip(undefined)
+    setError(undefined)
+    setNotice(edit.type === 'deleteBars' || edit.type === 'deleteClips' ? 'Selection removed from the arrangement. Undo arrangement to restore it.' : 'Selection moved together.')
+    return true
+  }, [])
+  const undoArrangement = useCallback(() => {
+    const current = projectRef.current, last = arrangementUndo.at(-1)
+    if (!last || last.projectId !== current.id || engineRef.current?.isRecording) return
+    if (arrangementKey(current) !== last.after) { setError('The arrangement changed again. Undo would overwrite newer edits.'); return }
+    const before = new Map(last.before.map((track) => [track.id, track]))
+    const next = { ...current, updatedAt: Date.now(), tracks: current.tracks.map((track) => {
+      const prior = before.get(track.id)
+      return prior ? { ...track, clips: prior.clips, automation: prior.automation } : track
+    }) }
+    projectRef.current = next
+    setProject(next)
+    setArrangementUndo((list) => list.slice(0, -1))
+    setSelectedClip(undefined)
+    setError(undefined)
+    setNotice('Restored the previous arrangement.')
+  }, [arrangementUndo])
 
   // ---- Transport ----
   const play = useCallback(async () => {
@@ -1948,7 +1983,10 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         onSeek={seek}
         onSelectTrack={(id) => { setSelectedTrackId(id); setSelectedClip(undefined) }}
         onSelectClip={(trackId, clipId) => { setSelectedTrackId(trackId); setSelectedClip({ trackId, clipId }) }}
-        onMoveClip={(trackId, clipId, start) => update((current) => moveClip(current, trackId, clipId, start))}
+        songDuration={projectDuration(project)}
+        onArrangementEdit={applyArrangement}
+        onUndoArrangement={undoArrangement}
+        canUndoArrangement={arrangementUndo.at(-1)?.projectId === project.id}
         onTrimClip={(trackId, clipId, edges) => update((current) => trimClip(current, trackId, clipId, edges))}
         onTrack={onTrack}
         onRemoveTrack={onRemoveTrack}
@@ -1958,7 +1996,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
           {(Object.keys(ROLE_NAMES) as VocalRole[]).map((role) => <option key={role} value={role}>{ROLE_NAMES[role]}</option>)}
         </select>
         <button type="button" onClick={() => addTrack(addRole)} disabled={project.tracks.length >= MAX_TRACKS} className="btn-outline">+ Add vocal track</button>
-        <span className="text-xs text-foreground/40">Drag clips to move them (snaps to beats; hold Shift for free). Click a clip to choose takes.</span>
+        <span className="text-xs text-foreground/40">Select clips or whole bars above. Click a clip to choose its take.</span>
         <span className="ml-auto flex gap-2">
           <Menu label="Export" items={[
             { label: 'Mix (WAV)', hint: 'One stereo file of the whole song', onClick: () => void exportAudio('mix'), disabled: Boolean(busy) },

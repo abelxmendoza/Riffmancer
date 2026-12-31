@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { clipKey, type ArrangementEdit, type ClipRef } from '../../studio/arrangement'
 import { moveAutoPoint, removeAutoPoint, setAutoPoint, type AutoPoint } from '../../studio/automation'
 import { activeTake, clipEnd, clipLength, type Clip, type StudioProject, type Track } from '../../studio/project'
 import { secondsPerBar, snapToBeat } from '../../studio/timing'
@@ -17,10 +18,13 @@ interface TimelineProps {
   selectedTrackId?: string
   selectedClipId?: string
   playheadRef: React.RefObject<HTMLDivElement | null>
+  songDuration: number
   onSeek: (seconds: number) => void
   onSelectTrack: (id: string) => void
   onSelectClip: (trackId: string, clipId: string) => void
-  onMoveClip: (trackId: string, clipId: string, start: number) => void
+  onArrangementEdit: (edit: ArrangementEdit) => boolean
+  onUndoArrangement: () => void
+  canUndoArrangement: boolean
   /** Drags a clip's left or right edge. */
   onTrimClip?: (trackId: string, clipId: string, edges: { start?: number; end?: number }) => void
   onTrack: (id: string, changes: Partial<Track>) => void
@@ -38,6 +42,88 @@ export function Timeline(props: TimelineProps) {
   const width = length * pps
   const bar = secondsPerBar(project.bpm, project.beatsPerBar)
   const bars = Math.ceil(length / bar)
+  const songBars = Math.max(1, Math.ceil(props.songDuration / bar - 1e-6))
+  const [mode, setMode] = useState<'clips' | 'bars'>('clips')
+  const [addClips, setAddClips] = useState(false)
+  const rangeArmed = useRef(false)
+  const [clips, setClips] = useState<ClipRef[]>([])
+  const [range, setRange] = useState({ from: 0, to: 1 })
+  const [target, setTarget] = useState('1')
+  const [dragDelta, setDragDelta] = useState(0)
+  const drag = useRef<{ x: number; refs: ClipRef[]; anchor: number; delta: number }>(undefined)
+  const rulerDrag = useRef<{ anchor: number; x: number; range: { from: number; to: number }; moving: boolean; target: number } | undefined>(undefined)
+  const [barPreview, setBarPreview] = useState<{ from: number; to: number }>()
+  const selectedKeys = new Set(clips.map(clipKey))
+  const clipStarts = props.project.tracks.flatMap((track) => track.clips.filter((clip) => selectedKeys.has(clipKey({ trackId: track.id, clipId: clip.id }))).map((clip) => clip.start))
+  const first = clipStarts.length ? Math.min(...clipStarts) : 0
+  const selected = mode === 'bars' || clips.length > 0
+  const clear = () => { rangeArmed.current = false; setAddClips(false); setClips([]); setRange({ from: 0, to: 1 }); setDragDelta(0); drag.current = undefined }
+  const changeMode = (next: 'clips' | 'bars') => { clear(); setMode(next); setTarget('1') }
+  const beginClip = (event: React.PointerEvent<HTMLDivElement>, ref: ClipRef, clip: Clip) => {
+    if (mode === 'bars') {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const at = Math.max(0, Math.min(songBars - 1, Math.floor((clip.start + (event.clientX - rect.left) / pps) / bar)))
+      setRange({ from: at, to: at + 1 }); return false
+    }
+    const key = clipKey(ref), additive = addClips || event.shiftKey || event.metaKey || event.ctrlKey
+    let refs = clips
+    if (additive) {
+      refs = selectedKeys.has(key) ? clips.filter((item) => clipKey(item) !== key) : [...clips, ref]
+      setClips(refs)
+      if (!refs.some((item) => clipKey(item) === key)) return false
+    } else if (!selectedKeys.has(key)) { refs = [ref]; setClips(refs) }
+    const keys = new Set(refs.map(clipKey))
+    const starts = props.project.tracks.flatMap((track) => track.clips.filter((item) => keys.has(clipKey({ trackId: track.id, clipId: item.id }))).map((item) => item.start))
+    const anchor = starts.length ? Math.min(...starts) : clip.start
+    drag.current = { x: event.clientX, refs, anchor, delta: 0 }
+    props.onSelectClip(ref.trackId, ref.clipId)
+    return true
+  }
+  const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const current = drag.current
+    if (!current || Math.abs(event.clientX - current.x) < 4 && current.delta === 0) return
+    const raw = current.anchor + (event.clientX - current.x) / pps
+    current.delta = Math.max(-current.anchor, snapToBeat(raw, props.project.bpm, !event.altKey) - current.anchor)
+    setDragDelta(current.delta)
+  }
+  const endDrag = (cancel = false) => {
+    const current = drag.current
+    drag.current = undefined; setDragDelta(0)
+    if (current && !cancel && Math.abs(current.delta) > 0.001) props.onArrangementEdit({ type: 'moveClips', clips: current.refs, delta: current.delta })
+  }
+  const barAt = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    return Math.max(0, Math.min(songBars - 1, Math.floor((event.clientX - rect.left) / (bar * pps))))
+  }
+  const moveSelection = () => {
+    const destination = Number(target) - 1
+    if (!Number.isInteger(destination) || destination < 0) return
+    if (mode === 'bars') {
+      if (props.onArrangementEdit({ type: 'moveBars', ...range, target: destination })) setRange({ from: destination, to: destination + range.to - range.from })
+    } else props.onArrangementEdit({ type: 'moveClips', clips, delta: destination * bar - first })
+  }
+  const deleteSelection = () => {
+    const ok = props.onArrangementEdit(mode === 'bars' ? { type: 'deleteBars', ...range } : { type: 'deleteClips', clips })
+    if (ok) { if (mode === 'bars') setMode('clips'); clear() }
+  }
+  const keyClip = (event: React.KeyboardEvent<HTMLDivElement>, ref: ClipRef) => {
+    if (mode === 'bars') return
+    const key = clipKey(ref)
+    const refs = selectedKeys.has(key) ? clips : [ref]
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault()
+      setMode('clips')
+      setClips(event.shiftKey || event.metaKey || event.ctrlKey ? (selectedKeys.has(key) ? clips.filter((item) => clipKey(item) !== key) : [...clips, ref]) : [ref])
+      props.onSelectClip(ref.trackId, ref.clipId)
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault()
+      if (props.onArrangementEdit({ type: 'deleteClips', clips: refs })) clear()
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      const delta = (event.key === 'ArrowLeft' ? -1 : 1) * 60 / props.project.bpm
+      props.onArrangementEdit({ type: 'moveClips', clips: refs, delta })
+    }
+  }
   const [openLanes, setOpenLanes] = useState<Set<string>>(() => new Set())
   const toggleLane = (id: string) => setOpenLanes((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const barStep = bar * pps < 28 ? 4 : bar * pps < 56 ? 2 : 1
@@ -48,12 +134,59 @@ export function Timeline(props: TimelineProps) {
   }
 
   return (
+    <section aria-label="Arrangement editor" className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-foreground/15 bg-surface p-3">
+        <span className="text-xs font-black uppercase tracking-wider text-foreground/60">Select</span>
+        {(['clips', 'bars'] as const).map((item) => <button key={item} type="button" aria-pressed={mode === item} onClick={() => changeMode(item)} className={mode === item ? 'btn-primary btn-sm' : 'btn-outline btn-sm'}>{item === 'clips' ? 'Clips / takes' : 'Whole bars'}</button>)}
+        {mode === 'clips' && <button type="button" aria-pressed={addClips} onClick={() => setAddClips(!addClips)} className={addClips ? 'btn-primary btn-sm' : 'btn-outline btn-sm'}>Add clips</button>}
+        {mode === 'bars' && <>
+          <label className="text-xs">From bar <input aria-label="First selected bar" type="number" min={1} max={songBars} value={range.from + 1} onChange={(event) => { const from = Math.max(0, Math.min(songBars - 1, Number(event.target.value) - 1)); setRange({ from, to: Math.max(from + 1, range.to) }) }} className="w-16 rounded bg-background px-1 py-1" /></label>
+          <label className="text-xs">Through <input aria-label="Last selected bar" type="number" min={range.from + 1} max={songBars} value={range.to} onChange={(event) => setRange({ ...range, to: Math.max(range.from + 1, Math.min(songBars, Number(event.target.value))) })} className="w-16 rounded bg-background px-1 py-1" /></label>
+        </>}
+        {selected && <>
+          <span role="status" className="text-xs font-bold text-primary">{mode === 'bars' ? `Bars ${range.from + 1}–${range.to}` : `${clips.length} clip${clips.length === 1 ? '' : 's'} selected`}</span>
+          <label className="text-xs">To bar <input aria-label="Destination bar" type="number" min={1} value={target} onChange={(event) => setTarget(event.target.value)} className="w-16 rounded bg-background px-1 py-1" /></label>
+          <button type="button" onClick={moveSelection} className="btn-outline btn-sm">Move selection</button>
+          <button type="button" onClick={deleteSelection} className="rounded-full border border-red-400/50 px-3 py-1.5 text-xs font-bold text-red-300">Delete selection</button>
+          <button type="button" onClick={() => { if (mode === 'bars') setMode('clips'); clear() }} className="btn-outline btn-sm">Clear</button>
+        </>}
+        <button type="button" onClick={props.onUndoArrangement} disabled={!props.canUndoArrangement} className="btn-outline btn-sm">Undo arrangement</button>
+      </div>
+      <p className="text-xs text-foreground/60">{mode === 'bars' ? 'Drag across the ruler to select bars on every track. Drag the selected range to reorder it, or use Move selection. Delete leaves a gap. Lyrics stay at their current times.' : 'Click clips, then use Add clips or Shift, Command or Ctrl-click to add or remove. Drag any selected clip to move the group. Alt-drag moves freely.'}</p>
     <div className="overflow-x-auto rounded-3xl border border-foreground/10 bg-surface" role="region" aria-label="Timeline">
       <div className="relative" style={{ width: HEADER + width, minWidth: '100%' }}>
         {/* Ruler */}
         <div className="flex h-8 border-b border-foreground/10">
           <div className="sticky left-0 z-20 flex shrink-0 items-center border-r border-foreground/10 bg-surface px-3 text-[10px] font-black uppercase tracking-[0.2em] text-foreground/40" style={{ width: HEADER }}>Bars</div>
-          <div className="relative cursor-pointer" style={{ width }} onPointerDown={seekFromEvent} aria-label="Seek" role="slider" aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={0} tabIndex={-1}>
+          <div className="relative cursor-pointer touch-none" style={{ width }} aria-label={mode === 'bars' ? 'Select bars' : 'Seek'}
+            onPointerDown={(event) => {
+              if (mode === 'clips') { seekFromEvent(event); return }
+              const at = barAt(event), anchor = event.shiftKey ? range.from : at
+              const moving = rangeArmed.current && !event.shiftKey && at >= range.from && at < range.to
+              rulerDrag.current = { anchor, x: event.clientX, range, moving, target: range.from }
+              if (!moving) setRange({ from: Math.min(anchor, at), to: Math.max(anchor, at) + 1 })
+              event.currentTarget.setPointerCapture(event.pointerId)
+            }}
+            onPointerMove={(event) => {
+              const drag = rulerDrag.current
+              if (!drag) return
+              const at = barAt(event)
+              if (drag.moving) {
+                if (Math.abs(event.clientX - drag.x) < 4) return
+                const size = drag.range.to - drag.range.from
+                drag.target = Math.max(0, Math.min(songBars - size, drag.range.from + at - drag.anchor))
+                setBarPreview({ from: drag.target, to: drag.target + size })
+              } else setRange({ from: Math.min(drag.anchor, at), to: Math.max(drag.anchor, at) + 1 })
+            }}
+            onPointerUp={(event) => {
+              const drag = rulerDrag.current
+              if (drag?.moving) {
+                if (Math.abs(event.clientX - drag.x) < 4) { const at = barAt(event); setRange({ from: at, to: at + 1 }) }
+                else if (props.onArrangementEdit({ type: 'moveBars', ...drag.range, target: drag.target })) setRange({ from: drag.target, to: drag.target + drag.range.to - drag.range.from })
+              }
+              rangeArmed.current = true
+              rulerDrag.current = undefined; setBarPreview(undefined)
+            }} onPointerCancel={() => { rulerDrag.current = undefined; setBarPreview(undefined) }}>
             {project.loop.on && <div className="absolute inset-y-0 bg-primary/15 border-x border-primary/60" style={{ left: project.loop.start * pps, width: Math.max(2, (project.loop.end - project.loop.start) * pps) }} />}
             {Array.from({ length: bars }, (_, index) => index).filter((index) => index % barStep === 0).map((index) => (
               <span key={index} className="absolute top-0 h-full border-l border-foreground/15 pl-1 pt-1.5 font-mono text-[10px] text-foreground/45" style={{ left: index * bar * pps }}>{index + 1}</span>
@@ -62,19 +195,30 @@ export function Timeline(props: TimelineProps) {
         </div>
         {props.project.tracks.map((track) => (
           <div key={track.id}>
-            <TrackRow {...props} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} />
+            <TrackRow {...props} interaction={{ selectedKeys, dragDelta, beginClip, moveDrag, endDrag, keyClip }} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} />
             {openLanes.has(track.id) && <AutoLane {...props} track={track} width={width} bar={bar} header={HEADER} />}
           </div>
         ))}
         {props.project.tracks.length === 0 && <p className="p-6 text-sm text-foreground/50">No tracks yet. Import an instrumental or add a vocal track.</p>}
+        {mode === 'bars' && <div aria-hidden className="pointer-events-none absolute inset-y-0 z-[5] border-x-2 border-primary bg-primary/10" style={{ left: HEADER + (barPreview ?? range).from * bar * pps, width: ((barPreview ?? range).to - (barPreview ?? range).from) * bar * pps }} />}
         {/* Playhead, moved by the Studio every frame without re-rendering. */}
         <div ref={props.playheadRef} className="pointer-events-none absolute bottom-0 top-0 z-10 w-px bg-primary shadow-[0_0_8px_var(--color-primary)]" style={{ left: HEADER }} />
       </div>
     </div>
+    </section>
   )
 }
 
-function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, ...props }: TimelineProps & { track: Track; width: number; bar: number; header: number; laneOpen: boolean; onToggleLane: () => void }) {
+interface ClipInteraction {
+  selectedKeys: Set<string>
+  dragDelta: number
+  beginClip: (event: React.PointerEvent<HTMLDivElement>, ref: ClipRef, clip: Clip) => boolean
+  moveDrag: (event: React.PointerEvent<HTMLDivElement>) => void
+  endDrag: (cancel?: boolean) => void
+  keyClip: (event: React.KeyboardEvent<HTMLDivElement>, ref: ClipRef) => void
+}
+
+function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, interaction, ...props }: TimelineProps & { interaction: ClipInteraction; track: Track; width: number; bar: number; header: number; laneOpen: boolean; onToggleLane: () => void }) {
   const selected = props.selectedTrackId === track.id
   const vocal = track.kind === 'vocal'
   return (
@@ -95,19 +239,19 @@ function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, ...props 
         </div>
       </div>
       <div className="relative" style={{ width, backgroundImage: `repeating-linear-gradient(to right, rgba(229,247,231,0.06) 0 1px, transparent 1px ${bar * props.pixelsPerSecond}px)` }} onPointerDown={(event) => { if (event.target === event.currentTarget) { props.onSelectTrack(track.id); const rect = event.currentTarget.getBoundingClientRect(); props.onSeek(Math.max(0, (event.clientX - rect.left) / props.pixelsPerSecond)) } }}>
-        {track.clips.map((clip) => <ClipView key={clip.id} clip={clip} track={track} {...props} />)}
+        {track.clips.map((clip) => <ClipView key={clip.id} clip={clip} track={track} interaction={interaction} {...props} />)}
       </div>
     </div>
   )
 }
 
-function ClipView({ clip, track, ...props }: TimelineProps & { clip: Clip; track: Track }) {
+function ClipView({ clip, track, interaction, ...props }: TimelineProps & { clip: Clip; track: Track; interaction: ClipInteraction }) {
   const accent = useAppTheme().colors.primary
   const take = activeTake(clip)
   const pps = props.pixelsPerSecond
   const length = Math.max(0.05, clipLength(clip))
-  const drag = useRef<{ x: number; start: number; moved: boolean }>(undefined)
-  const selected = props.selectedClipId === clip.id
+  const ref = { trackId: track.id, clipId: clip.id }
+  const selected = interaction.selectedKeys.has(clipKey(ref))
   const vocal = track.kind === 'vocal'
   return (
     <div
@@ -116,32 +260,21 @@ function ClipView({ clip, track, ...props }: TimelineProps & { clip: Clip; track
       aria-label={`${track.name} clip at ${clip.start.toFixed(1)} seconds, ${clip.takes.length} take${clip.takes.length > 1 ? 's' : ''}`}
       aria-pressed={selected}
       className={`absolute bottom-1.5 top-1.5 cursor-grab touch-none overflow-hidden rounded-lg border active:cursor-grabbing ${vocal ? 'border-primary/50 bg-primary/15' : 'border-secondary/45 bg-secondary/10'} ${selected ? 'ring-2 ring-primary' : ''}`}
-      style={{ left: clip.start * pps, width: length * pps }}
+      style={{ left: (clip.start + (selected ? interaction.dragDelta : 0)) * pps, width: length * pps }}
       onPointerDown={(event) => {
         event.stopPropagation()
-        event.currentTarget.setPointerCapture(event.pointerId)
-        drag.current = { x: event.clientX, start: clip.start, moved: false }
-        props.onSelectClip(track.id, clip.id)
+        if (interaction.beginClip(event, ref, clip)) event.currentTarget.setPointerCapture(event.pointerId)
       }}
-      onPointerMove={(event) => {
-        if (!drag.current) return
-        const delta = (event.clientX - drag.current.x) / pps
-        if (Math.abs(event.clientX - drag.current.x) < 4 && !drag.current.moved) return
-        drag.current.moved = true
-        props.onMoveClip(track.id, clip.id, snapToBeat(drag.current.start + delta, props.project.bpm, !event.shiftKey))
-      }}
-      onPointerUp={() => { drag.current = undefined }}
-      onKeyDown={(event) => {
-        const beat = 60 / props.project.bpm
-        if (event.key === 'ArrowLeft') { event.preventDefault(); event.stopPropagation(); props.onMoveClip(track.id, clip.id, clip.start - beat) }
-        if (event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); props.onMoveClip(track.id, clip.id, clip.start + beat) }
-      }}
+      onPointerMove={interaction.moveDrag}
+      onPointerUp={() => interaction.endDrag()}
+      onPointerCancel={() => interaction.endDrag(true)}
+      onKeyDown={(event) => { event.stopPropagation(); interaction.keyClip(event, ref) }}
     >
       <span className="absolute left-1.5 top-0.5 z-10 truncate text-[10px] font-bold text-foreground/80">{take.name}{clip.takes.length > 1 ? ` · ${clip.takes.length} takes` : ''}</span>
       <Waveform buffer={props.buffers.get(take.audioId)} from={clip.offset} to={clip.offset + length} width={length * pps} height={LANE - 14} color={vocal ? accent : '#7DD3FC'} />
       {Boolean(clip.fadeIn) && <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-background/80 to-transparent" style={{ width: (clip.fadeIn ?? 0) * pps }} />}
       {Boolean(clip.fadeOut) && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 bg-gradient-to-l from-background/80 to-transparent" style={{ width: (clip.fadeOut ?? 0) * pps }} />}
-      {props.onTrimClip && selected && (['start', 'end'] as const).map((edge) => <TrimHandle key={edge} edge={edge} clip={clip} track={track} {...props} />)}
+      {props.onTrimClip && selected && interaction.selectedKeys.size === 1 && (['start', 'end'] as const).map((edge) => <TrimHandle key={edge} edge={edge} clip={clip} track={track} {...props} />)}
     </div>
   )
 }
