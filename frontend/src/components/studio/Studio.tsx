@@ -47,6 +47,7 @@ import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime } from '../../practice/voiceTiming'
 import { alignLyricsToVoice } from '../../practice/alignLyrics'
+import { applyVocalTranscript, restoreVocalTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
 import { denoise } from '../../studio/denoise'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
 import { addPass, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
@@ -1711,6 +1712,58 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     const guides = guideSong(report, times, { genreId: project.genre, root: guide.root, scale: guide.scale, voice: guide.voice, beatsPerBar: project.beatsPerBar, dict: lyricsDict, map: guide.map ? { ...guide.map, bpm: project.bpm } : undefined })
     return { report, times, guides, lines: report.lines.map((line) => line.text) }
   }, [lyrics, guide, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+  const transcribeCurrentVoice = useCallback(async (status: (message: string) => void, signal: AbortSignal) => {
+    const current = projectRef.current
+    if (engineRef.current?.isRecording) throw new Error('Stop recording before transcribing.')
+    const track = current.tracks.find(item => item.id === current.sing?.guideId)
+    const clip = track?.clips[0]
+    const buffer = clip && buffers.current.get(activeTake(clip).audioId)
+    if (!clip || !buffer || track?.clips.length !== 1) throw new Error('A loaded, continuous AI singer stem is needed.')
+    const { transcribeVoice } = await import('../../studio/transcribeVoice')
+    const lines = await transcribeVoice(buffer, clip.offset, clipLength(clip), clip.start, status, signal)
+    if (projectRef.current.id !== current.id) throw new Error('The song changed during transcription.')
+    return lines
+  }, [])
+  const previewGuide = useCallback(async (time: number) => {
+    if (engineRef.current?.isRecording) return
+    try {
+      await stopRef.current()
+      const current = projectRef.current
+      const guideId = current.sing?.guideId
+      if (!guideId) return
+      const engine = await ensureEngine()
+      if (engine.isRecording || projectRef.current.id !== current.id) return
+      let preview = current
+      for (const track of current.tracks) {
+        if (track.kind === 'vocal') preview = updateTrack(preview, track.id, { mute: true })
+      }
+      preview = updateTrack(preview, guideId, { mute: false, solo: false })
+      engine.sync(preview)
+      previewing.current = true
+      playheadRef.current = time
+      setPlayhead(time)
+      engine.play(time)
+      setPlaying(true)
+    } catch (reason) {
+      restorePreview()
+      setError(reason instanceof Error ? reason.message : 'Could not preview the AI vocal.')
+    }
+  }, [ensureEngine, restorePreview])
+  const applyTranscript = useCallback((lines: TranscriptLine[]) => {
+    if (engineRef.current?.isRecording) return
+    const current = projectRef.current
+    const next = applyVocalTranscript(current, lines, projectDuration(current))
+    projectRef.current = next
+    setProject(next)
+    void saveProject(next).catch(() => setError('Could not save the corrected guide.'))
+  }, [])
+  const restoreTranscript = useCallback(() => {
+    if (engineRef.current?.isRecording) return
+    const next = restoreVocalTranscript(projectRef.current)
+    projectRef.current = next
+    setProject(next)
+    void saveProject(next).catch(() => setError('Could not save the restored guide.'))
+  }, [])
   const alignCurrentVoice = useCallback(async (): Promise<number[] | undefined> => {
     if (engineRef.current?.isRecording) { setError('Stop recording before aligning lyrics.'); return undefined }
     const current = projectRef.current
@@ -1889,6 +1942,10 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onWords={addWords}
             onTimes={(times, estimated) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times }, sing: current.sing && { ...current.sing, ...(estimated === undefined ? {} : { timesEstimated: estimated }) } }))}
             onAlign={alignCurrentVoice}
+            onPreviewGuide={(time) => void previewGuide(time)}
+            onTranscribe={transcribeCurrentVoice}
+            onApplyTranscript={applyTranscript}
+            onRestoreTranscript={restoreTranscript}
             onTrack={onTrack}
             onChain={(id, changes) => update((current) => updateChain(current, id, changes))}
             onLatency={(latencyMs) => update((current) => ({ ...current, latencyMs }))}
