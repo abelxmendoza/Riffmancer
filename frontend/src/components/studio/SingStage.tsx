@@ -124,10 +124,13 @@ export function SingStage(props: SingStageProps) {
   const [panel, setPanel] = useState<'timing' | 'key' | 'sound' | 'mic' | 'lines' | 'finish'>()
   /** The line whose words are being changed. */
   const [editing, setEditing] = useState<number>()
+  /** The part of the song whose takes are open, after clicking it. */
+  const [focus, setFocus] = useState<{ from: number; to: number; name: string }>()
   const lineAsk = props.lineAsk
   useEffect(() => {
     if (!lineAsk) return
     setPanel(lineAsk.finish ? 'finish' : 'lines')
+    setFocus(undefined)
     if (lineAsk.edit) setEditing(lineAsk.line)
   }, [lineAsk])
   // The words have to be in sight to sing them, wherever Record was pressed.
@@ -230,7 +233,22 @@ export function SingStage(props: SingStageProps) {
   useCalm(playing || recording)
   const takes = voice?.clips ?? []
   const passes = passesOf(voice)
-  const toggle = (id: typeof panel) => setPanel((open) => (open === id ? undefined : id))
+  const toggle = (id: typeof panel) => { setFocus(undefined); setPanel((open) => (open === id ? undefined : id)) }
+  /** Clicking a part of the song opens every take of its lines. */
+  const openPart = (index: number) => {
+    const part = parts[index]
+    const first = sections.find((section) => times[section.index] === part?.time)
+    if (!part || !first) return
+    const next = sections[sections.indexOf(first) + 1]
+    setEditing(undefined)
+    setFocus({ from: first.index, to: next?.index ?? lines.length, name: part.name })
+    setPanel('lines')
+  }
+  const openLine = (index: number) => {
+    setEditing(undefined)
+    setFocus({ from: index, to: index + 1, name: `“${lines[index].text}”` })
+    setPanel('lines')
+  }
   const tabClass = (id: typeof panel) => `rounded-full px-4 py-2 text-sm font-bold transition-colors ${panel === id ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`
   const small = 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
 
@@ -279,7 +297,8 @@ export function SingStage(props: SingStageProps) {
         )}
           {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onCompare={props.onCompare} />}
           {panel === 'lines' && lines.length > 0 && (
-        <LineBoard project={project} lines={lines} times={times} duration={duration} current={shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
+        <LineBoard project={project} lines={lines} times={times} duration={duration} current={focus?.from ?? shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
+          only={focus} onShowAll={() => setFocus(undefined)}
           onChooseTake={props.onChooseTake} onPreviewTake={props.onPreviewTake} onShortlist={props.onShortlist} onUseShortlist={props.onUseShortlist} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
       )}
         </>
@@ -335,6 +354,7 @@ export function SingStage(props: SingStageProps) {
         {lines[shown] && !recording && (
           <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
             {takes.length > 0 && <button type="button" onClick={() => props.onRedoLine(shown)} disabled={Boolean(busy)} className={small}>Sing this line again</button>}
+            {takes.length > 0 && <button type="button" onClick={() => openLine(shown)} className={small}>Takes of this line</button>}
             <button type="button" onClick={() => { if (playing) props.onTogglePlay(); setPanel('lines'); setEditing(shown) }} className={small}>Change the words</button>
           </div>
         )}
@@ -342,7 +362,7 @@ export function SingStage(props: SingStageProps) {
 
       {/* Transport */}
       <Dock label="Song controls" sheet={open}>
-        <SongMap seconds={seconds} duration={duration} sections={parts} shape={props.shape} disabled={recording} onSeek={(time) => onSeek(parts.some((part) => part.time === time) ? Math.max(0, time - LEAD_IN) : time)}>
+        <SongMap seconds={seconds} duration={duration} sections={parts} shape={props.shape} disabled={recording} onSection={lines.length ? openPart : undefined} onSeek={(time) => onSeek(parts.some((part) => part.time === time) ? Math.max(0, time - LEAD_IN) : time)}>
           {duration > 0 && takes.map((clip) => {
             const length = Math.min(clip.length ?? Infinity, activeTake(clip).duration - clip.offset)
             return <span key={clip.id} title="Your voice" className="pointer-events-none absolute -top-1 h-2 rounded-full" style={{ backgroundColor: takeColor(passes.findIndex((pass) => pass.take.id === activeTake(clip).id)), left: `${(clip.start / duration) * 100}%`, width: `${Math.min(100, (length / duration) * 100)}%` }} />

@@ -13,6 +13,8 @@ interface SongMapProps {
   shape: readonly number[]
   loop?: Span
   onSeek: (seconds: number) => void
+  /** A part's name was clicked (after it seeks there). */
+  onSection?: (index: number) => void
   /** Dragging picks a stretch to loop. Without it, dragging moves you through the song. */
   onLoop?: (span: Span) => void
   /** Where a drag may start and stop, such as bar lines. */
@@ -23,7 +25,7 @@ interface SongMapProps {
 }
 
 /** The whole song at a glance: its parts, how loud each moment is, and where you are. */
-export function SongMap({ seconds, duration, sections, shape, loop, onSeek, onLoop, snap = (time) => time, disabled, children }: SongMapProps) {
+export function SongMap({ seconds, duration, sections, shape, loop, onSeek, onSection, onLoop, snap = (time) => time, disabled, children }: SongMapProps) {
   const strip = useRef<HTMLDivElement>(null)
   const from = useRef<{ x: number; time: number }>(undefined)
   const [drag, setDrag] = useState<Span>()
@@ -71,7 +73,7 @@ export function SongMap({ seconds, duration, sections, shape, loop, onSeek, onLo
       {sections.length > 1 && (
         <nav aria-label="Parts of the song" className="relative h-7">
           {sections.map((section, index) => (
-            <button key={`${section.name}-${index}`} type="button" disabled={disabled} aria-current={index === here || undefined} onClick={() => onSeek(section.time)} title={section.name}
+            <button key={`${section.name}-${index}`} type="button" disabled={disabled} aria-current={index === here || undefined} onClick={() => { onSeek(section.time); onSection?.(index) }} title={onSection ? `${section.name}: go there and see its takes` : section.name}
               style={{ left: percent(section.time), width: `calc(${percent(section.end - section.time)} - 2px)` }}
               className={`absolute inset-y-0 truncate text-left text-xs font-bold transition-colors sm:text-sm ${index === here ? 'text-primary' : 'text-foreground/60 hover:text-foreground'}`}>{section.name}</button>
           ))}

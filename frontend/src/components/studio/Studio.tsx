@@ -21,6 +21,7 @@ import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { FxPanel, MasterPanel } from './FxPanel'
 import { Timeline } from './Timeline'
+import type { ClipAction } from './ClipMenu'
 import { SingAlong } from './SingAlong'
 import { draftLyrics, editLyrics } from '../../studio/lyricEdit'
 import { LevelMeter } from './Waveform'
@@ -1086,6 +1087,22 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     return vocal ? { track: vocal, clip: vocal.clips[vocal.clips.length - 1] } : undefined
   }, [selectedClip, selectedTrackId])
 
+  /** The right-click menu on a clip in the Full Studio. */
+  const onClipAction = (trackId: string, clipId: string, action: ClipAction) => {
+    const clip = projectRef.current.tracks.find((track) => track.id === trackId)?.clips.find((candidate) => candidate.id === clipId)
+    if (!clip) return
+    switch (action.type) {
+      case 'useTake': update((current) => setActiveTake(current, trackId, clipId, action.takeId)); break
+      case 'play': seek(action.at); void play(); break
+      case 'split': update((current) => splitClip(current, trackId, clipId, action.at)); break
+      case 'fadeIn': update((current) => setClipFades(current, trackId, clipId, { fadeIn: Math.min(1, clipLength(clip) / 2) })); break
+      case 'fadeOut': update((current) => setClipFades(current, trackId, clipId, { fadeOut: Math.min(1, clipLength(clip) / 2) })); break
+      case 'noFades': update((current) => setClipFades(current, trackId, clipId, { fadeIn: 0, fadeOut: 0 })); break
+      case 'deleteTake': update((current) => removeTake(current, trackId, clipId, action.takeId)); break
+      case 'deleteClip': update((current) => removeClip(current, trackId, clipId)); setSelectedClip(undefined); break
+    }
+  }
+
   const editClip = useCallback((action: Extract<StudioAction, { type: 'edit' }>): string => {
     const target = editTarget()
     if (!target) return 'Record or import something first, then I can edit it.'
@@ -1804,9 +1821,13 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     </>
   )
   const viewSwitch = (
-    <div role="group" aria-label="Studio view" className="flex w-fit gap-1 rounded-full bg-foreground/[0.06] p-1">
-      {([['sing', 'Sing a Suno song'], ['full', 'Full Studio']] as const).map(([id, label]) => (
-        <button key={id} type="button" aria-pressed={view === id} disabled={recording} onClick={() => setView(id)} className={`rounded-full px-4 py-2 text-sm font-bold transition-colors disabled:opacity-50 ${view === id ? 'bg-foreground text-background' : 'text-foreground/65 hover:text-foreground'}`}>{label}</button>
+    <div role="group" aria-label="Studio view" className="flex w-fit gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/[0.06] p-1.5">
+      {([['sing', '🎤', 'Sing', 'Words, record, takes by line'], ['full', '🎚️', 'Full Studio', 'Every track, clip and take']] as const).map(([id, icon, label, hint]) => (
+        <button key={id} type="button" aria-pressed={view === id} aria-label={label} disabled={recording} onClick={() => setView(id)} title={hint}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-left transition-colors disabled:opacity-50 ${view === id ? 'bg-foreground text-background' : id === 'full' ? 'text-primary ring-1 ring-primary/50 hover:bg-primary/15' : 'text-foreground/70 hover:text-foreground'}`}>
+          <span aria-hidden className="text-lg">{icon}</span>
+          <span><span className="block text-sm font-black sm:text-base">{label}</span><span className={`hidden text-[11px] font-semibold sm:block ${view === id ? 'text-background/70' : 'opacity-70'}`}>{hint}</span></span>
+        </button>
       ))}
     </div>
   )
@@ -1996,6 +2017,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         onTrimClip={(trackId, clipId, edges) => update((current) => trimClip(current, trackId, clipId, edges))}
         onTrack={onTrack}
         onRemoveTrack={onRemoveTrack}
+        onClipAction={onClipAction}
       />
       <div className="flex flex-wrap items-center gap-2">
         <VisualSelect art="vocal" value={addRole} onChange={(event) => setAddRole(event.target.value as VocalRole)} aria-label="New track type" className="rounded-full border border-foreground/15 bg-background px-3 py-2 text-xs font-bold text-foreground">
