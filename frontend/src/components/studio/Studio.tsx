@@ -1019,9 +1019,26 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     })().catch((reason) => { setBusy(undefined); setError(reason instanceof Error ? reason.message : 'Could not copy the song.') })
   }, [onReopen])
 
+  // Redo brings back what Undo last took back. Anything new (a take, a pick, a fix) clears it.
+  const [redoTakes, setRedoTakes] = useState<typeof undoTakes>([])
+  const takeStep = useRef(false)
+  useEffect(() => { if (takeStep.current) takeStep.current = false; else setRedoTakes([]) }, [undoTakes])
+  const redoTake = useCallback(() => {
+    const next = redoTakes.at(-1)
+    const track = next && projectRef.current.tracks.find((candidate) => candidate.id === next.trackId)
+    if (!next || !track || engineRef.current?.isRecording) return
+    takeStep.current = true
+    setUndoTakes((list) => [...list, { ...takesNow(track), picked: next.picked, ...(next.sound ? { sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } } : {}) }].slice(-20))
+    setRedoTakes((list) => list.slice(0, -1))
+    update((current) => updateTrack(current, next.trackId, { clips: next.clips, passes: next.passes, picks: next.picks, ...('lineShortlist' in next ? { lineShortlist: next.lineShortlist } : {}), ...next.sound }))
+    setNotice(next.sound || next.picked ? 'Put it back the way you had it.' : 'Brought your take back.')
+  }, [redoTakes, update])
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
     if (!last) return
+    const track = projectRef.current.tracks.find((candidate) => candidate.id === last.trackId)
+    if (track) setRedoTakes((list) => [...list, { ...takesNow(track), picked: last.picked, ...(last.sound ? { sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } } : {}) }].slice(-20))
+    takeStep.current = true
     update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...('lineShortlist' in last ? { lineShortlist: last.lineShortlist } : {}), ...last.sound }))
     setUndoTakes((list) => list.slice(0, -1))
     setNotice(last.sound || last.picked ? 'Put your voice back how it was.' : 'Took back your last recording.')
@@ -2341,6 +2358,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             micOpen={micOpen}
             canUndo={undoTakes.length > 0}
             undoIsFix={Boolean(undoTakes.at(-1)?.sound)}
+            canRedo={redoTakes.length > 0}
+            redoIsFix={Boolean(redoTakes.at(-1)?.sound || redoTakes.at(-1)?.picked)}
+            onRedo={redoTake}
             exported={sameParts(exportedMix, mixParts(project))}
             onBackToSuno={() => setBackToSuno({})}
             getPosition={getPosition}

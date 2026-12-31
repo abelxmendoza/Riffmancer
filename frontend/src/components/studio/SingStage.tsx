@@ -47,6 +47,10 @@ interface SingStageProps extends Pick<LineBoardProps, 'onSingOn' | 'onAddLead' |
   micLevel: number
   micOpen: boolean
   canUndo: boolean
+  /** Redo puts back what Undo last took back. */
+  canRedo?: boolean
+  redoIsFix?: boolean
+  onRedo?: () => void
   /** The last change was one of Fret's edits, not a recording. */
   undoIsFix?: boolean
   /** The last change was a choice of takes. */
@@ -515,6 +519,7 @@ export function SingStage(props: SingStageProps) {
           <div className="min-w-36 max-w-64 flex-1"><LevelFader label="Band" hint="The music under you" tracks={band} top={6} onTrack={props.onTrack} /></div>
           <div className="min-w-36 max-w-64 flex-1"><LevelFader label="My voice" hint="Your takes, louder or softer" tracks={voice ? [voice] : []} top={12} onTrack={props.onTrack} /></div>
           {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>{props.undoIsPick ? 'Undo' : props.undoIsFix ? 'Undo last fix' : 'Undo last take'}</button>}
+          {props.canRedo && props.onRedo && !recording && <button type="button" onClick={props.onRedo} className={small} data-testid="redo-take">{props.redoIsFix ? 'Redo' : 'Redo last take'}</button>}
           <div className="-mx-1 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap px-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
             {takes.length > 0 && <button type="button" aria-expanded={panel === 'finish'} onClick={() => toggle('finish')} className={tabClass(panel === 'finish')}>✨ Finish</button>}
             {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass(panel === 'lines')}>🎙️ My takes</button>}
