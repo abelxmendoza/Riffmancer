@@ -11,6 +11,8 @@ export type ClipAction =
   | { type: 'fadeIn' | 'fadeOut' | 'noFades' }
   | { type: 'deleteTake'; takeId: string }
   | { type: 'deleteClip' }
+  /** Record a new take from `from`, stopping by itself at `to` when given. Earlier takes stay in the clip. */
+  | { type: 'redo'; from: number; to?: number }
 
 interface ClipMenuProps {
   track: Track
@@ -73,6 +75,23 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuP
           <span className="font-mono text-xs text-foreground/50">{clock(take.duration)}</span>
         </button>
       ))}
+      {track.kind === 'vocal' && (
+        <>
+          <div className="my-1 h-px bg-foreground/10" />
+          <p className="px-3 pb-1 pt-1 text-xs font-bold uppercase tracking-wider text-foreground/50">Redo</p>
+          <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'redo', from: clip.start, to: clipEnd(clip) })}>
+            <span aria-hidden className="h-3 w-3 shrink-0 rounded-full bg-red-500" /><span>Redo this clip<span className="block text-xs text-foreground/55">Stops by itself at {clock(clipEnd(clip))}. The old take stays in this list</span></span>
+          </button>
+          {inside && (
+            <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'redo', from: at, to: clipEnd(clip) })}>
+              <span aria-hidden className="h-3 w-3 shrink-0 rounded-full border-2 border-red-500" /><span>Redo from here to the clip’s end<span className="block text-xs text-foreground/55">Keeps what’s before {clock(at)}, stops at {clock(clipEnd(clip))}</span></span>
+            </button>
+          )}
+          <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'redo', from: inside ? at : clip.start })}>
+            <span aria-hidden className="h-3 w-3 shrink-0 rounded-full bg-red-500/40" /><span>Keep recording from {inside ? 'here' : 'the clip’s start'}<span className="block text-xs text-foreground/55">Until you press Stop</span></span>
+          </button>
+        </>
+      )}
       <div className="my-1 h-px bg-foreground/10" />
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'play', at: inside ? at : clip.start })}>▶ Play from {inside ? 'here' : 'the start of the clip'}</button>
       <button type="button" role="menuitem" className={item} disabled={!inside} onClick={() => run({ type: 'split', at })}>✂ Split here{inside ? ` (${clock(at)})` : ''}</button>

@@ -1102,6 +1102,15 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       case 'noFades': update((current) => setClipFades(current, trackId, clipId, { fadeIn: 0, fadeOut: 0 })); break
       case 'deleteTake': update((current) => removeTake(current, trackId, clipId, action.takeId)); break
       case 'deleteClip': update((current) => removeClip(current, trackId, clipId)); setSelectedClip(undefined); break
+      case 'redo': {
+        // Arm this clip's track (only it), then punch in.
+        const current = projectRef.current
+        const next = { ...current, tracks: current.tracks.map((track) => (track.kind === 'vocal' ? { ...track, armed: track.id === trackId } : track)) }
+        projectRef.current = next
+        setProject(next)
+        recordRange(action.from, action.to)
+        break
+      }
     }
   }
 
