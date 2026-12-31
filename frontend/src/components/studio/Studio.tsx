@@ -1537,16 +1537,15 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     if (!track?.chain || !guide || !buffer || guide.start !== 0 || guide.offset || engineRef.current?.isRecording) return false
     setBusy('Reading the guide by section…')
     try {
-      const { analyzeSections, sectionRanges } = await import('../../studio/analysis/sectionFx')
+      const [{ sectionRanges }, { runSections }] = await Promise.all([
+        import('../../studio/analysis/sectionFx'), import('../../studio/analysis/runSections'),
+      ])
       const ranges = sectionRanges(session.lyrics?.text ?? '', session.lyrics?.times ?? [], buffer.duration, session.bpm, session.beatsPerBar)
       const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c))
-      const plan = []
-      for (const [i, range] of ranges.entries()) {
-        if (projectRef.current.id !== session.id) return false
-        setBusy(`Reading section ${i + 1} of ${ranges.length}…`)
-        await new Promise(resolve => setTimeout(resolve, 0))
-        plan.push(...analyzeSections({ sampleRate: buffer.sampleRate, channels }, [range]))
-      }
+      setBusy(`Reading ${ranges.length} sections…`)
+      const plan = await runSections({ sampleRate: buffer.sampleRate, channels }, ranges, done => {
+        setBusy(`Reading sections ${done} of ${ranges.length}…`)
+      })
       if (projectRef.current.id !== session.id) return false
       setUndoTakes(list => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } }].slice(-20))
       projectRef.current = updateTrack(projectRef.current, track.id, { sectionFx: plan })

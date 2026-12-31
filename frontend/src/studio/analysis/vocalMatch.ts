@@ -220,7 +220,7 @@ function measureTempo(env: number[]): number | undefined {
  * fixed short time later: a peak in the signal's autocorrelation, in the presence band where
  * pitch matters less. Only loud chunks count.
  */
-export function measureSlap(vocal: Float32Array, sampleRate: number): { lag: number; strength: number } | undefined {
+export function measureSlap(vocal: Float32Array, sampleRate: number, maxChunks = Infinity): { lag: number; strength: number } | undefined {
   const factor = Math.max(1, Math.round(sampleRate / 11025))
   const rate = sampleRate / factor
   const band = biquad(biquad(vocal, sampleRate, 'highpass', 1000), sampleRate, 'lowpass', 4000)
@@ -238,8 +238,10 @@ export function measureSlap(vocal: Float32Array, sampleRate: number): { lag: num
   const loudEnough = percentile(energies, 50)
   const re = new Float64Array(size), im = new Float64Array(size)
   let used = 0
-  energies.forEach((energy, index) => {
-    if (energy < loudEnough || energy === 0) return
+  const candidates = energies.map((energy, index) => ({ energy, index }))
+    .filter(({ energy }) => energy >= loudEnough && energy > 0)
+    .sort((a, b) => b.energy - a.energy).slice(0, maxChunks)
+  candidates.forEach(({ index }) => {
     re.fill(0); im.fill(0)
     for (let i = 0; i < chunk; i++) re[i] = small[index * chunk + i]
     fft(re, im)
@@ -336,7 +338,7 @@ function correlation(a: Float32Array, b: Float32Array): number {
 // ---------- putting it together ----------
 
 /** Estimates the vocal effects in a reference recording. */
-export function analyzeVocalEffects(input: AudioInput): VocalMatch {
+export function analyzeVocalEffects(input: AudioInput, options: { fast?: boolean } = {}): VocalMatch {
   const { sampleRate } = input
   const length = Math.min(input.channels[0]?.length ?? 0, Math.round(MAX_SECONDS * sampleRate))
   if (length < sampleRate * 3) throw new Error('That clip is too short. Give me at least 5 seconds with singing in it.')
@@ -361,8 +363,10 @@ export function analyzeVocalEffects(input: AudioInput): VocalMatch {
   const confidenceFor = (samples: number): Confidence => (samples >= 12 ? 'high' : samples >= 5 ? 'medium' : 'low')
 
   // Echo. A slapback is checked first: its short repeats confuse the gap reading.
-  const slap = measureSlap(vocal, sampleRate)
-  const echo = slap ? { found: false as const, samples: 0 } : measureEcho(env, ends)
+  // In section mode, prefer a clearly repeated longer echo before the costlier FFT search.
+  const earlyEcho = options.fast ? measureEcho(env, ends) : undefined
+  const slap = earlyEcho?.found ? undefined : measureSlap(vocal, sampleRate, options.fast ? 4 : Infinity)
+  const echo = earlyEcho ?? (slap ? { found: false as const, samples: 0 } : measureEcho(env, ends))
   if (echo.found) {
     chain.delayTime = delayTimeFor(echo.lag, bpm)
     chain.delayMix = lerp(echo.level, -22, -6, 0.1, 0.45)

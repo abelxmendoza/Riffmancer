@@ -87,6 +87,14 @@ describe('vocal effect matcher', () => {
     expect(slap.chain.delayTime).toBe('slap')
   })
 
+  it('keeps dry and repeated echoes distinguishable in the fast path', () => {
+    const clean = analyzeVocalEffects(mono(dry), { fast: true })
+    const echo = analyzeVocalEffects(mono(withEcho(dry, 0.3, 0.45)), { fast: true })
+    expect(trait(clean, 'echo').reading).toMatch(/no clear repeats/)
+    expect(trait(echo, 'echo').reading).toMatch(/300 ms|29\d ms|31\d ms/)
+    expect(echo.chain.delayMix).toBeGreaterThan(clean.chain.delayMix)
+  })
+
   it('hears a phone-like band limit and a dark voice', () => {
     const muffled = analyzeVocalEffects(mono(lowpass(dry, 1800)))
     expect(muffled.chain.high).toBeLessThan(analyzeVocalEffects(mono(dry)).chain.high)
