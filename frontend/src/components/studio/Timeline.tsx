@@ -314,6 +314,8 @@ function ClipView({ clip, track, interaction, ...props }: TimelineProps & { clip
         interaction.openMenu(ref, clip.start + (event.clientX - rect.left) / pps, event.clientX, event.clientY)
       }}
       onKeyDown={(event) => {
+        // Copy, paste and undo go on to the Studio's shortcuts.
+        if ((event.metaKey || event.ctrlKey) && /^[cvzy]$/i.test(event.key)) return
         event.stopPropagation()
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
           event.preventDefault()
