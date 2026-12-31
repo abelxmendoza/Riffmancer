@@ -20,6 +20,13 @@ interface SingHighwayProps {
 /** Moves a sung pitch by octaves to sit beside the target, so any voice can sing any song. */
 const beside = (sung: number, target: number) => sung - 12 * Math.round((sung - target) / 12)
 
+/** Which way to move, once you're more than a third of a semitone off the note. */
+export function pitchHint(sung: number | undefined, target: number | undefined): 'higher' | 'lower' | 'on' | undefined {
+  if (sung === undefined || target === undefined) return undefined
+  const off = beside(sung, target) - target
+  return off > 0.35 ? 'lower' : off < -0.35 ? 'higher' : 'on'
+}
+
 /**
  * The pitch lane: the song's melody scrolls to a line, the words ride under it, and a marker shows
  * where your voice is. Notes light up while you're on them.
@@ -144,6 +151,13 @@ export function SingHighway({ notes, words, playing, micOpen, latencyMs, getPosi
         const row = y(near === undefined ? sung : beside(sung, near))
         ctx.fillStyle = verdict === 'miss' ? theme.ink : theme.hot
         ctx.beginPath(); ctx.moveTo(line + 14, row); ctx.lineTo(line - 8, row - 11); ctx.lineTo(line - 8, row + 11); ctx.closePath(); ctx.fill()
+        // Sharp or flat, said plainly beside the marker.
+        const hint = on ? pitchHint(sung, target?.midi ?? undefined) : undefined
+        if (hint) {
+          ctx.font = `800 ${width < 600 ? 13 : 15}px Inter, system-ui, sans-serif`
+          ctx.fillStyle = hint === 'on' ? theme.hot : theme.ink
+          ctx.fillText(hint === 'on' ? '● on it' : hint === 'higher' ? '▲ sing higher' : '▼ sing lower', line + 22, Math.max(14, Math.min(height - WORDS - 10, row)))
+        }
       }
       if (now - shownAt > 250) {
         shownAt = now

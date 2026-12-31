@@ -96,6 +96,8 @@ export interface Track {
   tune?: TuneSettings
   /** Volume automation (dB on top of the fader), sorted by time. */
   automation?: AutoPoint[]
+  /** On a harmony track: which harmony the pitch lane shows. */
+  harmony?: import('./harmony').HarmonyKind
   /** Every take sung over the song. `clips` holds the lines picked from them. */
   passes?: Pass[]
   /** One finished recording made from the picked lines (studio/finish). It plays while `on` and while the lines it was made from haven't changed. */
@@ -536,6 +538,14 @@ export function addLeadTrack(project: StudioProject): StudioProject {
   const like = armedTrack(project) ?? mainVocals(project)[0]
   const sound = like?.kind === 'vocal' && like.chain ? { presetId: like.presetId, chain: { ...like.chain }, ...(like.tune ? { tune: { ...like.tune } } : {}) } : {}
   return armOnly({ ...next, tracks: next.tracks.map((track) => (track.id === added.id ? { ...track, ...sound, main: true } : track)) }, added.id)
+}
+
+/** A harmony track, armed, with the lane showing that harmony. It sits a little lower, panned off to one side. */
+export function addHarmonyTrack(project: StudioProject, harmony: import('./harmony').HarmonyKind = 'third-above'): StudioProject {
+  const next = addVocalTrack(project, 'harmony')
+  if (next === project) return project
+  const added = next.tracks[next.tracks.length - 1]
+  return armOnly({ ...next, tracks: next.tracks.map((track) => (track.id === added.id ? { ...track, harmony } : track)) }, added.id)
 }
 
 export function armedTrack(project: StudioProject): Track | undefined {

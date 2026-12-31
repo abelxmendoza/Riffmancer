@@ -10,7 +10,7 @@ import { publishStudioStatus, registerStudioHandler, registerStudioView, type St
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
+  activeTake, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
@@ -1358,6 +1358,25 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     stopAt.current = { at: window.to + 0.4, armed: false }
     void play()
   }, [play, seek, songLines])
+  /** Loops one line with a run-up, so it can be sung over and over. Recording meanwhile keeps a take per pass. */
+  const [practicing, setPracticing] = useState<number>()
+  const practiceLine = useCallback((line: number | undefined) => {
+    const window = line === undefined ? undefined : songLines().windows[line]
+    if (engineRef.current?.isRecording) return
+    if (!window) {
+      setPracticing(undefined)
+      update((current) => ({ ...current, loop: { ...current.loop, on: false } }))
+      if (engineRef.current?.playing) void stop()
+      return
+    }
+    const start = Math.max(0, window.from - 1.5)
+    setPracticing(line)
+    update((current) => ({ ...current, loop: { on: true, start, end: window.to + 0.5 } }))
+    stopAt.current = undefined
+    seek(start)
+    setNotice('Looping this line. Press record to keep a take on every pass.')
+    if (!engineRef.current?.playing) setTimeout(() => void play(), 50)
+  }, [play, seek, songLines, stop, update])
   /** Audition a take over the backing without changing the saved comp. */
   const previewTake = useCallback(async (line: number, takeId: string) => {
     if (engineRef.current?.isRecording) return
@@ -2008,6 +2027,15 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     update(() => next)
     setSelectedTrackId(next.tracks[next.tracks.length - 1].id)
   }, [update])
+  const addHarmony = useCallback(() => {
+    if (engineRef.current?.isRecording) return
+    const before = projectRef.current
+    const next = addHarmonyTrack(before)
+    if (next === before) { setError('No room for another track. Delete one you don’t use first.'); return }
+    update(() => next)
+    setSelectedTrackId(next.tracks[next.tracks.length - 1].id)
+    setNotice('Harmony track added. The pitch lane now shows the harmony notes.')
+  }, [update])
   /** Full Studio, zoomed in on where the song is now, with your take there selected, ready to split. */
   const openFullHere = useCallback(() => {
     if (engineRef.current?.isRecording) return
@@ -2183,6 +2211,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onFullStudio={openFullHere}
             onSingOn={singOn}
             onAddLead={addLead}
+            onAddHarmony={addHarmony}
             onPreviewGuide={(time) => void previewGuide(time)}
             onTranscribe={transcribeCurrentVoice}
             onApplyTranscript={applyTranscript}
@@ -2205,6 +2234,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onRedoLine={redoLine}
             onRecordRange={recordRange}
             onPlayLine={playLine}
+            onPracticeLine={practiceLine}
+            practicing={project.loop.on ? practicing : undefined}
             onLineWords={changeWords}
             onFinish={(amount) => void handleVocal({ kind: 'finish', amount })}
             onAnalyzeSections={() => void analyzeSectionSound()}
