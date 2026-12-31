@@ -51,7 +51,7 @@ import { linesToTime } from '../../practice/voiceTiming'
 import { alignLyricsToVoice } from '../../practice/alignLyrics'
 import { denoise } from '../../studio/denoise'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
-import { addPass, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
+import { addPass, dropTake, dropTakeFromLine, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
 import { describeFinish, type FinishAmount } from '../../studio/finish/finish'
 import { runFinish } from '../../studio/finish/run'
 import { findLine, lineIdeas, sameLines, setLineWords } from '../../studio/lineWords'
@@ -76,7 +76,7 @@ import { keyOfVoice, tuneAudio, tuneLabel, tuneSignature, type TuneAmount, type 
 import { trackPitch } from '../../studio/tune/pitch'
 
 /** What Undo puts back after a recording or a choice of takes. */
-const takesNow = (track: Track) => ({ trackId: track.id, clips: track.clips, passes: track.passes, picks: track.picks })
+const takesNow = (track: Track) => ({ trackId: track.id, clips: track.clips, passes: track.passes, picks: track.picks, lineShortlist: track.lineShortlist })
 
 /** Tracks made by muting a song's vocals. */
 const DERIVED = /\((no vocals|vocals reduced)\)$/
@@ -144,7 +144,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const viewRef = useRef(view)
   viewRef.current = view
   const [settingUp, setSettingUp] = useState(false)
-  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId'> })[]>([])
+  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks' | 'lineShortlist'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId'> })[]>([])
   /** The line being sung again, so only it is replaced. */
   const onlyLine = useRef<number | undefined>(undefined)
   /** A punch from a chosen spot: records from there even if a loop was left on. */
@@ -1003,7 +1003,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
     if (!last) return
-    update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...last.sound }))
+    update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...('lineShortlist' in last ? { lineShortlist: last.lineShortlist } : {}), ...last.sound }))
     setUndoTakes((list) => list.slice(0, -1))
     setNotice(last.sound || last.picked ? 'Put your voice back how it was.' : 'Took back your last recording.')
   }, [undoTakes, update])
@@ -1204,8 +1204,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const changeTrack = useCallback((trackId: string, change: (track: Track) => Track) => {
     const track = projectRef.current.tracks.find((other) => other.id === trackId)
     if (!track) return
-    const { clips, passes, picks } = change(track)
-    const next = updateTrack(projectRef.current, trackId, { clips, passes, picks })
+    const { clips, passes, picks, lineShortlist } = change(track)
+    const next = updateTrack(projectRef.current, trackId, { clips, passes, picks, lineShortlist })
     projectRef.current = next
     setProject(next)
   }, [])
@@ -1418,6 +1418,16 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     changeTrack(track.id, dropUnused)
     setNotice('Deleted the takes no line uses. Undo brings them back until you start another song.')
   }, [changeTrack])
+  /** Deletes a take from one line, or the whole take. Undo brings it back. */
+  const deleteTake = useCallback((line: number, takeId: string, everywhere: boolean) => {
+    const track = voiceTrack(projectRef.current)
+    if (!track) return
+    const number = passesOf(track).findIndex((pass) => pass.take.id === takeId) + 1
+    setUndoTakes((list) => [...list, { ...takesNow(track), picked: true }].slice(-20))
+    changeTrack(track.id, (current) => (everywhere ? dropTake(current, takeId, songLines()) : dropTakeFromLine(current, line, takeId, songLines())))
+    engineRef.current?.sync(projectRef.current)
+    setNotice(everywhere ? `Deleted take ${number}. Undo brings it back.` : `Deleted take ${number} from this line. Undo brings it back.`)
+  }, [changeTrack, songLines])
   /** New words for a line, and for the other places it's sung when `everywhere`. Returns how many lines changed. */
   const changeWords = useCallback((line: number, words: string, everywhere: boolean): number => {
     const { lines, times } = lyricsViewRef.current
@@ -1946,6 +1956,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onChooseTake={chooseTake}
             onPreviewTake={(line, id) => void previewTake(line, id)}
             onShortlist={shortlistTake}
+            onDeleteTake={deleteTake}
             onUseShortlist={buildShortlist}
             onBest={() => void pickBest()}
             onDropTakes={dropTakes}

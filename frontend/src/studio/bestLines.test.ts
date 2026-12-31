@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPass, toggleLineShortlist, useLineShortlist, placeLine, bestTake, coverage, dropUnused, lineWindows, moveTake, oldWords, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from './bestLines'
+import { addPass, dropTake, dropTakeFromLine, toggleLineShortlist, useLineShortlist, placeLine, bestTake, coverage, dropUnused, lineWindows, moveTake, oldWords, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from './bestLines'
 import { activeTake, addVocalTrack, audioIdsIn, changeTake, clipEnd, createProject, updateTrack, type LineScore, type Pass, type Track } from './project'
 import { hearVoice } from './vocalCheck'
 import type { VoiceNote } from './voiceNotes'
@@ -194,5 +194,30 @@ describe('take review', () => {
     const next = addPass(track, b, song)
     expect(playing(next)[0]).toBe('a')
     expect(passesOf(next)).toHaveLength(2)
+  })
+  it('deletes a take from one line and plays the next best take there', () => {
+    const a = scored(pass('a', 0, 11), { 0: 70, 1: 70, 2: 70 })
+    const b = scored(pass('b', 0, 11), { 0: 90, 1: 90, 2: 90 })
+    const track = toggleLineShortlist(pickLines({ ...empty(), passes: [a, b], picks: { 1: 'b' } }, song), 1, 'b')
+    expect(playing(track)).toEqual(['b', 'b', 'b'])
+    const next = dropTakeFromLine(track, 1, 'b', song)
+    expect(playing(next)).toEqual(['b', 'a', 'b'])
+    expect(takesOfLine(passesOf(next), 1, windows[1]).map(({ pass }) => pass.take.id)).toEqual(['a'])
+    expect(takesOfLine(passesOf(next), 0, windows[0])).toHaveLength(2)
+    expect(next.picks).toBeUndefined()
+    expect(next.lineShortlist).toBeUndefined()
+  })
+  it('leaves a line quiet when its only take is deleted from it', () => {
+    const track = pickLines({ ...empty(), passes: [pass('a', 0, 11)] }, song)
+    expect(playing(dropTakeFromLine(track, 2, 'a', song))).toEqual(['a', 'a', undefined])
+  })
+  it('deletes a whole take everywhere', () => {
+    const a = scored(pass('a', 0, 11), { 0: 70, 1: 70, 2: 70 })
+    const b = scored(pass('b', 0, 11), { 0: 90, 1: 90, 2: 90 })
+    const track = pickLines({ ...empty(), passes: [a, b] }, song)
+    const next = dropTake(track, 'b', song)
+    expect(passesOf(next).map((one) => one.take.id)).toEqual(['a'])
+    expect(playing(next)).toEqual(['a', 'a', 'a'])
+    expect(next.clips.some((clip) => clip.takes.some((take) => take.id === 'b'))).toBe(false)
   })
 })

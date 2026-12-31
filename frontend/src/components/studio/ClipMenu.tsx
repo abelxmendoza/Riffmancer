@@ -66,6 +66,14 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuP
   return (
     <div ref={box} role="menu" aria-label={`${track.name} clip`} onKeyDown={arrows} onContextMenu={(event) => event.preventDefault()}
       className="fixed z-[70] max-h-[calc(100dvh-16px)] w-64 overflow-y-auto overscroll-contain rounded-2xl border border-foreground/15 bg-surface p-1.5 shadow-2xl" style={place}>
+      {inside && (
+        <>
+          <button type="button" role="menuitem" className={`${item} font-bold`} onClick={() => run({ type: 'split', at })}>
+            <span aria-hidden>✂</span><span>Split here<span className="block text-xs font-normal text-foreground/55">Cuts the clip in two at {clock(at)}</span></span>
+          </button>
+          <div className="my-1 h-px bg-foreground/10" />
+        </>
+      )}
       <p className="px-3 pb-1 pt-1.5 text-xs font-bold uppercase tracking-wider text-foreground/50">{clip.takes.length > 1 ? `Takes (${clip.takes.length})` : 'Take'}</p>
       {clip.takes.map((take, index) => (
         <button key={take.id} type="button" role="menuitemradio" aria-checked={take.id === active.id} className={item} onClick={() => run({ type: 'useTake', takeId: take.id })}>
@@ -94,7 +102,6 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuP
       )}
       <div className="my-1 h-px bg-foreground/10" />
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'play', at: inside ? at : clip.start })}>▶ Play from {inside ? 'here' : 'the start of the clip'}</button>
-      <button type="button" role="menuitem" className={item} disabled={!inside} onClick={() => run({ type: 'split', at })}>✂ Split here{inside ? ` (${clock(at)})` : ''}</button>
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'fadeIn' })}>Fade in</button>
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'fadeOut' })}>Fade out</button>
       {Boolean(clip.fadeIn || clip.fadeOut) && <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'noFades' })}>Remove the fades</button>}

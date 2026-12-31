@@ -63,6 +63,8 @@ export interface Pass {
   /** The words that were on screen, per line, so takes of old words can be told apart. */
   words?: Record<number, string>
   scores?: Record<number, LineScore>
+  /** Lines this take was deleted from: it no longer shows or plays there. */
+  dropped?: number[]
 }
 
 export type TrackKind = 'instrumental' | 'vocal'
