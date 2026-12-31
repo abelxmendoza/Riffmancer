@@ -19,6 +19,9 @@ export interface LineBoardProps {
   ask?: number
   busy: boolean
   editing?: number
+  /** Shows only these lines, such as one part of the song that was clicked. */
+  only?: { from: number; to: number; name: string }
+  onShowAll?: () => void
   onEdit: (line: number | undefined) => void
   onChooseTake: (line: number, takeId: string) => void
   onBest: () => void
@@ -37,7 +40,8 @@ const small = 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-b
 
 /** Every line of the song with the takes you've sung of it. */
 export function LineBoard(props: LineBoardProps) {
-  const { project, lines, times, duration, current, busy, editing } = props
+  const { project, lines, times, duration, current, busy, editing, only } = props
+  const shownLine = (index: number) => !only || (index >= only.from && index < only.to)
   const voice = voiceTrack(project)
   const texts = useMemo(() => lines.map((line) => line.text), [lines])
   const windows = useMemo(() => lineWindows(times, project.sing?.notes, duration), [times, project.sing?.notes, duration])
@@ -52,9 +56,9 @@ export function LineBoard(props: LineBoardProps) {
   targetRef.current = target
   useEffect(() => {
     box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    const row = list.current?.children[Math.max(0, targetRef.current)] as HTMLElement | undefined
-    if (row && list.current) list.current.scrollTop = row.offsetTop - 60
-  }, [props.ask, editing])
+    const row = list.current?.querySelector<HTMLElement>(`[data-line="${Math.max(0, targetRef.current)}"]`)
+    if (list.current) list.current.scrollTop = row ? row.offsetTop - 60 : 0
+  }, [props.ask, editing, only?.from])
   const sung = windows.filter((window, line) => takesOfLine(passes, line, window).length).length
   const shortlisted = Object.values(voice?.lineShortlist ?? {}).reduce((sum, ids) => sum + ids.length, 0)
 
@@ -62,7 +66,7 @@ export function LineBoard(props: LineBoardProps) {
     <section ref={box} aria-label="My lines" className="mt-4 scroll-mb-40 scroll-mt-24 rounded-3xl bg-foreground/[0.04] p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-foreground">My lines</h2>
+          <h2 className="text-xl font-black text-foreground">{only ? `Takes for ${only.name}` : 'My lines'}</h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-foreground/70">
             {!passes.length ? 'Every take you sing is kept here, line by line. You can change the words of any line too.'
               : passes.length === 1 ? `You’ve sung ${sung} of ${lines.length} lines. Sing it again and the best take of each line is picked for you.`
@@ -70,6 +74,7 @@ export function LineBoard(props: LineBoardProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {only && props.onShowAll && <button type="button" onClick={props.onShowAll} className={small}>Show every line</button>}
           {shortlisted > 0 && <button type="button" onClick={props.onUseShortlist} disabled={busy} className={small}>Build comp from shortlist ({shortlisted})</button>}
           {passes.length > 1 && <button type="button" onClick={props.onBest} disabled={busy} className={small}>Pick the best take of each line</button>}
           {unused > 0 && <button type="button" onClick={props.onDropTakes} disabled={busy} className={quiet}>Delete {unused} unused {unused === 1 ? 'take' : 'takes'}</button>}
@@ -77,6 +82,7 @@ export function LineBoard(props: LineBoardProps) {
       </div>
       <ol ref={list} className="relative mt-4 max-h-[60vh] overflow-y-auto overscroll-contain">
         {lines.map((line, index) => {
+          if (!shownLine(index)) return null
           const takes = takesOfLine(passes, index, windows[index], texts, project.sing?.was)
           const playingId = voice && playingTake(voice.clips, windows[index])
           const playing = takes.find((take) => take.pass.take.id === playingId)
@@ -84,8 +90,8 @@ export function LineBoard(props: LineBoardProps) {
           const was = project.sing?.was?.[index]
           const note = playing?.old ? 'This take sings the old words. Sing it again.' : playing ? describeScore(playing.score) : ''
           return (
-            <li key={index} aria-current={index === current || undefined} className={`rounded-2xl px-3 py-2 ${index === current ? 'bg-primary/10' : ''}`}>
-              {(index === 0 || line.section !== lines[index - 1].section) && <p className="pb-1 pt-2 text-sm font-bold text-primary">{line.section}</p>}
+            <li key={index} data-line={index} aria-current={index === current || undefined} className={`rounded-2xl px-3 py-2 ${index === current ? 'bg-primary/10' : ''}`}>
+              {(index === 0 || index === only?.from || line.section !== lines[index - 1].section) && <p className="pb-1 pt-2 text-sm font-bold text-primary">{line.section}</p>}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <button type="button" onClick={() => props.onPlayLine(index)} disabled={busy} title="Play this line" className="min-w-0 flex-1 basis-64 text-left disabled:cursor-default">
                   <span className="mr-3 font-mono text-xs text-foreground/55">{clock(times[index] ?? 0)}</span>

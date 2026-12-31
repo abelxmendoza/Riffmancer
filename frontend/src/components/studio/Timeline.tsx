@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { clipKey, type ArrangementEdit, type ClipRef } from '../../studio/arrangement'
 import { moveAutoPoint, removeAutoPoint, setAutoPoint, type AutoPoint } from '../../studio/automation'
 import { activeTake, clipEnd, clipLength, type Clip, type StudioProject, type Track } from '../../studio/project'
 import { secondsPerBar, snapToBeat } from '../../studio/timing'
 import { Waveform } from './Waveform'
+import { ClipMenu, type ClipAction } from './ClipMenu'
 import { useAppTheme } from '../../theme/store'
 
 const WIDE_HEADER = 232
@@ -29,6 +30,8 @@ interface TimelineProps {
   onTrimClip?: (trackId: string, clipId: string, edges: { start?: number; end?: number }) => void
   onTrack: (id: string, changes: Partial<Track>) => void
   onRemoveTrack: (id: string) => void
+  /** Right-click (or the menu key) on a clip. */
+  onClipAction?: (trackId: string, clipId: string, action: ClipAction) => void
 }
 
 const AUTO_LANE = 56
@@ -124,6 +127,16 @@ export function Timeline(props: TimelineProps) {
       props.onArrangementEdit({ type: 'moveClips', clips: refs, delta })
     }
   }
+  const [menu, setMenu] = useState<{ ref: ClipRef; at: number; x: number; y: number }>()
+  const openMenu = (ref: ClipRef, at: number, x: number, y: number) => {
+    if (!props.onClipAction) return
+    endDrag(true)
+    props.onSelectClip(ref.trackId, ref.clipId)
+    setMenu({ ref, at, x, y })
+  }
+  const menuTrack = menu && props.project.tracks.find((track) => track.id === menu.ref.trackId)
+  const menuClip = menuTrack?.clips.find((clip) => clip.id === menu?.ref.clipId)
+  const closeMenu = useCallback(() => setMenu(undefined), [])
   const [openLanes, setOpenLanes] = useState<Set<string>>(() => new Set())
   const toggleLane = (id: string) => setOpenLanes((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const barStep = bar * pps < 28 ? 4 : bar * pps < 56 ? 2 : 1
@@ -152,7 +165,7 @@ export function Timeline(props: TimelineProps) {
         </>}
         <button type="button" onClick={props.onUndoArrangement} disabled={!props.canUndoArrangement} className="btn-outline btn-sm">Undo arrangement</button>
       </div>
-      <p className="text-xs text-foreground/60">{mode === 'bars' ? 'Drag across the ruler to select bars on every track. Drag the selected range to reorder it, or use Move selection. Delete leaves a gap. Lyrics stay at their current times.' : 'Click clips, then use Add clips or Shift, Command or Ctrl-click to add or remove. Drag any selected clip to move the group. Alt-drag moves freely.'}</p>
+      <p className="text-xs text-foreground/60">{mode === 'bars' ? 'Drag across the ruler to select bars on every track. Drag the selected range to reorder it, or use Move selection. Delete leaves a gap. Lyrics stay at their current times.' : 'Click clips, then use Add clips or Shift, Command or Ctrl-click to add or remove. Drag any selected clip to move the group. Alt-drag moves freely. Right-click a clip for its takes, split and fades.'}</p>
     <div className="overflow-x-auto rounded-3xl border border-foreground/10 bg-surface" role="region" aria-label="Timeline">
       <div className="relative" style={{ width: HEADER + width, minWidth: '100%' }}>
         {/* Ruler */}
@@ -195,7 +208,7 @@ export function Timeline(props: TimelineProps) {
         </div>
         {props.project.tracks.map((track) => (
           <div key={track.id}>
-            <TrackRow {...props} interaction={{ selectedKeys, dragDelta, beginClip, moveDrag, endDrag, keyClip }} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} />
+            <TrackRow {...props} interaction={{ selectedKeys, dragDelta, beginClip, moveDrag, endDrag, keyClip, openMenu }} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} />
             {openLanes.has(track.id) && <AutoLane {...props} track={track} width={width} bar={bar} header={HEADER} />}
           </div>
         ))}
@@ -205,11 +218,13 @@ export function Timeline(props: TimelineProps) {
         <div ref={props.playheadRef} className="pointer-events-none absolute bottom-0 top-0 z-10 w-px bg-primary shadow-[0_0_8px_var(--color-primary)]" style={{ left: HEADER }} />
       </div>
     </div>
+    {menu && menuTrack && menuClip && props.onClipAction && <ClipMenu track={menuTrack} clip={menuClip} at={menu.at} x={menu.x} y={menu.y} onClose={closeMenu} onAction={(action) => props.onClipAction!(menu.ref.trackId, menu.ref.clipId, action)} />}
     </section>
   )
 }
 
 interface ClipInteraction {
+  openMenu: (ref: ClipRef, at: number, x: number, y: number) => void
   selectedKeys: Set<string>
   dragDelta: number
   beginClip: (event: React.PointerEvent<HTMLDivElement>, ref: ClipRef, clip: Clip) => boolean
@@ -263,12 +278,28 @@ function ClipView({ clip, track, interaction, ...props }: TimelineProps & { clip
       style={{ left: (clip.start + (selected ? interaction.dragDelta : 0)) * pps, width: length * pps }}
       onPointerDown={(event) => {
         event.stopPropagation()
+        if (event.button !== 0) return
         if (interaction.beginClip(event, ref, clip)) event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={interaction.moveDrag}
       onPointerUp={() => interaction.endDrag()}
       onPointerCancel={() => interaction.endDrag(true)}
-      onKeyDown={(event) => { event.stopPropagation(); interaction.keyClip(event, ref) }}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        const rect = event.currentTarget.getBoundingClientRect()
+        interaction.openMenu(ref, clip.start + (event.clientX - rect.left) / pps, event.clientX, event.clientY)
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+          event.preventDefault()
+          const rect = event.currentTarget.getBoundingClientRect()
+          interaction.openMenu(ref, clip.start, rect.left + 12, rect.bottom)
+          return
+        }
+        interaction.keyClip(event, ref)
+      }}
     >
       <span className="absolute left-1.5 top-0.5 z-10 truncate text-[10px] font-bold text-foreground/80">{take.name}{clip.takes.length > 1 ? ` · ${clip.takes.length} takes` : ''}</span>
       <Waveform buffer={props.buffers.get(take.audioId)} from={clip.offset} to={clip.offset + length} width={length * pps} height={LANE - 14} color={vocal ? accent : '#7DD3FC'} />
