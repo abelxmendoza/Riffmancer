@@ -48,7 +48,7 @@ import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime } from '../../practice/voiceTiming'
-import { alignLyricsToVoice } from '../../practice/alignLyrics'
+import { alignLinesToMyTakes, alignLyricsToVoice } from '../../practice/alignLyrics'
 import { applyVocalTranscript, restoreVocalTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
 import { denoise } from '../../studio/denoise'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
@@ -1840,6 +1840,22 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     setError(undefined)
     return result
   }, [lyricsDict])
+  /** Line starts from your own recorded takes, for the lines you've sung. */
+  const alignMyVoice = useCallback(async (): Promise<number[] | undefined> => {
+    if (engineRef.current?.isRecording) { setError('Stop recording before lining up the words.'); return undefined }
+    const current = projectRef.current
+    const takes = passesOf(voiceTrack(current)).flatMap((pass) => {
+      const buffer = buffers.current.get(pass.take.audioId)
+      return buffer ? [{ start: pass.start, channel: buffer.getChannelData(0), rate: buffer.sampleRate, only: pass.only }] : []
+    })
+    if (!takes.some((take) => take.only === undefined)) { setError('Sing along with the song first, then line the words up with your singing.'); return undefined }
+    const view = lyricsViewRef.current
+    const result = alignLinesToMyTakes(linesToTime(current.lyrics?.text ?? '', lyricsDict), view.times, takes)
+    if (!result || result.times.length !== view.lines.length) { setError('Your takes did not have enough clear singing to line up the words. Try Tap along.'); return undefined }
+    update((now) => (now.sing?.words && !now.sing.sample ? { ...now, sing: { ...now.sing, words: undefined } } : now))
+    setError(undefined)
+    return result.times
+  }, [lyricsDict])
   lyricsViewRef.current = lyricsView
   const tappedLines = lyricsView.lines.filter((_, index) => typeof lyrics.times[index] === 'number').length
   const lyricsTiming = project.sing?.timesEstimated || !tappedLines ? 'estimated' : tappedLines === lyricsView.lines.length ? 'tapped' : 'partly'
@@ -1999,6 +2015,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onWords={addWords}
             onTimes={(times, estimated) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times }, sing: current.sing && { ...current.sing, ...(estimated === undefined ? {} : { timesEstimated: estimated }) } }))}
             onAlign={alignCurrentVoice}
+            onAlignMine={alignMyVoice}
             onPreviewGuide={(time) => void previewGuide(time)}
             onTranscribe={transcribeCurrentVoice}
             onApplyTranscript={applyTranscript}

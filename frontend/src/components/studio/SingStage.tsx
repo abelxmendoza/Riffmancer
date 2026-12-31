@@ -66,6 +66,8 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   onWords: (words: FoundWords) => Promise<void>
   onTimes: (times: number[], estimated?: boolean) => void
   onAlign?: () => Promise<number[] | undefined>
+  /** Lines the words up with your own recorded takes. */
+  onAlignMine?: () => Promise<number[] | undefined>
   onPreviewGuide: (time: number) => void
   onTranscribe: (status: (message: string) => void, signal: AbortSignal) => Promise<TranscriptLine[]>
   onApplyTranscript: (lines: TranscriptLine[]) => void
@@ -285,14 +287,18 @@ export function SingStage(props: SingStageProps) {
   const tabClass = (on: boolean) => `rounded-full px-4 py-2 text-sm font-bold transition-colors ${on ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`
   const small = 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
 
-  /** Lines the words up with the AI singer's voice, word by word. */
-  const alignNow = () => {
+  /** Lines the words up with the AI singer's voice, or with your own takes. */
+  const alignNow = (mine = false) => {
+    const run = mine ? props.onAlignMine : props.onAlign
+    if (!run) return
     setAligning(true); setAlignNote('')
     const previous = { times: [...times], estimated: Boolean(project.sing?.timesEstimated) }
-    void props.onAlign!().then(result => {
-      if (!result || result.length !== lines.length) { setAlignNote('Could not align the AI vocal. Try Tap along.'); return }
+    void run().then(result => {
+      if (!result || result.length !== lines.length) { setAlignNote(mine ? 'Could not line up with your singing. Try Tap along.' : 'Could not align the AI vocal. Try Tap along.'); return }
       setBeforeAlign(previous); onTimes(result, false)
-      setAlignNote('Lined up with the AI singer, word by word. Play it with the AI singer up to check, and nudge any line that still drifts.')
+      setAlignNote(mine
+        ? 'Lined up with your singing. The lines you sang now start where you sang them. Play it back to check.'
+        : 'Lined up with the AI singer. Play it with the AI singer up to check, and nudge any line that still drifts.')
     }).catch(() => setAlignNote('Alignment failed. Try Tap along.')).finally(() => setAligning(false))
   }
   const settingNames: Record<Setting, string> = { mic: 'Mic', key: project.sing?.key ? `Key: ${keyWords(project.sing.key)}` : 'Key', timing: 'Lyric timing', transcript: 'Correct the words', sound: 'Voice sound' }
@@ -340,7 +346,8 @@ export function SingStage(props: SingStageProps) {
                   <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, -0.2))}>Earlier</button>
                   <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, 0.2))}>Later</button></div>
                 {project.sing?.timesEstimated && <span className="text-sm text-foreground/65">These times are estimated.</span>}
-                {props.onAlign && guide && <button type="button" className="btn-outline" disabled={recording || Boolean(busy) || aligning || !lines.length} onClick={alignNow}>{aligning ? 'Lining up…' : 'Line up with the AI singer'}</button>}
+                {props.onAlign && guide && <button type="button" className="btn-outline" disabled={recording || Boolean(busy) || aligning || !lines.length} onClick={() => alignNow()}>{aligning ? 'Lining up…' : 'Line up with the AI singer'}</button>}
+                {props.onAlignMine && takes.length > 0 && <button type="button" className="btn-outline" disabled={recording || Boolean(busy) || aligning || !lines.length} onClick={() => alignNow(true)}>{aligning ? 'Lining up…' : 'Line up with my singing'}</button>}
                 {beforeAlign && <button type="button" className={small} disabled={recording || Boolean(busy)} onClick={() => {
                   onTimes(beforeAlign.times, beforeAlign.estimated); setBeforeAlign(undefined); setAlignNote('Previous timing restored.')
                 }}>Undo alignment</button>}
@@ -419,6 +426,7 @@ export function SingStage(props: SingStageProps) {
             {takes.length > 0 && <button type="button" onClick={() => openLine(shown)} className={small}>Takes of this line</button>}
             <button type="button" onClick={() => { if (playing) props.onTogglePlay(); setFocus(undefined); setPanel('lines'); setEditing(shown) }} className={small}>Change the words</button>
             {project.sing?.timesEstimated && props.onAlign && guide && <button type="button" onClick={() => { setPanel('timing'); alignNow() }} disabled={Boolean(busy) || aligning} className={small}>{aligning ? 'Lining up…' : 'Words out of step? Line them up with the AI singer'}</button>}
+            {project.sing?.timesEstimated && !guide && props.onAlignMine && takes.length > 0 && <button type="button" onClick={() => { setPanel('timing'); alignNow(true) }} disabled={Boolean(busy) || aligning} className={small}>{aligning ? 'Lining up…' : 'Words out of step? Line them up with your singing'}</button>}
           </div>
         )}
       </div>
