@@ -58,7 +58,8 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   onSeek: (seconds: number) => void
   onPlayFrom: (seconds: number) => void
   onWords: (words: FoundWords) => Promise<void>
-  onTimes: (times: number[]) => void
+  onTimes: (times: number[], estimated?: boolean) => void
+  onAlign?: () => Promise<number[] | undefined>
   onTrack: (id: string, changes: Partial<Track>) => void
   onChain: (id: string, changes: Partial<VocalChain>) => void
   onLatency: (ms: number) => void
@@ -166,6 +167,10 @@ export function SingStage(props: SingStageProps) {
 
   // Tapping: each press says "this line starts now".
   const [tapping, setTapping] = useState(false)
+  const [aligning, setAligning] = useState(false)
+  const [beforeAlign, setBeforeAlign] = useState<{ times: number[]; estimated: boolean }>()
+  const [alignNote, setAlignNote] = useState('')
+  const tapFrom = useRef(0)
   const tapAt = useRef(0)
   const timesRef = useRef(times)
   timesRef.current = times
@@ -175,8 +180,9 @@ export function SingStage(props: SingStageProps) {
     const now = Math.round(getPosition() * 100) / 100
     // Lines not reached yet move along so they always stay after this one.
     const late = timesRef.current[index + 1] !== undefined && timesRef.current[index + 1] <= now ? now + 0.5 - timesRef.current[index + 1] : 0
-    onTimes(timesRef.current.map((time, i) => (i === index ? Math.max(now, (timesRef.current[index - 1] ?? -0.1) + 0.1) : i > index ? Math.round((time + late) * 100) / 100 : time)))
+    onTimes(timesRef.current.map((time, i) => (i === index ? Math.max(now, (timesRef.current[index - 1] ?? -0.1) + 0.1) : i > index ? Math.round((time + late) * 100) / 100 : time)), index === timesRef.current.length - 1 && tapFrom.current === 0 ? false : undefined)
     tapAt.current = index + 1
+    if (tapAt.current >= timesRef.current.length) setTapping(false)
   }
   const tapRef = useRef(tap)
   tapRef.current = tap
@@ -195,6 +201,7 @@ export function SingStage(props: SingStageProps) {
   const startTapping = () => {
     const from = Math.max(0, shown)
     tapAt.current = from
+    tapFrom.current = from
     onPlayFrom(Math.max(0, times[from] - LEAD_IN))
     setTapping(true)
   }
@@ -266,6 +273,19 @@ export function SingStage(props: SingStageProps) {
                   <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, -0.2))}>Earlier</button>
                   <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, 0.2))}>Later</button></div>
                 {project.sing?.timesEstimated && <span className="text-sm text-foreground/65">These times are estimated.</span>}
+                {props.onAlign && guide && <button type="button" className="btn-outline" disabled={recording || Boolean(busy) || aligning || !lines.length} onClick={() => {
+                  setAligning(true); setAlignNote('')
+                  const previous = { times: [...times], estimated: Boolean(project.sing?.timesEstimated) }
+                  void props.onAlign!().then(result => {
+                    if (!result || result.length !== lines.length) { setAlignNote('Could not align the AI vocal. Try Tap along.'); return }
+                    setBeforeAlign(previous); onTimes(result, true)
+                    setAlignNote('Estimated from the AI vocal. Listen back and adjust any lines that still drift.')
+                  }).catch(() => setAlignNote('Alignment failed. Try Tap along.')).finally(() => setAligning(false))
+                }}>{aligning ? 'Aligning…' : 'Align to AI singer'}</button>}
+                {beforeAlign && <button type="button" className={small} disabled={recording || Boolean(busy)} onClick={() => {
+                  onTimes(beforeAlign.times, beforeAlign.estimated); setBeforeAlign(undefined); setAlignNote('Previous timing restored.')
+                }}>Undo alignment</button>}
+                {alignNote && <span role="status" className="text-sm text-foreground/65">{alignNote}</span>}
                 <button type="button" onClick={startTapping} disabled={!lines.length || recording} className="btn-outline">Tap along from here</button>
               </>
             )}
