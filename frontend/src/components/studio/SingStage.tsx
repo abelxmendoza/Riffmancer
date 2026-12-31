@@ -182,7 +182,7 @@ export function SingStage(props: SingStageProps) {
   const resting = current < 0 || (next !== undefined && next - start > 9 && seconds - start > 6)
   const shown = resting ? current + 1 : current
   // With a melody, the line lights up word by word with the lane above it.
-  const words = useMemo(() => (notes ? placeWords(lines, times, notes, duration, project.sing?.words) : []), [lines, times, notes, duration, project.sing?.words])
+  const words = useMemo(() => (notes ? placeWords(lines, times, notes, duration, project.sing?.sample ? project.sing.words : undefined) : []), [lines, times, notes, duration, project.sing?.sample, project.sing?.words])
   const fill = resting ? 0 : lineFill(words, current, notes ?? [], seconds, next ?? duration) ?? Math.min(1, Math.max(0, (seconds - start) / Math.max(0.4, Math.min(next === undefined ? 4 : next - start, 7))))
 
   // Tapping: each press says "this line starts now".
