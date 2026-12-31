@@ -96,7 +96,7 @@ export interface Track {
   /** Every take sung over the song. `clips` holds the lines picked from them. */
   passes?: Pass[]
   /** One finished recording made from the picked lines (studio/finish). It plays while `on` and while the lines it was made from haven't changed. */
-  finish?: { audioId: string; duration: number; amount: 'light' | 'medium' | 'tight'; on: boolean; key: string; said: string[] }
+  finish?: { audioId: string; duration: number; amount: 'light' | 'medium' | 'tight' | 'singer'; on: boolean; key: string; said: string[] }
   /** Lines where you chose the take yourself (line → take id); the rest are picked for you. */
   picks?: Record<number, string>
   /** User-shortlisted take IDs per lyric line. All recordings remain available. */

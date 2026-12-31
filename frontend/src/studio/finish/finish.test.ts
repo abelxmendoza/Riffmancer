@@ -4,7 +4,7 @@ import { addTakes, addVocalTrack, audioIdsIn, clipsKey, createProject, finishFit
 import { hearVoice, parseVocalAsk } from '../vocalCheck'
 import type { VoiceNote } from '../voiceNotes'
 import { soundPrints, warped, warpMap } from './align'
-import { describeFinish, finishVocal, melodyCurve, speedAt } from './finish'
+import { describeFinish, finishVocal, followSinger, melodyCurve, quietBetween, speedAt } from './finish'
 import { sharpenPitch } from './overtones'
 import { stretchVoice } from './wsola'
 
@@ -127,4 +127,38 @@ describe('playing the finished vocal', () => {
     expect(soundingClips(track())).toBe(track().clips)
   })
   it.each([['finish my vocal', { kind: 'finish' }], ['polish my vocals lightly', { kind: 'finish', amount: 'light' }], ['make my takes fit together', { kind: 'finish' }], ['finish my vocals, tight', { kind: 'finish', amount: 'tight' }]])('%s', (text, ask) => expect(parseVocalAsk(text)).toEqual(ask))
+})
+
+describe('like the AI singer', () => {
+  it('follows the singer’s pitch where the notes don’t reach, in your octave, and leaves the rest', () => {
+    const curve = new Float32Array(20)
+    curve[0] = 0.5
+    const sung = new Float32Array(20).fill(60)
+    const singer = new Float32Array(20).fill(73) // an octave and a semitone up: one semitone in your octave
+    singer.fill(NaN, 15)
+    const filled = followSinger(curve, sung, singer, 1, 3)
+    expect(filled).toBeGreaterThan(8)
+    expect(curve[0]).toBe(0.5)
+    expect(curve[8]).toBeCloseTo(1, 1)
+    expect(curve[19]).toBe(0)
+  })
+  it('never moves a note further than the limit', () => {
+    const curve = new Float32Array(10)
+    followSinger(curve, new Float32Array(10).fill(60), new Float32Array(10).fill(65), 1, 3)
+    expect([...curve].every((value) => value === 0)).toBe(true)
+  })
+  it('turns down quiet gaps where the singer is silent, but not your loud singing', () => {
+    const rate = 1000
+    const frames = 100 // STEP 0.02 s → 2 s
+    const voice = new Float32Array(rate * 2).fill(0.05)
+    const mine = new Float32Array(frames).fill(0.5)
+    const singer = new Float32Array(frames).fill(0.5)
+    mine.fill(0.01, 40, 60); singer.fill(0, 40, 60) // a breath while the singer rests
+    singer.fill(0, 70, 90) // you sang loud where the singer rests: kept
+    const { samples, seconds } = quietBetween(voice, rate, mine, singer)
+    expect(seconds).toBeCloseTo(0.36, 2)
+    expect(samples[1000]).toBeLessThan(0.05 * 0.2)
+    expect(samples[1600]).toBeCloseTo(0.05, 3)
+    expect(samples[200]).toBeCloseTo(0.05, 3)
+  })
 })

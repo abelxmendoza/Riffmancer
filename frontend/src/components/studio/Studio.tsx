@@ -52,6 +52,7 @@ import { alignLinesToMyTakes, alignLyricsToVoice } from '../../practice/alignLyr
 import { applyVocalTranscript, restoreVocalTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
 import { denoise } from '../../studio/denoise'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
+import { likeSingerChain, singerWidth } from '../../studio/finish/singerSound'
 import { addPass, dropTake, dropTakeFromLine, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
 import { describeFinish, type FinishAmount } from '../../studio/finish/finish'
 import { runFinish } from '../../studio/finish/run'
@@ -1461,11 +1462,26 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     setBusy('Finishing your vocal…')
     try {
       const said: string[] = []
-      // The original singer's sound first, unless you've matched it already.
-      if (projectRef.current.sing?.guideId && !track.chain?.match) {
-        const match = await matchOriginal(track).catch(() => undefined)
-        if (match && match.after <= match.before - 0.3) {
+      // Like the AI singer: the polish a tone match can't copy goes on first, so the match hears it.
+      if (amount === 'singer' && track.chain) {
+        const guide = projectRef.current.tracks.find((other) => other.id === projectRef.current.sing?.guideId)?.clips[0]
+        const theirs = guide && buffers.current.get(activeTake(guide).audioId)
+        const width = theirs ? singerWidth(Array.from({ length: Math.min(2, theirs.numberOfChannels) }, (_, i) => theirs.getChannelData(i)), theirs.sampleRate) : 0
+        const chain = likeSingerChain(track.chain, width)
+        if (chain.deess !== track.chain.deess || chain.doubler !== track.chain.doubler) {
           setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+          projectRef.current = updateChain(projectRef.current, track.id, chain)
+          setProject(projectRef.current)
+          said.push(`Polish: softer S sounds, and a double under you${width > 0.2 ? ', as wide as the AI singer’s stacked voices' : ''}.`)
+        }
+      }
+      // The original singer's sound first, unless you've matched it already.
+      const polished = voiceTrack(projectRef.current) ?? track
+      if (projectRef.current.sing?.guideId && !polished.chain?.match) {
+        const match = await matchOriginal(polished).catch(() => undefined)
+        if (match && match.after <= match.before - 0.3) {
+          // One undo puts back the sound you had before the finish, polish and match together.
+          if (polished === track) setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
           projectRef.current = updateTrack(updateChain(projectRef.current, track.id, match.chain), track.id, { volume: 0 })
           setProject(projectRef.current)
           said.push(`Sound: matched to the original singer (${match.before.toFixed(1)} dB apart before, ${match.after.toFixed(1)} now).`)
@@ -1568,7 +1584,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       const result = await finishMyVocal(ask.amount ?? track.finish?.amount ?? 'medium')
       if (typeof result === 'string') { if (result) say(result); return }
       setLineAsk({ id: Date.now(), finish: true })
-      addBot('Your vocal’s finished. Compare it with how you sang it, and with the AI singer. These numbers are estimates, so go by ear.', { peek: true, list: result, actions: [{ kind: 'vocal', label: 'Tighter', ask: { kind: 'finish', amount: 'tight' } }, { kind: 'vocal', label: 'Lighter', ask: { kind: 'finish', amount: 'light' } }] })
+      addBot('Your vocal’s finished. Compare it with how you sang it, and with the AI singer. These numbers are estimates, so go by ear.', { peek: true, list: result, actions: ask.amount === 'singer' ? [{ kind: 'vocal', label: 'More natural', ask: { kind: 'finish', amount: 'medium' } }] : [{ kind: 'vocal', label: 'Like the AI singer', ask: { kind: 'finish', amount: 'singer' } }, { kind: 'vocal', label: 'Lighter', ask: { kind: 'finish', amount: 'light' } }] })
       return
     }
     if (ask.kind === 'best') {
