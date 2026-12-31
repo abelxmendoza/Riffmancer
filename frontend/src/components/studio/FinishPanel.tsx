@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FINISH, type FinishAmount } from '../../studio/finish/finish'
 import { finishFits, type Track } from '../../studio/project'
+import type { FxSuggestion } from '../../studio/analysis/autoFx'
 import type { QualityReport } from '../../studio/analysis/sectionQuality'
 import type { SectionFx } from '../../studio/analysis/sectionFx'
 import type { VocalChain } from '../../studio/presets'
@@ -11,16 +12,26 @@ const AMOUNTS = Object.keys(FINISH) as FinishAmount[]
 const choice = (on: boolean) => `rounded-full px-5 py-2.5 text-sm font-bold transition-colors disabled:opacity-40 ${on ? 'bg-foreground text-background' : 'text-foreground/75 hover:bg-foreground/10 hover:text-foreground'}`
 
 /** One button to turn your picked lines into a finished vocal, and a fair way to judge it. */
-export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPolish, onAnalyzeSections, onCheckSound, onSeek, onSections, onSound, onCompare }: { voice: Track; busy?: string; recording: boolean; hasGuide: boolean; onFinish: (amount: FinishAmount) => void; onPolish: () => void; onAnalyzeSections: () => void; onCheckSound: () => Promise<QualityReport>; onSeek: (seconds: number) => void; onSections: (plan: SectionFx[] | undefined) => void; onSound: (changes: Partial<VocalChain>) => void; onCompare: (which: Compare) => void }) {
+export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPolish, onAnalyzeSections, onCheckSound, onSuggestSound, requestedSuggestion, onSuggestionSeen, onSeek, onSections, onSound, onCompare }: { voice: Track; busy?: string; recording: boolean; hasGuide: boolean; onFinish: (amount: FinishAmount) => void; onPolish: () => void; onAnalyzeSections: () => void; onCheckSound: () => Promise<QualityReport>; onSuggestSound: () => Promise<FxSuggestion>; requestedSuggestion?: FxSuggestion; onSuggestionSeen: () => void; onSeek: (seconds: number) => void; onSections: (plan: SectionFx[] | undefined) => void; onSound: (changes: Partial<VocalChain>) => void; onCompare: (which: Compare) => void }) {
   const { finish } = voice
   const [amount, setAmount] = useState<FinishAmount>(finish?.amount ?? 'medium')
+  const [suggestion, setSuggestion] = useState<FxSuggestion>()
   const [report, setReport] = useState<QualityReport>()
   const [checkError, setCheckError] = useState<string>()
-  useEffect(() => { setReport(undefined); setCheckError(undefined) }, [voice.clips, voice.chain, voice.sectionFx, voice.tune])
+  useEffect(() => { setReport(undefined); setSuggestion(undefined); setCheckError(undefined) }, [voice.clips, voice.chain, voice.sectionFx, voice.tune])
+  useEffect(() => {
+    if (requestedSuggestion) { setSuggestion(requestedSuggestion); onSuggestionSeen() }
+  }, [requestedSuggestion, onSuggestionSeen])
   const checkSound = async () => {
     setCheckError(undefined)
     try { setReport(await onCheckSound()) }
     catch (error) { setCheckError(error instanceof Error ? error.message : 'Could not compare these passages.') }
+  }
+  const suggestSound = async () => {
+    setCheckError(undefined)
+    setSuggestion(undefined)
+    try { setSuggestion(await onSuggestSound()) }
+    catch (error) { setCheckError(error instanceof Error ? error.message : 'Could not test these effects.') }
   }
   const box = useRef<HTMLElement>(null)
   useEffect(() => { box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [finish?.audioId])
@@ -72,6 +83,19 @@ export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPoli
           <h3 className="text-sm font-bold text-foreground">Check your vocal sound</h3>
           <p className="mt-1 text-xs leading-5 text-foreground/65">Compare your picked takes with the guide at the same times. This local check estimates tone and dynamics differences. It cannot judge your performance or identify the exact AI effects.</p>
           <button type="button" disabled={locked || !hasGuide || !voice.chain || !voice.clips.length} onClick={() => void checkSound()} className="btn-outline mt-2 disabled:opacity-40">Compare passages</button>
+          <button type="button" disabled={locked || !hasGuide || !voice.chain || !voice.clips.length} onClick={() => void suggestSound()} className="btn-outline ml-2 mt-2 disabled:opacity-40">Fret, suggest FX</button>
+          {suggestion && <div className="mt-3 rounded-xl border border-primary/30 p-3">
+            <p className="text-xs text-foreground/70">Fret tested {suggestion.passages.length} passages. {suggestion.passages.filter(p => p.changed).length} had a closer measured match. Unmeasured sections stay as they are.</p>
+            <ul className="mt-2 space-y-1 text-xs">
+              {suggestion.passages.filter(p => p.changed).map(p => <li key={p.start} className="flex items-center justify-between gap-2">
+                <span>{p.label} · {p.before.toFixed(1)} → {p.after.toFixed(1)}</span>
+                <button type="button" disabled={locked} onClick={() => onSeek(p.start)} className="rounded-lg border border-foreground/20 px-2 py-1">Jump here</button>
+              </li>)}
+            </ul>
+            {suggestion.passages.some(p => p.changed) && <button type="button" disabled={locked} onClick={() => { onSections(suggestion.plan); setSuggestion(undefined) }} className="btn-outline mt-2">Apply suggested FX</button>}
+            <button type="button" disabled={locked} onClick={() => setSuggestion(undefined)} className="ml-2 text-xs underline">Dismiss</button>
+            <p className="mt-1 text-xs text-foreground/60">Apply is undoable. Listen before keeping the changes. Your takes stay untouched.</p>
+          </div>}
           {checkError && <p role="alert" className="mt-2 text-xs text-amber-400">{checkError}</p>}
           {report && <div className="mt-3">
             <p className="text-xs text-foreground/65">{report.mode === 'section' ? 'Global vs section FX' : 'Dry vs global FX'} · lower difference is closer to the guide.</p>
