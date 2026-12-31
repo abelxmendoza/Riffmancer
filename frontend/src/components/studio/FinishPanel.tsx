@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FINISH, type FinishAmount } from '../../studio/finish/finish'
 import { finishFits, type Track } from '../../studio/project'
+import type { QualityReport } from '../../studio/analysis/sectionQuality'
 import type { SectionFx } from '../../studio/analysis/sectionFx'
 import type { VocalChain } from '../../studio/presets'
 
@@ -10,9 +11,17 @@ const AMOUNTS = Object.keys(FINISH) as FinishAmount[]
 const choice = (on: boolean) => `rounded-full px-5 py-2.5 text-sm font-bold transition-colors disabled:opacity-40 ${on ? 'bg-foreground text-background' : 'text-foreground/75 hover:bg-foreground/10 hover:text-foreground'}`
 
 /** One button to turn your picked lines into a finished vocal, and a fair way to judge it. */
-export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPolish, onAnalyzeSections, onSections, onSound, onCompare }: { voice: Track; busy?: string; recording: boolean; hasGuide: boolean; onFinish: (amount: FinishAmount) => void; onPolish: () => void; onAnalyzeSections: () => void; onSections: (plan: SectionFx[] | undefined) => void; onSound: (changes: Partial<VocalChain>) => void; onCompare: (which: Compare) => void }) {
+export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPolish, onAnalyzeSections, onCheckSound, onSeek, onSections, onSound, onCompare }: { voice: Track; busy?: string; recording: boolean; hasGuide: boolean; onFinish: (amount: FinishAmount) => void; onPolish: () => void; onAnalyzeSections: () => void; onCheckSound: () => Promise<QualityReport>; onSeek: (seconds: number) => void; onSections: (plan: SectionFx[] | undefined) => void; onSound: (changes: Partial<VocalChain>) => void; onCompare: (which: Compare) => void }) {
   const { finish } = voice
   const [amount, setAmount] = useState<FinishAmount>(finish?.amount ?? 'medium')
+  const [report, setReport] = useState<QualityReport>()
+  const [checkError, setCheckError] = useState<string>()
+  useEffect(() => { setReport(undefined); setCheckError(undefined) }, [voice.clips, voice.chain, voice.sectionFx, voice.tune])
+  const checkSound = async () => {
+    setCheckError(undefined)
+    try { setReport(await onCheckSound()) }
+    catch (error) { setCheckError(error instanceof Error ? error.message : 'Could not compare these passages.') }
+  }
   const box = useRef<HTMLElement>(null)
   useEffect(() => { box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [finish?.audioId])
   const fits = finishFits(voice)
@@ -58,6 +67,24 @@ export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPoli
               </label>)}
             </li>)}
           </ol>}
+        </div>
+        <div className="mb-4 rounded-2xl border border-foreground/15 p-3">
+          <h3 className="text-sm font-bold text-foreground">Check your vocal sound</h3>
+          <p className="mt-1 text-xs leading-5 text-foreground/65">Compare your picked takes with the guide at the same times. This local check estimates tone and dynamics differences. It cannot judge your performance or identify the exact AI effects.</p>
+          <button type="button" disabled={locked || !hasGuide || !voice.chain || !voice.clips.length} onClick={() => void checkSound()} className="btn-outline mt-2 disabled:opacity-40">Compare passages</button>
+          {checkError && <p role="alert" className="mt-2 text-xs text-amber-400">{checkError}</p>}
+          {report && <div className="mt-3">
+            <p className="text-xs text-foreground/65">{report.mode === 'section' ? 'Global vs section FX' : 'Dry vs global FX'} · lower difference is closer to the guide.</p>
+            <ul className="mt-2 space-y-2">
+              {report.results.map((result, i) => <li key={i} className="rounded-xl bg-foreground/[0.04] p-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold">{result.label} · {result.start.toFixed(1)}s</span>
+                  <button type="button" disabled={locked} onClick={() => onSeek(result.start)} className="rounded-lg border border-foreground/20 px-2 py-1">Jump here</button>
+                </div>
+                <p className="mt-1 text-foreground/70">Difference {result.before.toFixed(1)} → {result.after.toFixed(1)} · level vs guide {result.levelGap > 0 ? '+' : ''}{result.levelGap.toFixed(1)} dB</p>
+              </li>)}
+            </ul>
+          </div>}
         </div>
         {voice.chain && <div className="mb-4">
           <h3 className="text-sm font-bold text-foreground">Vocal effects</h3>

@@ -55,6 +55,7 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   exported: boolean
   onFinish: (amount: FinishAmount) => void
   onAnalyzeSections: () => void
+  onCheckSound: () => Promise<import('../../studio/analysis/sectionQuality').QualityReport>
   onSections: (plan: SectionFx[] | undefined) => void
   onPolish: () => void
   onSound: (changes: Partial<VocalChain>) => void
@@ -362,7 +363,7 @@ export function SingStage(props: SingStageProps) {
           </div>
         )}
           {panel === 'lyrics' && <FullLyrics text={project.lyrics?.text?.trim() ? project.lyrics.text : lines.map(line => line.text).join('\n')} />}
-          {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onPolish={props.onPolish} onAnalyzeSections={props.onAnalyzeSections} onSections={props.onSections} onSound={props.onSound} onCompare={props.onCompare} />}
+          {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onPolish={props.onPolish} onAnalyzeSections={props.onAnalyzeSections} onCheckSound={props.onCheckSound} onSeek={onSeek} onSections={props.onSections} onSound={props.onSound} onCompare={props.onCompare} />}
           {panel === 'lines' && lines.length > 0 && (
         <LineBoard project={project} lines={lines} times={times} duration={duration} current={focus?.from ?? shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
           only={focus} onShowAll={() => setFocus(undefined)}
