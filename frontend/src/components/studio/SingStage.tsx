@@ -27,7 +27,7 @@ import { SingSteps, type SingStep } from './SingSteps'
 
 export interface SingLine { text: string; section: string }
 
-interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords'> {
+interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords' | 'onPreviewTake' | 'onShortlist' | 'onUseShortlist'> {
   /** The switch between sing mode and the full Studio. */
   switcher: ReactNode
   project: StudioProject
@@ -54,6 +54,7 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   getPitch: () => number | undefined
   onTogglePlay: () => void
   onToggleRecord: () => void
+  onRestartRecord: () => void
   onSeek: (seconds: number) => void
   onPlayFrom: (seconds: number) => void
   onWords: (words: FoundWords) => Promise<void>
@@ -266,7 +267,7 @@ export function SingStage(props: SingStageProps) {
           {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onCompare={props.onCompare} />}
           {panel === 'lines' && lines.length > 0 && (
         <LineBoard project={project} lines={lines} times={times} duration={duration} current={shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
-          onChooseTake={props.onChooseTake} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
+          onChooseTake={props.onChooseTake} onPreviewTake={props.onPreviewTake} onShortlist={props.onShortlist} onUseShortlist={props.onUseShortlist} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
       )}
         </>
   )
@@ -339,6 +340,7 @@ export function SingStage(props: SingStageProps) {
             className={`flex h-12 items-center gap-3 rounded-full px-6 text-base font-black transition-colors disabled:opacity-40 ${recording ? 'bg-foreground text-background' : 'bg-red-600 text-white hover:bg-red-500'}`}>
             <span aria-hidden className={recording ? 'h-4 w-4 rounded-sm bg-red-600' : 'h-4 w-4 rounded-full bg-white'} />{recording ? 'Stop' : 'Record'}
           </button>
+          {recording && <button type="button" onClick={props.onRestartRecord} disabled={Boolean(busy)} className={small}>Restart take</button>}
           <PlayButton playing={playing && !recording} onClick={props.onTogglePlay} label="Play" disabled={recording} />
           <span className="min-w-24 font-mono text-sm tabular-nums text-foreground/75">{clock(seconds)} / {clock(duration)}</span>
           <button type="button" onClick={() => onSeek(0)} disabled={recording} className={`${small} hidden sm:block`}>From the top</button>

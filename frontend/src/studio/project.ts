@@ -96,6 +96,8 @@ export interface Track {
   finish?: { audioId: string; duration: number; amount: 'light' | 'medium' | 'tight'; on: boolean; key: string; said: string[] }
   /** Lines where you chose the take yourself (line → take id); the rest are picked for you. */
   picks?: Record<number, string>
+  /** User-shortlisted take IDs per lyric line. All recordings remain available. */
+  lineShortlist?: Record<number, string[]>
 }
 
 export interface LoopRegion {
