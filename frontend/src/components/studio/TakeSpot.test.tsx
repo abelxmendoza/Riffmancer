@@ -22,6 +22,7 @@ describe('TakeSpot', () => {
 
   it('punches in at the spot and out at the end of its part, so what follows stays', () => {
     const props = setup()
+    fireEvent.click(screen.getByRole('button', { name: /More options/ }))
     fireEvent.click(screen.getByRole('button', { name: /Redo from here to the end of Verse 1/ }))
     expect(props.onRecord).toHaveBeenCalledWith(6, 10)
     fireEvent.click(screen.getByRole('button', { name: /Redo all of Verse 1/ }))
@@ -32,11 +33,14 @@ describe('TakeSpot', () => {
 
   it('redoes the line at the spot and lists its takes', () => {
     const props = setup()
-    fireEvent.click(screen.getByRole('button', { name: /Redo just “second line”/ }))
-    expect(props.onRedoLine).toHaveBeenCalledWith(1)
     fireEvent.click(screen.getByRole('button', { name: 'Use take 1' }))
     expect(props.onChooseTake).toHaveBeenCalledWith(1, 't1')
+    // Tapping a take keeps the card open, so you can compare takes.
+    expect(props.onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /More options/ }))
     fireEvent.click(screen.getByRole('button', { name: /All takes for Verse 1/ }))
     expect(props.onAllTakes).toHaveBeenCalledWith(1)
+    fireEvent.click(screen.getByRole('button', { name: /Sing this line again/ }))
+    expect(props.onRedoLine).toHaveBeenCalledWith(1)
   })
 })
