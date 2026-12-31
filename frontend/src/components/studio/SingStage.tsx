@@ -284,7 +284,7 @@ export function SingStage(props: SingStageProps) {
             <Slider label="My voice lands late by" value={project.latencyMs} min={0} max={400} step={5} display={`${project.latencyMs} ms`} onChange={props.onLatency} hint="Raise it if your takes sound behind the band. Applies to new takes." />
           </div>
         )}
-          {panel === 'transcript' && <VocalTranscriptPanel duration={duration} disabled={recording || Boolean(busy)} canRestore={Boolean(project.sing?.lyricBackup)} onTranscribe={props.onTranscribe} onApply={props.onApplyTranscript} onRestore={props.onRestoreTranscript} onPlayFrom={props.onPreviewGuide} />}
+          {panel === 'transcript' && <VocalTranscriptPanel existingWords={project.lyrics?.text ?? ''} duration={duration} disabled={recording || Boolean(busy)} canRestore={Boolean(project.sing?.lyricBackup)} onTranscribe={props.onTranscribe} onApply={props.onApplyTranscript} onRestore={props.onRestoreTranscript} onPlayFrom={props.onPreviewGuide} />}
           {panel === 'key' && !recording && <KeyPanel project={project} busy={Boolean(busy)} onKey={props.onKey} onFreshCopy={props.onFreshCopy} />}
           {panel === 'timing' && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createProject, emptyLyrics } from './project'
-import { applyVocalTranscript, splitTranscriptSegments, restoreVocalTranscript, transcriptLines, validTranscript } from './vocalTranscript'
+import { applyVocalTranscript, matchExistingLyrics, splitTranscriptSegments, restoreVocalTranscript, transcriptLines, validTranscript } from './vocalTranscript'
 
 describe('vocal transcript review', () => {
   it('maps timed chunks into song time and drops invalid or duplicate timestamps', () => {
@@ -22,11 +22,26 @@ describe('vocal transcript review', () => {
     expect(lines[1].timestamp[0]).toBeGreaterThan(1)
     expect(lines[2].timestamp).toEqual([8, 10])
   })
+  it('aligns existing lines to recognized words and rejects unrelated text', () => {
+    const heard = [{ text: 'The city sleeps', start: 4 }, { text: 'Machines remain', start: 8 }]
+    const match = matchExistingLyrics('The city sleeps\nMachines remain', heard, 15)
+    expect(match?.coverage).toBe(1)
+    expect(match?.lines.map(line => line.text)).toEqual(['The city sleeps', 'Machines remain'])
+    expect(match?.lines[1].start).toBeCloseTo(8, 1)
+    expect(matchExistingLyrics('Unrelated words here', heard, 15)).toBeUndefined()
+  })
   it('requires ordered, nonempty lines within the song', () => {
     expect(validTranscript([{ text: 'a', start: 2 }, { text: 'b', start: 2 }], 10)).toBe(false)
     expect(validTranscript([{ text: '', start: 1 }], 10)).toBe(false)
     expect(validTranscript([{ text: 'a', start: NaN }], 10)).toBe(false)
     expect(validTranscript([{ text: 'a', start: 10 }], 10)).toBe(false)
+  })
+  it('keeps section headers when only the timing changes', () => {
+    const base = createProject('darkwave')
+    const original = { ...base, lyrics: { ...emptyLyrics(), text: '[Verse]\nFirst line' }, sing: {} }
+    const result = applyVocalTranscript(original, [{ text: 'First line', start: 3 }], 10)
+    expect(result.lyrics?.text).toBe(original.lyrics.text)
+    expect(result.lyrics?.times).toEqual([3])
   })
   it('preserves clips and restores the original guide and selections', () => {
     const base = createProject('darkwave')

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { validTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
+import { matchExistingLyrics, validTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
 
 interface Props {
   duration: number
+  existingWords: string
   disabled: boolean
   canRestore: boolean
   onTranscribe: (status: (message: string) => void, signal: AbortSignal) => Promise<TranscriptLine[]>
@@ -12,10 +13,12 @@ interface Props {
 }
 
 /** Model output is always reviewed before it can replace the guide. */
-export function VocalTranscriptPanel({ duration, disabled, canRestore, onTranscribe, onApply, onRestore, onPlayFrom }: Props) {
+export function VocalTranscriptPanel({ duration, existingWords, disabled, canRestore, onTranscribe, onApply, onRestore, onPlayFrom }: Props) {
   const [lines, setLines] = useState<TranscriptLine[]>([])
   const [status, setStatus] = useState<string>()
   const [error, setError] = useState<string>()
+  const [recognized, setRecognized] = useState<TranscriptLine[]>([])
+  const [matchNote, setMatchNote] = useState<string>()
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
   const start = async () => {
@@ -24,7 +27,7 @@ export function VocalTranscriptPanel({ duration, disabled, canRestore, onTranscr
     setError(undefined); setStatus('Preparing the isolated vocal…')
     try {
       const result = await onTranscribe(setStatus, current.signal)
-      if (!current.signal.aborted) setLines(result)
+      if (!current.signal.aborted) { setLines(result); setRecognized(result); setMatchNote(undefined) }
     } catch (reason) {
       if (!current.signal.aborted) setError(reason instanceof Error ? reason.message : 'Transcription failed.')
     } finally {
@@ -45,6 +48,16 @@ export function VocalTranscriptPanel({ duration, disabled, canRestore, onTranscr
       {error && <p role="alert" className="text-sm text-amber-400">{error}</p>}
       {lines.length > 0 && <>
         <p className="text-sm text-foreground/70">Edit the words and start times below. Play from a line to hear the AI guide. Use the transport to stop playback. Remove any words the model invented during instrumental breaks.</p>
+        {existingWords.trim() && <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-outline" onClick={() => {
+            const match = matchExistingLyrics(existingWords, recognized, duration)
+            if (!match) { setMatchNote('Too few words matched. Review the recognized lines manually.'); return }
+            setLines(match.lines)
+            setMatchNote(`Matched ${Math.round(match.coverage * 100)}% of existing words. Check the estimated times and any changed words.`)
+          }}>Align existing lyrics</button>
+          <button type="button" className="btn-outline" onClick={() => { setLines(recognized); setMatchNote(undefined) }}>Show recognized words</button>
+          {matchNote && <span role="status" className="text-sm text-foreground/70">{matchNote}</span>}
+        </div>}
         <div className="max-h-96 space-y-2 overflow-y-auto">
           {lines.map((line, index) => <div key={index} className="flex flex-wrap items-center gap-2 rounded-xl border border-foreground/15 p-2">
             <button type="button" className="btn-outline" disabled={disabled} onClick={() => onPlayFrom(line.start)} aria-label={`Play from line ${index + 1}`}>▶</button>
