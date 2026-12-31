@@ -34,7 +34,8 @@ export function stepInKey(midi: number, steps: number, root: number, scale: Scal
   for (let i = 0; i < degrees.length; i++) if (degrees[i] <= pc) index = i
   const target = index + steps
   const octave = Math.floor(target / degrees.length)
-  return midi + degrees[mod(target, degrees.length)] + octave * 12 - degrees[index]
+  // From the scale note at or below, so a passing note outside the key still gets a harmony inside it.
+  return midi - (pc - degrees[index]) + degrees[mod(target, degrees.length)] + octave * 12 - degrees[index]
 }
 
 /** A harmony line for the melody. Same timing; each note moved in the key. */

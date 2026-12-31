@@ -54,7 +54,7 @@ describe('going back to Suno', () => {
     const pack = await sunoPack('Niebla', await openSources([zip()]), async () => new Blob([wav(2)]), quiet)
     const note = new TextDecoder().decode(unzipSync(new Uint8Array(await pack.arrayBuffer()))['Read me first.txt'])
     expect(note).toContain('add only your vocal')
-    expect(note).toContain('5. Line up the left edge of every clip')
+    expect(note).toContain('6. Line up the left edge of every clip')
   })
   it('says so when there are no stems', async () => {
     expect(sortForSuno(await openSources([new File([wav()], 'Niebla - With Vocals.wav')])).stems).toEqual([])

@@ -8,6 +8,7 @@ export const BACK_TO_SUNO: readonly { do: string; why: string }[] = [
   { do: 'In Suno Studio, open the project menu at the top left, choose New Project, then Empty Project.', why: 'Edit in Studio can open a different version of the song from the one you sang over.' },
   { do: 'Open Library at the top right, find the song you sang over and turn on Stems.', why: 'Suno makes two versions of every song, and their stems don’t line up with each other. Use the one as long as your vocal. Not sure? Check a stem below.' },
   { do: 'Drag each stem into the empty space under the last track, so each gets its own track starting at bar 1.', why: 'Vocals is the AI singer and Backing Vocals the AI choir. On their own tracks you can mute or unmute them.' },
+  { do: 'Mute the track called Vocals. That’s the AI singer.', why: 'Leave Backing Vocals on if you want the AI choir with you.' },
   { do: 'Drag your vocal file under the last track too.', why: 'If Suno asks about uploads, read it and agree if the vocal is yours.' },
   { do: 'Line up the left edge of every clip at bar 1, then check that the right edges line up too.', why: 'Studio snaps to a coarse grid, so zoom in to place a clip exactly. If your vocal looks longer or shorter, open its clip settings and turn stretch off. The file is exactly as long as the song.' },
 ]
