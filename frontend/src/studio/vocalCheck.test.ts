@@ -95,6 +95,12 @@ describe('parseVocalAsk', () => {
     ['match the original singer', { kind: 'match' }],
     ['can you mimic the original vocal effects', { kind: 'match' }],
     ['make me sound like the AI', { kind: 'match' }],
+    ['match my vocal effects to the AI guide', { kind: 'finish', amount: 'singer' }],
+    ['make my takes sound like the AI singer', { kind: 'finish', amount: 'singer' }],
+    ['copy the AI singer\'s effects onto my vocal', { kind: 'finish', amount: 'singer' }],
+    ['use the guide vocal\'s reverb on me', { kind: 'finish', amount: 'singer' }],
+    ['can you make my vocals sound like the AI singer?', { kind: 'finish', amount: 'singer' }],
+    ['match my takes to the ai singers effects', { kind: 'finish', amount: 'singer' }],
     ['how do I fix latency?', undefined],
     ['play', undefined],
   ])('%s', (text, ask) => {
