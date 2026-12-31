@@ -55,6 +55,8 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   getPitch: () => number | undefined
   onTogglePlay: () => void
   onToggleRecord: () => void
+  /** Records from `from`, stopping by itself at `to` when given. */
+  onRecordRange: (from: number, to?: number) => void
   onRestartRecord: () => void
   onSeek: (seconds: number) => void
   onPlayFrom: (seconds: number) => void
@@ -131,6 +133,9 @@ export function SingStage(props: SingStageProps) {
   /** A spot clicked on your take in the song map. */
   const [spot, setSpot] = useState<Spot>()
   const closeSpot = useCallback(() => setSpot(undefined), [])
+  /** Where a redo punches in and out, shown on the song map while it records. */
+  const [punch, setPunch] = useState<{ from: number; to?: number }>()
+  useEffect(() => { if (!recording) setPunch(undefined) }, [recording])
   const lineAsk = props.lineAsk
   useEffect(() => {
     if (!lineAsk) return
@@ -389,8 +394,8 @@ export function SingStage(props: SingStageProps) {
         const index = parts.findIndex((part) => spot.at >= part.time - 0.05 && spot.at < part.end - 0.05)
         return (
           <TakeSpot spot={spot} voice={voice} lines={lines} windows={windows} busy={Boolean(busy)} onClose={closeSpot}
-            part={index >= 0 ? { name: parts[index].name, time: parts[index].time, index } : undefined}
-            onRecordFrom={(at) => { setPanel(undefined); onSeek(at); props.onToggleRecord() }}
+            part={index >= 0 ? { name: parts[index].name, time: parts[index].time, end: parts[index].end, index } : undefined}
+            onRecord={(from, to) => { setPanel(undefined); setPunch({ from, to }); props.onRecordRange(from, to) }}
             onRedoLine={(line) => props.onRedoLine(line)} onPreviewTake={props.onPreviewTake} onChooseTake={props.onChooseTake} onAllTakes={openPart} />
         )
       })()}
@@ -413,6 +418,9 @@ export function SingStage(props: SingStageProps) {
                 style={{ backgroundColor: takeColor(number), left: `${(clip.start / duration) * 100}%`, width: `${Math.max(0.6, Math.min(100, (length / duration) * 100))}%` }} />
             )
           })}
+          {punch && duration > 0 && (
+            <span aria-hidden className="pointer-events-none absolute -inset-y-1 z-20 rounded-md border-2 border-red-500 bg-red-500/20" style={{ left: `${(punch.from / duration) * 100}%`, width: `${(((punch.to ?? duration) - punch.from) / duration) * 100}%` }} />
+          )}
           {spot && duration > 0 && <span aria-hidden className="pointer-events-none absolute -inset-y-2 z-20 w-0.5 -translate-x-1/2 bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.9)]" style={{ left: `${(spot.at / duration) * 100}%` }} />}
         </SongMap>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 pr-14">

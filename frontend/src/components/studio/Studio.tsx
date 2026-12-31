@@ -1300,6 +1300,14 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     stopAt.current = { at: window.to + 0.6, armed: false }
     void record()
   }, [record, seek, songLines])
+  /** Punch in at `from` and, given `to`, punch out there by stopping on its own. What's after stays. */
+  const recordRange = useCallback((from: number, to?: number) => {
+    if (engineRef.current?.isRecording) return
+    seek(Math.max(0, from))
+    onlyLine.current = undefined
+    stopAt.current = to !== undefined && to > from ? { at: to + 0.3, armed: false } : undefined
+    void record()
+  }, [record, seek])
   const playLine = useCallback((line: number) => {
     const window = songLines().windows[line]
     if (!window) return
@@ -1904,6 +1912,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onBest={() => void pickBest()}
             onDropTakes={dropTakes}
             onRedoLine={redoLine}
+            onRecordRange={recordRange}
             onPlayLine={playLine}
             onLineWords={changeWords}
             onFinish={(amount) => void handleVocal({ kind: 'finish', amount })}

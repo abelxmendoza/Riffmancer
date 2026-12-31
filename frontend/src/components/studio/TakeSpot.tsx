@@ -17,9 +17,10 @@ interface TakeSpotProps {
   lines: { text: string; section: string }[]
   windows: LineWindow[]
   /** The part of the song the spot is in, with where it starts. */
-  part?: { name: string; time: number; index: number }
+  part?: { name: string; time: number; end: number; index: number }
   busy: boolean
-  onRecordFrom: (at: number) => void
+  /** Punch in at `from`; punch out at `to` (stops by itself), or keep going when it's missing. */
+  onRecord: (from: number, to?: number) => void
   onRedoLine: (line: number) => void
   onPreviewTake: (line: number, takeId: string) => void
   onChooseTake: (line: number, takeId: string) => void
@@ -31,7 +32,7 @@ const row = 'flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-
 const chip = 'rounded-full px-2.5 py-1 text-xs font-bold text-foreground/75 hover:bg-foreground/15 hover:text-foreground disabled:opacity-40'
 
 /** Click a spot on your take in the song map: redo from there, or pick another take for that line. */
-export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecordFrom, onRedoLine, onPreviewTake, onChooseTake, onAllTakes, onClose }: TakeSpotProps) {
+export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecord, onRedoLine, onPreviewTake, onChooseTake, onAllTakes, onClose }: TakeSpotProps) {
   const box = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState({ left: spot.x, top: spot.y })
   useLayoutEffect(() => {
@@ -65,13 +66,14 @@ export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecordFrom
         <p className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">{clock(spot.at)}{part ? ` · ${part.name}` : ''}{playingNumber >= 0 ? ` · Take ${playingNumber + 1}` : ''}</p>
         <button type="button" onClick={onClose} aria-label="Close" className="grid h-7 w-7 place-items-center rounded-full text-foreground/50 hover:bg-foreground/10 hover:text-foreground">✕</button>
       </div>
-      <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecordFrom(spot.at))}>
-        <span aria-hidden className="h-3 w-3 rounded-full bg-red-500" />Record from here
-        <span className="ml-auto text-xs font-normal text-foreground/55">replaces what follows</span>
-      </button>
+      {part && spot.at < part.end - 0.5 && (
+        <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(spot.at, part.end))}>
+          <span aria-hidden className="h-3 w-3 rounded-full bg-red-500" /><span className="min-w-0 flex-1">Redo from here to the end of {part.name}<span className="block text-xs font-normal text-foreground/55">Stops by itself at {clock(part.end)}. What comes after stays.</span></span>
+        </button>
+      )}
       {part && Math.abs(part.time - spot.at) > 0.5 && (
-        <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecordFrom(part.time))}>
-          <span aria-hidden className="h-3 w-3 rounded-full border-2 border-red-500" />Record from the start of {part.name}
+        <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(part.time, part.end))}>
+          <span aria-hidden className="h-3 w-3 rounded-full border-2 border-red-500" />Redo all of {part.name}
         </button>
       )}
       {line >= 0 && (
@@ -99,6 +101,9 @@ export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecordFrom
           </ul>
         </div>
       )}
+      <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(spot.at))}>
+        <span aria-hidden className="h-3 w-3 rounded-full bg-red-500/40" /><span className="min-w-0 flex-1">Keep recording from here<span className="block text-xs font-normal text-foreground/55">Until you press Stop. Only the lines you sing change.</span></span>
+      </button>
       {part && <button type="button" className={`${row} mt-1 text-primary`} onClick={() => go(() => onAllTakes(part.index))}>All takes for {part.name} →</button>}
     </div>
   )
