@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (!messages) return json({ error: 'The last message must come from the player.' }, 400)
 
   const context = body.context && typeof body.context === 'object'
-    ? `Current Riffmancer state (for reference only — only recommend real preset names listed in availablePresets): ${JSON.stringify(body.context).slice(0, 900)}`
+    ? `Current Riffmancer state (for reference only — only recommend real preset names listed in availablePresets): ${JSON.stringify(body.context).slice(0, 2400)}\nWhat the player sees right now is in on_screen. "This line", "here" and "this song" mean line_card_open, then lyric_on_screen, then the song there. Earlier messages about other songs were left out on purpose.`
     : ''
 
   const client = new Anthropic()

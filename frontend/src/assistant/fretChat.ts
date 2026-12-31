@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { VocalAsk } from '../studio/vocalCheck'
 import type { SongStory } from '../song/spec'
+import type { StudioAction } from './bus'
+import type { Hands } from './hands'
 
 /**
  * One conversation with Fret for the whole app. Every page shows the same messages, so a chat
@@ -28,6 +30,10 @@ export type MessageAction =
   | { kind: 'myVocal'; label: string }
   /** Show every job for a recording (the Add audio dialog). */
   | { kind: 'audioMore'; label: string }
+  /** The person's answer to "can I use the app for you?", then the request it was about, sent again. */
+  | { kind: 'hands'; label: string; hands: Hands; text: string }
+  /** Do one Studio action Fret pointed at (only plain ones, so it survives a reload). */
+  | { kind: 'studio'; label: string; action: StudioAction }
 
 export interface FretMessage {
   id: number
@@ -47,6 +53,8 @@ export interface FretMessage {
   peek?: boolean
   /** Set once an action was used, so the buttons show what happened. */
   done?: string
+  /** The song or page this was said about (see assistant/screen.ts). Other songs' chats fold away. */
+  scope?: string
 }
 
 const KEY = 'riffmancer.fret.messages'
@@ -86,15 +94,30 @@ export function newMessageId(): number {
   return nextId
 }
 
+/** The song or page on screen now. New messages are stamped with it. */
+let activeScope = ''
+export const getChatScope = () => activeScope
+export function setChatScope(scope: string) {
+  if (scope === activeScope) return
+  activeScope = scope
+  listeners.forEach((listener) => listener())
+}
+/** Messages about what's on screen now, and the ones about other songs and pages. */
+export function splitByScope(all: FretMessage[], scope: string = activeScope): { here: FretMessage[]; earlier: FretMessage[] } {
+  const here: FretMessage[] = [], earlier: FretMessage[] = []
+  for (const message of all) (message.scope === scope ? here : earlier).push(message)
+  return { here, earlier }
+}
+
 export function addUser(text: string): FretMessage {
-  const message: FretMessage = { id: newMessageId(), from: 'user', text }
+  const message: FretMessage = { id: newMessageId(), from: 'user', text, scope: activeScope }
   setMessages((current) => [...current, message])
   return message
 }
 
 export function addBot(text: string, extra: Partial<FretMessage> = {}): number {
   const id = newMessageId()
-  setMessages((current) => [...current, { id, from: 'bot', text, ...extra }])
+  setMessages((current) => [...current, { id, from: 'bot', text, scope: activeScope, ...extra }])
   return id
 }
 
@@ -105,11 +128,12 @@ export function markDone(id: number, done: string) {
 }
 
 export function resolveMessage(id: number, text: string, extra: Partial<FretMessage> = {}) {
-  setMessages((current) => current.map((message) => (message.id === id ? { id, from: 'bot', text, ...extra } : message)))
+  setMessages((current) => current.map((message) => (message.id === id ? { id, from: 'bot', text, scope: message.scope, ...extra } : message)))
 }
 
+/** "New chat": forgets what was said about the song or page on screen. Other songs' chats stay. */
 export function clearMessages() {
-  setMessages([])
+  setMessages((current) => current.filter((message) => message.scope !== activeScope))
 }
 
 function subscribe(listener: () => void) {
@@ -121,7 +145,10 @@ export function useFretMessages(): FretMessage[] {
   return useSyncExternalStore(subscribe, getMessages, getMessages)
 }
 
-/** The conversation as role/text pairs, for the live AI. */
+/** How much of the chat about this song the live AI gets. Older turns only muddle it. */
+const LIVE_TURNS = 16
+
+/** The conversation about what's on screen now, as role/text pairs, for the live AI. */
 export function historyForLive(): { role: 'user' | 'assistant'; text: string }[] {
-  return messages.filter((message) => !message.pending).map((message) => ({ role: message.from === 'user' ? 'user' : 'assistant', text: message.text }))
+  return splitByScope(messages).here.filter((message) => !message.pending).slice(-LIVE_TURNS).map((message) => ({ role: message.from === 'user' ? 'user' : 'assistant', text: message.text }))
 }

@@ -17,7 +17,6 @@ import type { FoundWords } from '../../studio/findWords'
 import { AddWords } from './AddWords'
 import { openDaws } from '../../lib/daws'
 import { openMixCheck } from '../../mix/tracks'
-import { takeColor } from './takeColors'
 import { FinishPanel, type Compare } from './FinishPanel'
 import type { FinishAmount } from '../../studio/finish/finish'
 import { keyWords } from '../../studio/songKey'
@@ -29,6 +28,7 @@ import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
 import { VocalTranscriptPanel } from './VocalTranscriptPanel'
 import { FullLyrics } from './FullLyrics'
+import { publishScreenNote } from '../../assistant/bus'
 import { ChorusClonePanel } from './ChorusClonePanel'
 import type { ChorusPreview, ChorusRegion, ChorusSource } from '../../studio/chorusClone'
 import type { TranscriptLine } from '../../studio/vocalTranscript'
@@ -205,6 +205,8 @@ export function SingStage(props: SingStageProps) {
   const duration = useMemo(() => projectDuration(project), [project])
   const notes = project.sing?.notes
   const windows = useMemo(() => lineWindows(times, notes, duration), [times, notes, duration])
+  /** The line whose card is open, lit up on the map. */
+  const spotLine = spot ? windows.findIndex((window) => spot.at >= window.from - 0.3 && spot.at < window.to + 0.3) : -1
 
   let current = -1
   while (current + 1 < times.length && times[current + 1] <= seconds + 0.02) current++
@@ -289,6 +291,17 @@ export function SingStage(props: SingStageProps) {
 
   const sections = lines.flatMap((line, index) => (index === 0 || line.section !== lines[index - 1].section ? [{ name: line.section.split(/\s[–-]\s/)[0], index }] : []))
   const parts = sections.map((section, index) => ({ name: section.name, time: times[section.index], end: times[sections[index + 1]?.index] ?? duration }))
+  // Fret reads this, so "this line" and "here" mean what's on the screen.
+  const cardPart = spot ? parts.find((part) => spot.at >= part.time - 0.05 && spot.at < part.end - 0.05)?.name : undefined
+  useEffect(() => {
+    const names: Record<string, string> = { timing: 'Lyric timing', key: 'Key', sound: 'Voice sound', mic: 'Mic check', lines: 'My takes', finish: 'Finish', transcript: 'Correct the words', lyrics: 'Full lyrics', chorus: 'Clone chorus' }
+    publishScreenNote({
+      ...(panel && { panel: names[panel] ?? panel }),
+      ...(lines[shown]?.text && { showing: lines[shown].text }),
+      ...(spot && spotLine >= 0 && lines[spotLine] && { card: { line: lines[spotLine].text, at: Math.round(spot.at * 10) / 10, ...(cardPart && { part: cardPart }) } }),
+    })
+  }, [panel, shown, lines, spot, spotLine, cardPart])
+  useEffect(() => () => publishScreenNote({}), [])
   if (parts.length && parts[0].time > 4) parts.unshift({ name: 'Intro', time: 0, end: parts[0].time })
   useCalm(playing || recording)
   const takes = voice?.clips ?? []
@@ -523,29 +536,31 @@ export function SingStage(props: SingStageProps) {
           <TakeSpot spot={spot} voice={voice} lines={lines} windows={windows} busy={Boolean(busy)} onClose={closeSpot}
             part={index >= 0 ? { name: parts[index].name, time: parts[index].time, end: parts[index].end, index } : undefined}
             onRecord={(from, to) => { setPanel(undefined); setPunch({ from, to }); props.onRecordRange(from, to) }}
-            onRedoLine={(line) => props.onRedoLine(line)} onPreviewTake={props.onPreviewTake} onChooseTake={props.onChooseTake} onAllTakes={openPart} />
+            onRedoLine={(line) => props.onRedoLine(line)} onPlayLine={props.onPlayLine} onPreviewTake={props.onPreviewTake} onChooseTake={props.onChooseTake} onAllTakes={openPart} />
         )
       })()}
       {/* Transport */}
       <Dock label="Song controls" sheet={open}>
         <SongMap seconds={seconds} duration={duration} sections={parts} shape={props.shape} disabled={recording} onSection={lines.length ? openPart : undefined} onSeek={(time) => onSeek(parts.some((part) => part.time === time) ? Math.max(0, time - LEAD_IN) : time)}>
-          {/* One bar per line you've sung, in the colour of that line's take that plays. */}
+          {/* One quiet bar per line you've sung. Which take plays shows in the line's card, not here. */}
           {duration > 0 && voice && windows.map((window, line) => {
             const own = takesOfLine(passes, line, window)
             const playingId = own.length ? playingTake(voice.clips, window) : undefined
             const number = own.findIndex((take) => take.pass.take.id === playingId)
             if (number < 0) return null
+            const picked = spotLine === line
             return (
-              <button key={line} type="button" disabled={recording} aria-label={`“${lines[line]?.text ?? ''}”, take ${number + 1} of ${own.length}: redo it or pick another take`}
-                title={`Take ${number + 1} of ${own.length}. Click to redo this line or pick another take`}
+              <button key={line} type="button" disabled={recording} data-testid="sung-line" aria-label={`Play “${lines[line]?.text ?? ''}” (take ${number + 1} of ${own.length}), and redo it or pick another take`}
+                title={`“${lines[line]?.text ?? ''}”: click to hear it`}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={(event) => {
                   const rect = (event.currentTarget.parentElement as HTMLElement).getBoundingClientRect()
                   const x = event.clientX || event.currentTarget.getBoundingClientRect().left + 8
-                  setSpot({ at: Math.max(0, Math.min(duration, ((x - rect.left) / rect.width) * duration)), x, y: rect.top })
+                  setSpot({ at: Math.max(window.from, Math.min(window.to, ((x - rect.left) / rect.width) * duration)), x, y: rect.top })
+                  if (!busy) props.onPlayLine(line)
                 }}
-                className="absolute -top-2 z-10 h-3.5 cursor-pointer rounded-full ring-1 ring-black/40 transition-[height,top] hover:-top-2.5 hover:h-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
-                style={{ backgroundColor: takeColor(number), left: `${(window.from / duration) * 100}%`, width: `${Math.max(0.6, ((window.to - window.from) / duration) * 100)}%` }} />
+                className={`absolute z-10 cursor-pointer rounded-full transition-[height,top,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default ${picked ? '-top-2 h-3 bg-foreground' : '-top-1.5 h-2 bg-primary/70 hover:-top-2 hover:h-3 hover:bg-primary'}`}
+                style={{ left: `${(window.from / duration) * 100}%`, width: `max(4px, calc(${Math.max(0.3, ((window.to - window.from) / duration) * 100)}% - 2px))` }} />
             )
           })}
           {punch && duration > 0 && (

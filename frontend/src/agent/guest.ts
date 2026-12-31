@@ -89,5 +89,24 @@ export function guestTaps(x: number, y: number) {
   set({ at: { x, y }, taps: state.taps + 1 })
 }
 
+/** How long Fret stays at the button after pressing it. */
+const FRET_STAYS = 2500
+
+/**
+ * Fret himself, working the app for the person: he goes to the button and says what he's doing.
+ * Resolves once he's there, so the press happens where they can see it. Pressing Stop ends it.
+ */
+export function fretGoes(say: string, find?: RegExp): Promise<void> {
+  clearTimeout(leaving)
+  set({ on: true, name: 'Fret', doing: say, working: true, stopped: false })
+  const at = spot(find)
+  if (at) set({ at, taps: state.taps + 1 })
+  leaving = setTimeout(() => {
+    set({ working: false })
+    leaving = setTimeout(() => { if (state.name === 'Fret' && !jobs) set({ on: false, at: undefined }) }, FRET_STAYS)
+  }, FRET_STAYS)
+  return new Promise((done) => setTimeout(done, at ? 450 : 0))
+}
+
 export function stopGuest() { clearTimeout(leaving); set({ stopped: true, on: true }) }
 export function resumeGuest() { clearTimeout(leaving); set({ stopped: false, on: false, at: undefined }) }

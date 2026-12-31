@@ -2061,6 +2061,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       case 'newSong': void stopRef.current(); setView('sing'); setHanded(undefined); setSettingUp(true); break
       case 'singFiles': setHanded(action.files); setView('sing'); setSettingUp(true); break
       case 'play': void play(); break
+      case 'playLine': playLine(action.line); break
       case 'stop': void stop(); break
       case 'record': if (action.on) void record(); else void stopRecordingRef.current(); break
       case 'genre': update((current) => setGenre(current, action.id)); break
@@ -2105,7 +2106,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         break
       }
     }
-  }, [addMyVocal, addTrack, applyToSelected, exportAudio, handleVocal, muteVocals, pickPresetsNow, play, record, selectedTrackId, setTune, editClip, stop, update])
+  }, [addMyVocal, addTrack, applyToSelected, exportAudio, handleVocal, muteVocals, pickPresetsNow, play, playLine, record, selectedTrackId, setTune, editClip, stop, update])
 
   // Fret's actions wait until the saved session has loaded, so they aren't overwritten by it.
   useEffect(() => (loaded ? registerStudioHandler(handleAction) : undefined), [handleAction, loaded])
@@ -2306,6 +2307,10 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       takes: track ? passesOf(track).length : 0,
       finish: track?.finish ? (finishFits(track) ? track.finish.amount : 'out of date') : undefined,
       playing, recording, busy, error, notice,
+      projectId: project.id, mode: view === 'sing' ? 'sing' : 'full',
+      position: Math.round((engineRef.current?.playing ? engineRef.current.position : playheadRef.current) * 10) / 10,
+      duration: Math.round(songLength * 10) / 10,
+      tracks: project.tracks.map((item) => ({ name: item.name, kind: item.kind, ...(item.group && { group: item.group }), ...(item.mute && { muted: true }) })),
     }
   }
   useEffect(() => registerStudioView(() => viewForAgents.current()), [])

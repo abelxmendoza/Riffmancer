@@ -71,6 +71,8 @@ export function askFret(text: string) {
 /** Things the assistant can do in the Studio (vocal recording workspace). */
 export type StudioAction =
   | { type: 'play' }
+  /** Plays one lyric line (counted from 0) with a short run-up, then stops. */
+  | { type: 'playLine'; line: number }
   | { type: 'stop' }
   | { type: 'record'; on: boolean }
   | { type: 'genre'; id: string }
@@ -142,7 +144,28 @@ export interface StudioView {
   busy?: string
   error?: string
   notice?: string
+  /** Which song this is, so a chat about it stays with it. */
+  projectId?: string
+  /** Sing mode or the full multitrack Studio. */
+  mode?: 'sing' | 'full'
+  /** Where the playhead is, and how long the song is, in seconds. */
+  position?: number
+  duration?: number
+  /** Track names, with their group and whether they're muted. */
+  tracks?: { name: string; kind: string; group?: string; muted?: boolean }[]
 }
+
+/** What the person has open on the Sing screen right now: a panel, a line's card. */
+export interface ScreenNote {
+  panel?: string
+  /** The lyric line big on the screen. */
+  showing?: string
+  /** The line whose card is open on the song map. */
+  card?: { line: string; at: number; part?: string }
+}
+let screenNote: ScreenNote = {}
+export const readScreenNote = () => screenNote
+export function publishScreenNote(note: ScreenNote) { screenNote = note }
 
 let studioView: (() => StudioView) | undefined
 export const readStudioView = () => studioView?.()
