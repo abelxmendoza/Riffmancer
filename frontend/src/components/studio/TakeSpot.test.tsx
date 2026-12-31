@@ -13,7 +13,7 @@ function setup() {
   const voice = project.tracks.find((track) => track.id === vocal.id)!
   const props = { onRecordFrom: vi.fn(), onRedoLine: vi.fn(), onPreviewTake: vi.fn(), onChooseTake: vi.fn(), onAllTakes: vi.fn(), onClose: vi.fn() }
   render(<TakeSpot spot={{ at: 6, x: 200, y: 600 }} voice={voice} lines={[{ text: 'first line', section: 'Verse 1' }, { text: 'second line', section: 'Verse 1' }]}
-    windows={[{ from: 2, to: 5 }, { from: 5.5, to: 9 }]} part={{ name: 'Verse 1', time: 2, index: 1 }} busy={false} {...props} />)
+    windows={[{ start: 1.5, end: 5.25, from: 2, to: 5 }, { start: 5.25, end: 10, from: 5.5, to: 9 }]} part={{ name: 'Verse 1', time: 2, index: 1 }} busy={false} {...props} />)
   return props
 }
 

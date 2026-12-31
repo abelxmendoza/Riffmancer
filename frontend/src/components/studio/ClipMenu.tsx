@@ -43,12 +43,13 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuP
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }
     window.addEventListener('pointerdown', away, true)
     window.addEventListener('keydown', key, true)
-    window.addEventListener('scroll', onClose, true)
+    const scrolled = (event: Event) => { if (!box.current?.contains(event.target as Node)) onClose() }
+    window.addEventListener('scroll', scrolled, true)
     window.addEventListener('blur', onClose)
     return () => {
       window.removeEventListener('pointerdown', away, true)
       window.removeEventListener('keydown', key, true)
-      window.removeEventListener('scroll', onClose, true)
+      window.removeEventListener('scroll', scrolled, true)
       window.removeEventListener('blur', onClose)
     }
   }, [onClose])
@@ -62,7 +63,7 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuP
   }
   return (
     <div ref={box} role="menu" aria-label={`${track.name} clip`} onKeyDown={arrows} onContextMenu={(event) => event.preventDefault()}
-      className="fixed z-[70] w-64 rounded-2xl border border-foreground/15 bg-surface p-1.5 shadow-2xl" style={place}>
+      className="fixed z-[70] max-h-[calc(100dvh-16px)] w-64 overflow-y-auto overscroll-contain rounded-2xl border border-foreground/15 bg-surface p-1.5 shadow-2xl" style={place}>
       <p className="px-3 pb-1 pt-1.5 text-xs font-bold uppercase tracking-wider text-foreground/50">{clip.takes.length > 1 ? `Takes (${clip.takes.length})` : 'Take'}</p>
       {clip.takes.map((take, index) => (
         <button key={take.id} type="button" role="menuitemradio" aria-checked={take.id === active.id} className={item} onClick={() => run({ type: 'useTake', takeId: take.id })}>

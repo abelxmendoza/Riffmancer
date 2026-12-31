@@ -360,7 +360,7 @@ export function SingStage(props: SingStageProps) {
           <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
             {takes.length > 0 && <button type="button" onClick={() => props.onRedoLine(shown)} disabled={Boolean(busy)} className={small}>Sing this line again</button>}
             {takes.length > 0 && <button type="button" onClick={() => openLine(shown)} className={small}>Takes of this line</button>}
-            <button type="button" onClick={() => { if (playing) props.onTogglePlay(); setPanel('lines'); setEditing(shown) }} className={small}>Change the words</button>
+            <button type="button" onClick={() => { if (playing) props.onTogglePlay(); setFocus(undefined); setPanel('lines'); setEditing(shown) }} className={small}>Change the words</button>
           </div>
         )}
       </div>

@@ -1090,7 +1090,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   /** The right-click menu on a clip in the Full Studio. */
   const onClipAction = (trackId: string, clipId: string, action: ClipAction) => {
     const clip = projectRef.current.tracks.find((track) => track.id === trackId)?.clips.find((candidate) => candidate.id === clipId)
-    if (!clip) return
+    // A take is being recorded: playing, splitting or deleting now would break it.
+    if (!clip || engineRef.current?.isRecording) return
     switch (action.type) {
       case 'useTake': update((current) => setActiveTake(current, trackId, clipId, action.takeId)); break
       case 'play': seek(action.at); void play(); break
@@ -2017,7 +2018,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         onTrimClip={(trackId, clipId, edges) => update((current) => trimClip(current, trackId, clipId, edges))}
         onTrack={onTrack}
         onRemoveTrack={onRemoveTrack}
-        onClipAction={onClipAction}
+        onClipAction={recording ? undefined : onClipAction}
       />
       <div className="flex flex-wrap items-center gap-2">
         <VisualSelect art="vocal" value={addRole} onChange={(event) => setAddRole(event.target.value as VocalRole)} aria-label="New track type" className="rounded-full border border-foreground/15 bg-background px-3 py-2 text-xs font-bold text-foreground">
