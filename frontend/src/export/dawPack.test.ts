@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { generateSong } from '../song/generate'
 import { totalBars } from '../song/spec'
 import {
-  assembleDawPack, buildMidiFile, dawPackReadme, GM_DRUM_NOTES, MIDI_PPQ,
+  addAudacityFiles, assembleDawPack, audacityLabels, audacityLof, barToSeconds, buildMidiFile, dawPackReadme, GM_DRUM_NOTES, MIDI_PPQ,
   songGenreMeta, songKeyLabel, songMidiTracks, songSectionsMeta, DAW_NAMES,
 } from './dawPack'
 
@@ -82,5 +82,30 @@ describe('DAW export pack', () => {
     expect(Object.keys(files).sort()).toEqual(['README.txt', 'midi/all-parts.mid', 'stems/01-drums.wav', 'stems/02-bass.wav'])
     expect(files['stems/01-drums.wav'].length).toBe(files['stems/02-bass.wav'].length)
     expect(new TextDecoder().decode(files['README.txt'])).toBe('hello')
+  })
+
+  it('Audacity .lof opens every stem as a track at 0:00, ignoring the mix and MIDI', () => {
+    const lof = audacityLof(['song-mix.wav', 'stems/02-bass.wav', 'stems/01-drums.wav', 'midi/all.mid', 'README.txt'])
+    expect(lof).toBe('file "stems/01-drums.wav" offset 0\nfile "stems/02-bass.wav" offset 0\n')
+    expect(audacityLof(['only-mix.wav'])).toBe('file "only-mix.wav" offset 0\n')
+    expect(audacityLof(['stems/00-all-vocals.wav', 'stems/01-lead-vocal.wav', 'stems/02-double.wav'])).toBe('file "stems/01-lead-vocal.wav" offset 0\nfile "stems/02-double.wav" offset 0\n')
+  })
+
+  it('Audacity labels put each section at its bar in seconds', () => {
+    expect(barToSeconds(1, 120, 4)).toBe(0)
+    expect(barToSeconds(9, 120, 4)).toBe(16)
+    const labels = audacityLabels([{ name: 'Intro', startBar: 1, bars: 4 }, { name: 'Verse 1', startBar: 5, bars: 8 }], 120, 4)
+    expect(labels).toBe('0.000000\t8.000000\tIntro\n8.000000\t24.000000\tVerse 1\n')
+    expect(audacityLabels([], 120, 4)).toBe('')
+  })
+
+  it('adds the Audacity files to a pack, labels only when sections are known', () => {
+    const files: Record<string, Uint8Array | string> = { 'mix.wav': new Uint8Array(4), 'stems/01-drums.wav': new Uint8Array(4) }
+    addAudacityFiles(files, songSectionsMeta(song()), 190, 4)
+    expect(files['open-in-audacity.lof']).toContain('stems/01-drums.wav')
+    expect(String(files['audacity-labels.txt']).split('\n')[0]).toMatch(/^0\.000000\t[\d.]+\t\S/)
+    const studio: Record<string, Uint8Array | string> = { 'stems/01-vocal.wav': new Uint8Array(4) }
+    addAudacityFiles(studio, undefined, 120, 4)
+    expect(Object.keys(studio).sort()).toEqual(['open-in-audacity.lof', 'stems/01-vocal.wav'])
   })
 })

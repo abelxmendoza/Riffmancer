@@ -56,7 +56,6 @@ export function LineBoard(props: LineBoardProps) {
     if (row && list.current) list.current.scrollTop = row.offsetTop - 60
   }, [props.ask, editing])
   const sung = windows.filter((window, line) => takesOfLine(passes, line, window).length).length
-  const chosen = Object.keys(voice?.picks ?? {}).length
   const shortlisted = Object.values(voice?.lineShortlist ?? {}).reduce((sum, ids) => sum + ids.length, 0)
 
   return (
@@ -72,7 +71,7 @@ export function LineBoard(props: LineBoardProps) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {shortlisted > 0 && <button type="button" onClick={props.onUseShortlist} disabled={busy} className={small}>Build comp from shortlist ({shortlisted})</button>}
-          {passes.length > 1 && <button type="button" onClick={props.onBest} disabled={busy} className={small}>{chosen ? 'Pick the best for me again' : 'Pick the best for me'}</button>}
+          {passes.length > 1 && <button type="button" onClick={props.onBest} disabled={busy} className={small}>Pick the best take of each line</button>}
           {unused > 0 && <button type="button" onClick={props.onDropTakes} disabled={busy} className={quiet}>Delete {unused} unused {unused === 1 ? 'take' : 'takes'}</button>}
         </div>
       </div>

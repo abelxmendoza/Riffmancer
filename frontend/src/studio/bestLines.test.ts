@@ -69,17 +69,19 @@ describe('scoreLine', () => {
 })
 
 describe('putting the best lines together', () => {
-  it('plays the better take of each line and keeps both', () => {
+  it('a new take replaces the old one on the lines it sings, and the old one is kept', () => {
     const one = addPass(empty(), scored(pass('one', 0, 11), { 0: 90, 1: 40, 2: 70 }), song)
     expect(one.clips).toHaveLength(1)
     const two = addPass(one, scored(pass('two', 0, 11), { 0: 50, 1: 88, 2: 69 }), song)
-    // The third is too close to call, so the newest wins.
-    expect(playing(two)).toEqual(['one', 'two', 'two'])
-    expect(two.clips).toHaveLength(2)
+    expect(playing(two)).toEqual(['two', 'two', 'two'])
     expect(passesOf(two)).toHaveLength(2)
+    // Asking for the best lines puts the better take back on each line.
+    const best = pickLines({ ...two, picks: undefined }, song)
+    expect(playing(best)).toEqual(['one', 'two', 'two'])
+    expect(best.clips).toHaveLength(2)
     // The song still lines up: every clip plays its audio where it was sung.
-    for (const clip of two.clips) expect(clip.start - clip.offset).toBeCloseTo(0)
-    expect(clipEnd(two.clips[0]) - two.clips[1].start).toBeCloseTo(0.03)
+    for (const clip of best.clips) expect(clip.start - clip.offset).toBeCloseTo(0)
+    expect(clipEnd(best.clips[0]) - best.clips[1].start).toBeCloseTo(0.03)
   })
   it('keeps a line you picked yourself, until you pick again', () => {
     let track = addPass(empty(), scored(pass('one', 0, 11), { 0: 30, 1: 30, 2: 30 }), song)

@@ -1119,7 +1119,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     projectRef.current = next
     setProject(next)
   }, [])
-  /** Keeps a new recording, then lets the best take of each line it covers play. */
+  /** Keeps a new recording, which then plays on the lines it covers. The earlier takes are kept. */
   const keepPass = useCallback(async (trackId: string, pass: Pass) => {
     changeTrack(trackId, (track) => {
       return { ...track, passes: [...passesOf(track), pass] }
@@ -1153,9 +1153,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     const passes = passesOf(track)
     const shared = report.silent ? [] : song.windows.flatMap((window, line) => (takesOfLine([pass], line, window).length && takesOfLine(passes, line, window).length > 1 ? [line] : []))
     const used = shared.filter((line) => playingTake(track.clips, song.windows[line]) === pass.take.id).length
-    if (shared.length === 1) list.push(used ? 'Best take (estimate): this one, so I used it.' : `Best take (estimate): an earlier one of “${song.lines[shared[0]]}”, so I kept that.`)
-    else if (shared.length && used === shared.length) list.push('This take plays on every line you’d already sung. The earlier takes are kept.')
-    else if (shared.length) list.push(`Best takes (estimate): this one on ${used} of ${shared.length} lines you’ve sung before, earlier ones on the rest.`)
+    if (shared.length && used === shared.length) list.push(`This take replaced the earlier ${shared.length === 1 ? `one of “${song.lines[shared[0]]}”` : 'ones'}. They’re kept: say “pick the best lines” to let me choose by ear.`)
+    else if (shared.length) list.push(`This take plays on ${used} of ${shared.length} lines you’ve sung before, earlier ones on the rest.`)
     addBot(`👂 ${text}`, {
       peek: true,
       list,

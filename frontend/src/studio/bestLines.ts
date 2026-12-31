@@ -242,21 +242,21 @@ export interface Song {
   was?: Record<number, string>
 }
 
-/** Puts the best take on each of `which` lines (all of them by default). Your own picks stay. */
-export function pickLines(track: Track, song: Song, which: readonly number[] = song.windows.map((_, index) => index)): Track {
+/** Puts the best take (or the `prefer` take, where it sings the line) on each of `which` lines (all by default). Your own picks stay. */
+export function pickLines(track: Track, song: Song, which: readonly number[] = song.windows.map((_, index) => index), prefer?: string): Track {
   const passes = passesOf(track)
   let clips = track.clips
   for (const line of which) {
     const window = song.windows[line]
     const takes = window ? takesOfLine(passes, line, window, song.lines, song.was) : []
-    const chosen = takes.find(({ pass }) => pass.take.id === track.picks?.[line]) ?? bestTake(takes)
+    const chosen = takes.find(({ pass }) => pass.take.id === track.picks?.[line]) ?? takes.find(({ pass, old, score }) => !old && pass.take.id === prefer && (score?.sung ?? 0) >= 0.5) ?? bestTake(takes)
     if (chosen && playingTake(clips, window) !== chosen.pass.take.id) clips = placeLine(clips, window, chosen.pass)
   }
   return { ...track, passes, clips }
 }
 
 /**
- * Adds a new recording. Lines it covers get the best take there is; anything sung where nothing was
+ * Adds a new recording. Lines it covers play the new take; anything sung where nothing was
  * playing yet is heard too. A recording that holds no whole line replaces what it was sung over.
  */
 export function addPass(track: Track, pass: Pass, song: Song): Track {
@@ -272,7 +272,9 @@ export function addPass(track: Track, pass: Pass, song: Song): Track {
     const added = piece(pass, pass.start, end)
     return { ...track, passes, clips: added ? joinClips([...cutClips(track.clips, pass.start, end, CRUMB), added]) : track.clips }
   }
-  const picked = pickLines({ ...track, passes }, song, covered)
+  // Singing a line again means you want to hear the new one: it plays there (unless you picked a take for that line
+  // yourself), and the earlier takes are kept to go back to.
+  const picked = pickLines({ ...track, passes }, song, covered, pass.take.id)
   if (pass.only !== undefined) return picked
   // What's left over: ad-libs before the first line, or half a line nobody has sung yet.
   let at = Math.max(0, pass.start)

@@ -31,7 +31,7 @@ export const RIGHTS_NOTE =
 const DAW_IMPORT: Record<(typeof DAW_NAMES)[number], string> = {
   'Ableton Live': 'Set the project tempo to the BPM above, then drag the WAV stems into Arrangement View at bar 1 (turn Warp off, or set it to the same BPM). Drag .mid files onto MIDI tracks.',
   'FL Studio': 'Set the project tempo to the BPM above, then drag the WAV stems into the Playlist at bar 1, one per track. Drag .mid files onto Channel Rack channels / the Piano Roll.',
-  Audacity: 'File > Import > Audio and pick all the WAV stems; they land on separate tracks starting at 0:00. Audacity is audio-only, so use the WAVs (the .mid files need a DAW with MIDI tracks).',
+  Audacity: 'Unzip the pack, then File > Open and pick open-in-audacity.lof: every stem opens on its own track, lined up at 0:00. For section markers, File > Import > Labels and pick audacity-labels.txt. (Or File > Import > Audio and pick the WAV stems by hand.) Audacity is audio-only, so use the WAVs; the .mid files need a DAW with MIDI tracks.',
   GarageBand: 'Set the project tempo and key to the values above, then drag the WAV stems into the timeline at bar 1. Drag .mid files onto software-instrument tracks.',
   Reaper: 'Set the project BPM to the value above, then Insert > Media File (or drag) all WAV stems at bar 1, one per track; choose "separate tracks" if asked. Drag .mid files onto tracks the same way.',
   'Logic Pro': 'Set the project tempo and key to the values above, then drag the WAV stems into the Tracks area at bar 1. Drag .mid files onto software-instrument tracks.',
@@ -90,6 +90,48 @@ export function dawPackReadme(meta: DawPackMeta): string {
   for (const daw of DAW_NAMES) lines.push(`  ${daw}: ${DAW_IMPORT[daw]}`)
   lines.push('', SUNO_CHAIN, '', RIGHTS_NOTE, '')
   return lines.join('\n')
+}
+
+// ---- Audacity ----
+
+export const AUDACITY_LOF = 'open-in-audacity.lof'
+export const AUDACITY_LABELS = 'audacity-labels.txt'
+
+/**
+ * Audacity "List of Files" (.lof): opening it with File > Open imports every listed file
+ * as its own track. Paths are relative to the .lof, so it works wherever the zip is unpacked.
+ */
+export function audacityLof(audioFiles: string[]): string {
+  // stems/00-all-vocals.wav repeats the vocal tracks already listed, so it stays out of the import.
+  const stems = audioFiles.filter((file) => file.startsWith('stems/') && file.endsWith('.wav') && !file.endsWith('/00-all-vocals.wav')).sort()
+  const list = stems.length ? stems : audioFiles.filter((file) => file.endsWith('.wav')).sort()
+  return list.map((file) => `file "${file.replace(/"/g, '')}" offset 0`).join('\n') + '\n'
+}
+
+/** Seconds from the top of the song to the start of a 1-based bar. */
+export function barToSeconds(bar: number, bpm: number, beatsPerBar: number): number {
+  return ((bar - 1) * beatsPerBar * 60) / bpm
+}
+
+/**
+ * Audacity label track (File > Import > Labels): one "start<TAB>end<TAB>name" line per
+ * section, in seconds. Returns '' when there are no sections.
+ */
+export function audacityLabels(sections: { name: string; startBar: number; bars: number }[], bpm: number, beatsPerBar: number): string {
+  if (!sections.length || bpm <= 0) return ''
+  const fmt = (seconds: number) => seconds.toFixed(6)
+  return sections.map((section) => {
+    const start = barToSeconds(section.startBar, bpm, beatsPerBar)
+    const end = barToSeconds(section.startBar + section.bars, bpm, beatsPerBar)
+    return `${fmt(start)}\t${fmt(end)}\t${section.name.replace(/[\t\n]/g, ' ')}`
+  }).join('\n') + '\n'
+}
+
+/** Adds the Audacity project list (and section labels when known) to a pack's files. */
+export function addAudacityFiles(files: Record<string, Uint8Array | string>, sections: { name: string; startBar: number; bars: number }[] | undefined, bpm: number, beatsPerBar: number): void {
+  files[AUDACITY_LOF] = audacityLof(Object.keys(files))
+  const labels = audacityLabels(sections ?? [], bpm, beatsPerBar)
+  if (labels) files[AUDACITY_LABELS] = labels
 }
 
 /** Zips pack files (text files may be strings). README.txt should be one of them. */
