@@ -163,13 +163,18 @@ function mayUseApp(text: string): boolean {
   return false
 }
 
+/** Actions that carry files, so they can't wait on a button that survives a reload. */
+const PLAIN_ONLY = new Set<StudioAction['type']>(['myVocal', 'singFiles'])
+
 /** Fret does it where the person can see: his cursor goes to the button, then it happens. Or he points and offers the button. */
 async function doVisibly(actions: StudioAction[]): Promise<void> {
   if (!actions.length) return
   const button = buttonForStudio(actions[0])
-  if (getHands() === 'show' && button.find && actions.every((action) => action.type !== 'vocal' || !('audio' in action))) {
-    void fretGoes(`Press this: ${button.say.toLowerCase()}`, button.find)
-    addBot(`👉 That’s the button I’m pointing at. Press it, or let me.`, { actions: actions.length === 1 ? [{ kind: 'studio', label: 'Do it', action: actions[0] }] : undefined })
+  if (getHands() === 'show') {
+    // Point-only: nothing runs until the person presses the button or Do it.
+    if (button.find) void fretGoes(`Press this: ${button.say.toLowerCase()}`, button.find)
+    const plain = actions.every((action) => !PLAIN_ONLY.has(action.type))
+    addBot(button.find ? '👉 That’s the button I’m pointing at. Press it, or let me.' : `Here’s what I’d do: ${button.say.toLowerCase()}. Press Do it when you’re ready.`, plain ? { actions: [{ kind: 'studio', label: 'Do it', actions }] } : {})
     return
   }
   await fretGoes(button.say, button.find)
@@ -186,7 +191,7 @@ function runAction(id: number, action: MessageAction, ask: (text: string, again?
     ask(action.text, true)
     return
   }
-  if (action.kind === 'studio') { markDone(id, action.label); dispatchStudio(action.action); return }
+  if (action.kind === 'studio') { markDone(id, action.label); action.actions.forEach(dispatchStudio); return }
   if (action.kind === 'myVocal') {
     const recording = recordingFor(id)
     if (!recording) { markDone(id, 'That file is gone after a reload. Attach it again.'); return }
@@ -409,7 +414,10 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     const links = findLinks(text)
     if (links.length) { await attachLinks(links); return }
     if (live !== 'live' && asksAboutAi(text)) { addBot(ABOUT_AI); return }
-    if (wantsPilot(text) && !getPilot().running && !mayUseApp(text)) return
+    if (wantsPilot(text) && !getPilot().running) {
+      if (!mayUseApp(text)) return
+      if (getHands() !== 'yes') { addBot('You chose “points only”, so I won’t drive the app. Tap “👉 Points only” in my header and I’ll ask you again.'); return }
+    }
     if (startPilot(text)) return
     const vocalAsk = singing ? parseVocalAsk(text) : undefined
     if (vocalAsk) { if (vocalAsk.kind !== 'listen' && !mayUseApp(text)) return; await doVisibly([{ type: 'vocal', ask: vocalAsk }]); return }

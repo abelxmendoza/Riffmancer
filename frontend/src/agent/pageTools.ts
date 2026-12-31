@@ -6,7 +6,7 @@ import { GENRES } from '../beatmaker/genres'
 import { hrefFor, routeFromHash, type Route } from '../lib/route'
 import { assistantPrompt, loadDraft, receiveDraft, SUNO_LIMITS } from '../studio/songDraft'
 import { AGENT_GUIDE } from './guide'
-import { getGuest, guestWorks, STOPPED } from './guest'
+import { getGuest, guestStopped, guestWorks, STOPPED } from './guest'
 import { aiArrived, REACH, rememberReach, type Reach } from './session'
 import { cleanSong } from './songLink'
 
@@ -321,7 +321,7 @@ export async function callPageTool(name: string, input: unknown = {}): Promise<u
   if (!tool) return { error: `No tool called "${name}". Tools: ${PAGE_TOOLS.map((item) => item.name).join(', ')}.` }
   aiArrived()
   // Stop on the screen means stop: nothing runs until the person lets it.
-  if (getGuest().stopped) return { error: STOPPED }
+  if (guestStopped()) return { error: STOPPED }
   const done = guestWorks(name)
   try { return await runTool(tool, input) } finally { done() }
 }

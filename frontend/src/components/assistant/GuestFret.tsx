@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { guestTaps, resumeGuest, stopGuest, useGuest } from '../../agent/guest'
+import { fretDone, guestTaps, resumeGuest, stopGuest, useGuest } from '../../agent/guest'
 import { FretBot } from './FretBot'
 
 /** A person's mouse travels to a button. An AI's just appears on it. */
@@ -43,7 +43,7 @@ export function GuestFret() {
       <div role="status" aria-live="polite" className="pointer-events-auto absolute left-1/2 top-3 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-primary/60 bg-surface py-1.5 pl-3 pr-1.5 shadow-2xl shadow-black/50">
         <FretBot mood={guest.stopped ? 'idle' : 'thinking'} size={30} still={guest.stopped} />
         <p className="min-w-0 truncate text-sm font-bold text-foreground">{guest.stopped ? text : <>{guest.name === 'Fret' ? 'Fret is using the app' : `${guest.name}, as Fret`}<span className="sr-only">: {text}</span></>}</p>
-        <button type="button" onClick={guest.stopped ? resumeGuest : stopGuest} className="btn-primary btn-sm shrink-0">{guest.stopped ? (guest.name === 'Fret' ? 'OK' : 'Let it carry on') : `Stop ${guest.name === 'Your AI' ? 'your AI' : guest.name}`}</button>
+        <button type="button" onClick={guest.stopped ? (guest.name === 'Fret' ? fretDone : resumeGuest) : stopGuest} className="btn-primary btn-sm shrink-0">{guest.stopped ? (guest.name === 'Fret' ? 'OK' : 'Let it carry on') : `Stop ${guest.name === 'Your AI' ? 'your AI' : guest.name}`}</button>
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DAWS } from '../lib/daws'
-import { getGuest, resumeGuest, STOPPED, stopGuest } from './guest'
+import { fretDone, fretGoes, getGuest, resumeGuest, STOPPED, stopGuest } from './guest'
 import { callPageTool } from './pageTools'
 import { isLearned, loadSession, NOT_THE_PROJECT, onDesktop, saveSession, SESSION_APPS, sessionPrompt } from './session'
 
@@ -67,6 +67,17 @@ describe('your AI as Fret', () => {
     await callPageTool('read_guide')
     stopGuest()
     expect(await callPageTool('read_guide')).toEqual({ error: STOPPED })
+    resumeGuest()
+    expect(await callPageTool('read_guide')).not.toHaveProperty('error')
+  })
+  it('stays stopped when Fret does something for the person meanwhile', async () => {
+    await callPageTool('read_guide')
+    stopGuest()
+    await fretGoes('Finishing your vocal')
+    expect(getGuest()).toMatchObject({ name: 'Fret', stopped: false })
+    expect(await callPageTool('read_guide')).toEqual({ error: STOPPED })
+    fretDone()
+    expect(getGuest()).toMatchObject({ stopped: true })
     resumeGuest()
     expect(await callPageTool('read_guide')).not.toHaveProperty('error')
   })

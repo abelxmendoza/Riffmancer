@@ -32,8 +32,8 @@ export type MessageAction =
   | { kind: 'audioMore'; label: string }
   /** The person's answer to "can I use the app for you?", then the request it was about, sent again. */
   | { kind: 'hands'; label: string; hands: Hands; text: string }
-  /** Do one Studio action Fret pointed at (only plain ones, so it survives a reload). */
-  | { kind: 'studio'; label: string; action: StudioAction }
+  /** Do the Studio actions Fret pointed at or described (only plain ones, so they survive a reload). */
+  | { kind: 'studio'; label: string; actions: StudioAction[] }
 
 export interface FretMessage {
   id: number

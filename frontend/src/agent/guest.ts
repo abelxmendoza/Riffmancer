@@ -91,6 +91,11 @@ export function guestTaps(x: number, y: number) {
 
 /** How long Fret stays at the button after pressing it. */
 const FRET_STAYS = 2500
+/** Set when the person stops an outside AI. Only "Let it carry on" lifts it, not Fret's own work. */
+let guestLatch: string | undefined
+
+/** Whether outside AIs must stop: the person pressed Stop on one and hasn't let it carry on. */
+export const guestStopped = () => guestLatch !== undefined || (state.stopped && state.name !== 'Fret')
 
 /**
  * Fret himself, working the app for the person: he goes to the button and says what he's doing.
@@ -98,15 +103,27 @@ const FRET_STAYS = 2500
  */
 export function fretGoes(say: string, find?: RegExp): Promise<void> {
   clearTimeout(leaving)
+  if (state.stopped && state.name !== 'Fret') guestLatch = state.name
   set({ on: true, name: 'Fret', doing: say, working: true, stopped: false })
   const at = spot(find)
   if (at) set({ at, taps: state.taps + 1 })
   leaving = setTimeout(() => {
     set({ working: false })
-    leaving = setTimeout(() => { if (state.name === 'Fret' && !jobs) set({ on: false, at: undefined }) }, FRET_STAYS)
+    leaving = setTimeout(() => {
+      if (state.name !== 'Fret' || jobs) return
+      // An outside AI the person stopped stays stopped, with its banner back.
+      if (guestLatch !== undefined) set({ on: true, name: guestLatch, stopped: true, working: false, at: undefined })
+      else set({ on: false, at: undefined })
+    }, FRET_STAYS)
   }, FRET_STAYS)
   return new Promise((done) => setTimeout(done, at ? 450 : 0))
 }
 
-export function stopGuest() { clearTimeout(leaving); set({ stopped: true, on: true }) }
-export function resumeGuest() { clearTimeout(leaving); set({ stopped: false, on: false, at: undefined }) }
+export function stopGuest() { clearTimeout(leaving); if (state.name !== 'Fret') guestLatch = state.name; set({ stopped: true, on: true }) }
+/** The person saw Fret was stopped. An outside AI they stopped earlier stays stopped. */
+export function fretDone() {
+  clearTimeout(leaving)
+  if (guestLatch !== undefined) set({ on: true, name: guestLatch, stopped: true, working: false, at: undefined })
+  else set({ stopped: false, on: false, at: undefined })
+}
+export function resumeGuest() { clearTimeout(leaving); guestLatch = undefined; set({ stopped: false, on: false, at: undefined }) }
