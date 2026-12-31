@@ -160,6 +160,7 @@ export function FxPanel({ track, genre = 'post-punk', onPreset, onChange, matchi
                 {DRIVE_TYPES.map((type) => <option key={type} value={type}>{DRIVE_LABELS[type]}</option>)}
               </VisualSelect>
             </label>
+            <Slider label="Octave up" value={chain.octaveUp ?? 0} min={0} max={1} display={pct(chain.octaveUp ?? 0)} onChange={(octaveUp) => onChange({ octaveUp })} hint="Blends a higher octave with your lead" />
             <Slider label="Octave down" value={chain.octaveDown} min={0} max={1} display={pct(chain.octaveDown)} onChange={(octaveDown) => onChange({ octaveDown })} hint="Adds weight to screams and growls" />
           </Group>
           <Group title="Width">

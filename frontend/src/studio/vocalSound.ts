@@ -26,6 +26,7 @@ const WORDS: VocalWord[] = [
   { word: 'dotted delay', pattern: /\bdotted\b/, change: (c) => ({ delayTime: (/4n/.test(c.delayTime) ? '4n.' : '8n.') as DelayTime, delayMix: Math.max(c.delayMix, 0.18), delayFeedback: Math.max(c.delayFeedback, 0.3) }) },
   { word: 'delay throws', pattern: /\bthrows?\b|\bping[ -]?pong\b|\bbouncing (echo|delay)\b/, change: (c) => ({ pingPong: true, delayTime: c.delayTime === 'slap' ? '4n' : c.delayTime, delayMix: Math.max(c.delayMix, 0.3), delayFeedback: Math.max(c.delayFeedback, 0.4) }) },
   { word: 'echo', pattern: /\b(echo(es|ey|y)?|delay(ed|s)?|dub(by)?|repeats?)\b/, change: (c) => ({ delayMix: more(c.delayMix, 0.2, 0.5), delayFeedback: Math.max(c.delayFeedback, 0.35), delayTime: (c.delayTime === 'slap' ? '8n' : c.delayTime) as DelayTime }) },
+  { word: 'octave up', pattern: /\b(octave up|higher octave|pitch(?:ed)? up|chipmunk|nightcore)\b/, change: (c) => ({ octaveUp: more(c.octaveUp ?? 0, 0.4) }) },
   // Character.
   { word: 'distorted', pattern: /\b(distort(ed|ion)?|gritt?y|dirty|crunch(y)?|fuzz(y)?|saturated|overdriven|blown[ -]?out|raspy|screamy|harsh|nasty)\b/, change: (c) => ({ drive: more(c.drive, 0.35), driveMix: more(c.driveMix, 0.35), mid: Math.min(8, c.mid + 2), midFreq: 2000 }) },
   { word: 'megaphone', pattern: /\b(megaphone|bullhorn|loudspeaker)\b/, change: () => ({ lowCut: 600, highCut: 5000, mid: 8, midFreq: 1800, drive: 0.7, driveMix: 0.75, compRatio: 10, compThreshold: -28 }) },
@@ -49,7 +50,6 @@ const UNSUPPORTED: [RegExp, string][] = [
   [/\bauto ?-?tune\b|\bpitch (correct|fix)|\bt-?pain\b|\bmelodyne\b/, 'pitch correction (auto-tune)'],
   [/\bvocoder\b|\brobot(ic)?\b|\btalk ?box\b/, 'a vocoder or robot voice'],
   [/\breverse(d)? (reverb|vocal)\b/, 'reverse reverb'],
-  [/\bpitch(ed)? up\b|\bchipmunk\b|\bnightcore\b/, 'pitching the voice up'],
 ]
 
 export interface VocalDescription {
@@ -100,6 +100,7 @@ export function sanitizeChain(input: Partial<VocalChain>, base: VocalChain = NAT
     drive: num(c.drive, base.drive, 0, 1),
     driveMix: num(c.driveMix, base.driveMix, 0, 1),
     octaveDown: num(c.octaveDown, base.octaveDown, 0, 1),
+    octaveUp: num(c.octaveUp, base.octaveUp ?? 0, 0, 1),
     doubler: num(c.doubler, base.doubler, 0, 1),
     chorus: num(c.chorus, base.chorus, 0, 1),
     delayTime: DELAY_TIMES.includes(c.delayTime) ? c.delayTime : base.delayTime,
