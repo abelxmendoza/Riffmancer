@@ -9,7 +9,7 @@ import { publishStudioStatus, registerStudioHandler, registerStudioView, type St
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
+  activeTake, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId,
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
@@ -1861,7 +1861,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
   const alignMyVoice = useCallback(async (): Promise<number[] | undefined> => {
     if (engineRef.current?.isRecording) { setError('Stop recording before lining up the words.'); return undefined }
     const current = projectRef.current
-    const takes = passesOf(voiceTrack(current)).flatMap((pass) => {
+    // Every main vocal track counts: lines sung on a second lead still show where they go.
+    const takes = (mainVocals(current).length ? mainVocals(current) : [voiceTrack(current)]).flatMap((track) => passesOf(track)).flatMap((pass) => {
       const buffer = buffers.current.get(pass.take.audioId)
       return buffer ? [{ start: pass.start, channel: buffer.getChannelData(0), rate: buffer.sampleRate, only: pass.only }] : []
     })
@@ -1873,6 +1874,20 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     setError(undefined)
     return result.times
   }, [lyricsDict])
+  /** Which main vocal track the next take goes on. */
+  const singOn = useCallback((trackId: string) => {
+    if (engineRef.current?.isRecording) return
+    update((current) => armOnly(current, trackId))
+    setSelectedTrackId(trackId)
+  }, [update])
+  const addLead = useCallback(() => {
+    if (engineRef.current?.isRecording) return
+    const before = projectRef.current
+    const next = addLeadTrack(before)
+    if (next === before) { setError('No room for another track. Delete one you don’t use first.'); return }
+    update(() => next)
+    setSelectedTrackId(next.tracks[next.tracks.length - 1].id)
+  }, [update])
   /** Full Studio, zoomed in on where the song is now, with your take there selected, ready to split. */
   const openFullHere = useCallback(() => {
     if (engineRef.current?.isRecording) return
@@ -2046,6 +2061,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onAlign={alignCurrentVoice}
             onAlignMine={alignMyVoice}
             onFullStudio={openFullHere}
+            onSingOn={singOn}
+            onAddLead={addLead}
             onPreviewGuide={(time) => void previewGuide(time)}
             onTranscribe={transcribeCurrentVoice}
             onApplyTranscript={applyTranscript}

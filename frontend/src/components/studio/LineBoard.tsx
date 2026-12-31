@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { bestTake, describeScore, dropUnused, lineWindows, passesOf, playingTake, takesOfLine } from '../../studio/bestLines'
 import { lineIdeas, linePrompt, sameLines, type LineIdeas } from '../../studio/lineWords'
-import type { StudioProject } from '../../studio/project'
+import { mainVocals, type StudioProject } from '../../studio/project'
 import { voiceTrack } from '../../studio/singMode'
 import { clock } from '../../studio/timing'
 import { takeColor } from './takeColors'
@@ -35,6 +35,10 @@ export interface LineBoardProps {
   onPlayLine: (line: number) => void
   /** Returns how many lines changed; 0 when the words can't be a sung line. */
   onLineWords: (line: number, words: string, everywhere: boolean) => number
+  /** Puts the next take on this main vocal track. */
+  onSingOn?: (trackId: string) => void
+  /** Adds another main vocal track, for lines that overlap. */
+  onAddLead?: () => void
 }
 
 const quiet = 'rounded-full px-3 py-1.5 text-sm font-bold text-foreground/70 hover:bg-foreground/10 hover:text-foreground disabled:opacity-40'
@@ -92,6 +96,23 @@ export function LineBoard(props: LineBoardProps) {
           {unused > 0 && <button type="button" onClick={props.onDropTakes} disabled={busy} className={quiet} title="Deletes takes no line uses">Clear {unused} unused</button>}
         </div>
       </div>
+      {props.onSingOn && (() => {
+        const leads = mainVocals(project)
+        return (
+          <div role="group" aria-label="Main vocal tracks" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-bold text-foreground/55">{leads.length > 1 ? 'Main vocals, singing on:' : 'Singing on:'}</span>
+            {leads.map((track) => (
+              <button key={track.id} type="button" aria-pressed={track.id === voice?.id} disabled={busy} onClick={() => props.onSingOn?.(track.id)}
+                title={`${track.name}: its own takes and its own sound (Settings → Voice sound)`}
+                className={`rounded-full border px-3 py-1 font-bold disabled:opacity-40 ${track.id === voice?.id ? 'border-red-500 bg-red-500/15 text-foreground' : 'border-foreground/20 text-foreground/70 hover:border-foreground/50'}`}>
+                {track.id === voice?.id ? '● ' : ''}{track.name}{track.passes?.length ? ` · ${track.passes.length}` : ''}
+              </button>
+            ))}
+            {voice && !leads.some((track) => track.id === voice.id) && <span className="rounded-full border border-red-500 bg-red-500/15 px-3 py-1 font-bold">● {voice.name}</span>}
+            {props.onAddLead && <button type="button" onClick={props.onAddLead} disabled={busy} className={quiet} title="A second lead track for lines that overlap the first. Both count as your main vocals.">+ Another lead track</button>}
+          </div>
+        )
+      })()}
       <ol ref={list} className="relative mt-3 max-h-[60vh] overflow-y-auto overscroll-contain">
         {lines.map((line, index) => {
           if (!shownLine(index)) return null

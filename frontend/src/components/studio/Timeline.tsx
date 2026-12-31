@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clipKey, type ArrangementEdit, type ClipRef } from '../../studio/arrangement'
 import { moveAutoPoint, removeAutoPoint, setAutoPoint, type AutoPoint } from '../../studio/automation'
-import { activeTake, clipEnd, clipLength, type Clip, type StudioProject, type Track } from '../../studio/project'
+import { activeTake, clipEnd, clipLength, isMainVocal, type Clip, type StudioProject, type Track } from '../../studio/project'
 import { secondsPerBar, snapToBeat } from '../../studio/timing'
 import { Waveform } from './Waveform'
 import { ClipMenu, type ClipAction } from './ClipMenu'
@@ -252,6 +252,7 @@ function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, interacti
       <div className={`sticky left-0 z-20 flex shrink-0 flex-col justify-between gap-1 border-r border-foreground/10 bg-surface px-3 py-2 ${selected ? 'shadow-[inset_3px_0_0_#A3E635]' : ''}`} style={{ width: header }} onClick={() => props.onSelectTrack(track.id)}>
         <div className="flex items-center gap-1.5">
           <input value={track.name} onChange={(event) => props.onTrack(track.id, { name: event.target.value })} onKeyDown={(event) => event.stopPropagation()} aria-label="Track name" className="min-w-0 flex-1 truncate bg-transparent text-sm font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
+          {vocal && <button type="button" aria-pressed={isMainVocal(track)} title="Main vocals: the app treats every track marked Main as your lead, each with its own sound. Use another one when two lead lines overlap." onClick={(event) => { event.stopPropagation(); props.onTrack(track.id, { main: !isMainVocal(track) }) }} className={`rounded-full border px-1.5 text-[10px] font-black uppercase tracking-wide ${isMainVocal(track) ? 'border-primary bg-primary/15 text-primary' : 'border-foreground/15 text-foreground/35 hover:text-foreground/70'}`}>Main</button>}
           <button type="button" aria-label={`Remove ${track.name}`} onClick={(event) => { event.stopPropagation(); props.onRemoveTrack(track.id) }} className="grid h-6 w-6 place-items-center rounded-full text-xs text-foreground/35 hover:bg-red-500/20 hover:text-red-200">✕</button>
         </div>
         <div className="flex items-center gap-1">

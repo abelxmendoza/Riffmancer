@@ -101,6 +101,8 @@ export interface Track {
   picks?: Record<number, string>
   /** User-shortlisted take IDs per lyric line. All recordings remain available. */
   lineShortlist?: Record<number, string[]>
+  /** Part of your main vocals. Lead tracks are unless switched off; any other vocal track can be switched on. */
+  main?: boolean
 }
 
 export interface LoopRegion {
@@ -509,6 +511,28 @@ export function changeTake(project: StudioProject, takeId: string, change: (take
       ...(track.passes ? { passes: track.passes.map((pass) => (pass.take.id === takeId ? { ...pass, take: change(pass.take) } : pass)) } : {}),
     })),
   })
+}
+
+/** Your main vocals: every track that carries the lead, each with its own sound. */
+export const isMainVocal = (track: Track) => track.kind === 'vocal' && (track.main ?? (track.role === 'lead' || track.role === 'scream'))
+export const mainVocals = (project: StudioProject) => project.tracks.filter(isMainVocal)
+
+/** Arms one vocal track and disarms the others, so the next take goes there. */
+export function armOnly(project: StudioProject, trackId: string): StudioProject {
+  return { ...project, tracks: project.tracks.map((track) => (track.kind === 'vocal' ? { ...track, armed: track.id === trackId } : track)) }
+}
+
+/**
+ * Another main vocal track, for lines that overlap another lead. It starts with the sound of the
+ * lead you're on (change it any time), and is armed so the next take goes there.
+ */
+export function addLeadTrack(project: StudioProject): StudioProject {
+  const next = addVocalTrack(project, 'lead')
+  if (next === project) return project
+  const added = next.tracks[next.tracks.length - 1]
+  const like = armedTrack(project) ?? mainVocals(project)[0]
+  const sound = like?.kind === 'vocal' && like.chain ? { presetId: like.presetId, chain: { ...like.chain }, ...(like.tune ? { tune: { ...like.tune } } : {}) } : {}
+  return armOnly({ ...next, tracks: next.tracks.map((track) => (track.id === added.id ? { ...track, ...sound, main: true } : track)) }, added.id)
 }
 
 export function armedTrack(project: StudioProject): Track | undefined {
