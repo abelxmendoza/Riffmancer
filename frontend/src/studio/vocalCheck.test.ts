@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NATURAL } from './presets'
-import { boostFor, checkVocal, describeReport, fixesLeft, parseVocalAsk, soundChange } from './vocalCheck'
+import { boostFor, checkVocal, describeReport, fixesLeft, parseProductionAsk, parseVocalAsk, soundChange } from './vocalCheck'
 import type { VoiceNote } from './voiceNotes'
 
 const RATE = 16000
@@ -72,6 +72,13 @@ describe('checkVocal', () => {
 })
 
 describe('parseVocalAsk', () => {
+  it('recognizes combined cleanup and guide effects as a single finish request', () => {
+    const ask = 'fret can ypu clean up my takes and give them the effects of the ai singer'
+    expect(parseProductionAsk(ask)).toEqual({ kind: 'produce' })
+    expect(parseVocalAsk(ask)).toEqual({ kind: 'produce' })
+    expect(parseProductionAsk('How do I clean up my takes and copy the AI singer?')).toBeUndefined()
+    expect(parseProductionAsk('Clean up my takes')).toBeUndefined()
+  })
   it.each([
     ['how did that sound?', { kind: 'listen' }],
     ['Listen to my take', { kind: 'listen' }],

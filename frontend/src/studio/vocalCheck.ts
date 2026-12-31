@@ -258,6 +258,7 @@ export function describeReport(report: VocalReport, lines: readonly string[] = [
 
 export type VocalAsk =
   | { kind: 'listen' }
+  | { kind: 'produce' }
   | { kind: 'fix'; fix: VocalFix | 'all' }
   | { kind: 'sound'; what: 'reverb' | 'echo' | 'grit' | 'width' | 'bright' | 'level'; up: boolean; off?: boolean }
   | { kind: 'match' }
@@ -313,8 +314,20 @@ function parseLineAsk(input: string): VocalAsk | undefined {
 }
 
 /** Requests about the voice you just recorded, in sing mode. */
+/** A combined request needs the full finish workflow, including the guide sound. */
+export function parseProductionAsk(input: string): Extract<VocalAsk, { kind: 'produce' }> | undefined {
+  const text = input.toLowerCase().trim()
+  if (/^(how|why|what|where|does|is)\b/.test(text)) return undefined
+  const cleanup = /\b(clean( up)?|polish|finish|fix|improve|tune)\b/.test(text)
+  const takes = /\b(takes?|vocals?|voice|recordings?|singing)\b/.test(text)
+  const reference = /\b(ai|original|guide|reference)\b/.test(text) && /\b(singer|vocals?|voice|effects?|sound|fx)\b/.test(text)
+  return cleanup && takes && reference ? { kind: 'produce' } : undefined
+}
+
 export function parseVocalAsk(input: string): VocalAsk | undefined {
   const text = input.toLowerCase().trim()
+  const production = parseProductionAsk(input)
+  if (production) return production
   if (/^(undo|put (it|that) back|go back|revert)\b/.test(text)) return { kind: 'undo' }
   if (/\b(finish|polish|perfect)\b.*\b(vocals?|voice|singing|takes?|recording)\b|\bmake (it|them|my takes?|my vocals?|the lines) (all )?(fit|sound finished|sound professional)\b/.test(text)) {
     const amount = /\b(light(ly)?|subtle|gentle|a little|natural)\b/.test(text) ? 'light' : /\b(tight(ly)?|perfect|hard|as close)\b/.test(text) ? 'tight' : undefined

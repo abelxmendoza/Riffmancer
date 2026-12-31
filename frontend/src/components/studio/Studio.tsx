@@ -1654,6 +1654,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       const polished = voiceTrack(projectRef.current) ?? track
       if (projectRef.current.sing?.guideId && !polished.chain?.match) {
         const match = await matchOriginal(polished).catch(() => undefined)
+        if (!match && amount === 'singer') said.push('Guide effects could not be measured. I kept the current vocal chain; use a longer take of the same lines as the guide to retry.')
         if (match && match.after <= match.before - 0.3) {
           // One undo puts back the sound you had before the finish, polish and match together.
           if (polished === track) setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
@@ -1856,6 +1857,27 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     }
     const track = voiceTrack(projectRef.current)
     if (!track?.chain) { say('I need a vocal track first.'); return }
+    if (ask.kind === 'produce') {
+      if (engineRef.current?.isRecording) { say('Stop recording first, then I can finish your takes.'); return }
+      if (!track.clips.length) { say('Record a take first, then I can clean and finish it.'); return }
+      const guideId = projectRef.current.sing?.guideId
+      if (!guideId || !projectRef.current.tracks.find(item => item.id === guideId)?.clips.length) {
+        say('I need the isolated AI singer as a guide to match its effects. Add it in Sing Along first.'); return
+      }
+      try {
+        if (passesOf(track).length > 1 && !Object.keys(track.picks ?? {}).length) await pickBest()
+        const result = await finishMyVocal('singer')
+        if (typeof result === 'string') { if (result) say(result); return }
+        setLineAsk({ id: Date.now(), finish: true })
+        addBot('Your finished vocal is ready. Your original takes are still saved. Compare the finished sound with the guide and your dry take.', {
+          peek: true, list: result,
+          actions: [{ kind: 'vocal', label: 'Lighter finish', ask: { kind: 'finish', amount: 'light' } }],
+        })
+      } catch (reason) {
+        say(`I couldn’t finish the vocal. Your takes are safe. ${reason instanceof Error ? reason.message : ''}`)
+      }
+      return
+    }
     if (ask.kind === 'polish-choruses') {
       setLineAsk({ id: Date.now(), chorus: true })
       await polishMyChoruses()
