@@ -4,6 +4,7 @@ import { openAiSession } from '../agent/session'
 import { hrefFor, type Route } from '../lib/route'
 import { groupOf, NAV_GROUPS, type NavGroup } from '../lib/navGroups'
 import { BrandMark } from './BrandMark'
+import { AppUpdates } from './AppUpdates'
 import { openAddAudio } from './audio/addAudioBus'
 import { ThemeChoices, ThemePicker } from './ThemePicker'
 
@@ -50,6 +51,7 @@ export function NavBar({ route }: { route: Route }) {
         <a href={hrefFor('status')} title="Riffmancer is still being built. See what's not done yet." aria-current={route === 'status' ? 'page' : undefined} onClick={() => setOpen(false)} className="mr-auto rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-amber-300 transition hover:bg-amber-400/20">
           Beta
         </a>
+        <AppUpdates />
         <div className="hidden items-center gap-1 rounded-full border border-foreground/10 bg-surface p-1 lg:flex">
           {NAV_GROUPS.map((group) => link(group))}
         </div>

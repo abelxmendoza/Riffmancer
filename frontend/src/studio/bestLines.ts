@@ -159,7 +159,7 @@ export interface LineTake {
 
 /** The takes that hold a line, oldest first. */
 export function takesOfLine(passes: readonly Pass[], line: number, window: LineWindow, lines: readonly string[] = [], was?: Record<number, string>): LineTake[] {
-  const holding = passes.filter((pass) => (pass.only === undefined || pass.only === line) && coverage(pass, window) >= COVERED)
+  const holding = passes.filter((pass) => (pass.only === undefined || pass.only === line) && (coverage(pass, window) >= COVERED || (pass.only === line && Math.min(window.to, pass.start + pass.take.duration) - Math.max(window.from, pass.start) >= 0.05)))
   return holding.map((pass) => ({ pass, score: knownScore(pass, line, window), old: oldWords(pass, line, lines, was) }))
 }
 
@@ -226,7 +226,7 @@ function joinClips(clips: Clip[]): Clip[] {
 /** Plays a take on a line, leaving the rest of the track as it is. */
 export function placeLine(clips: readonly Clip[], window: LineWindow, pass: Pass): Clip[] {
   const added = piece(pass, window.start, window.end)
-  return added ? joinClips([...cutClips(clips, window.start, window.end, CRUMB), added]) : [...clips]
+  return added ? joinClips([...cutClips(clips, added.start, clipEnd(added), CRUMB), added]) : [...clips]
 }
 
 /** The take playing on a line now. */
@@ -242,14 +242,14 @@ export interface Song {
   was?: Record<number, string>
 }
 
-/** Puts the best take on each of `which` lines (all of them by default). Your own picks stay. */
-export function pickLines(track: Track, song: Song, which: readonly number[] = song.windows.map((_, index) => index)): Track {
+/** Puts the best take (or the `prefer` take, where it sings the line) on each of `which` lines (all by default). Your own picks stay. */
+export function pickLines(track: Track, song: Song, which: readonly number[] = song.windows.map((_, index) => index), prefer?: string): Track {
   const passes = passesOf(track)
   let clips = track.clips
   for (const line of which) {
     const window = song.windows[line]
     const takes = window ? takesOfLine(passes, line, window, song.lines, song.was) : []
-    const chosen = takes.find(({ pass }) => pass.take.id === track.picks?.[line]) ?? bestTake(takes)
+    const chosen = takes.find(({ pass }) => pass.take.id === track.picks?.[line]) ?? takes.find(({ pass, old, score }) => !old && pass.take.id === prefer && (score?.sung ?? 0) >= 0.5) ?? bestTake(takes)
     if (chosen && playingTake(clips, window) !== chosen.pass.take.id) clips = placeLine(clips, window, chosen.pass)
   }
   return { ...track, passes, clips }
@@ -272,9 +272,9 @@ export function addPass(track: Track, pass: Pass, song: Song): Track {
     const added = piece(pass, pass.start, end)
     return { ...track, passes, clips: added ? joinClips([...cutClips(track.clips, pass.start, end, CRUMB), added]) : track.clips }
   }
-  // Singing a line again means you want to hear the new one: it plays there, and the earlier takes are kept to go back to.
-  const picks = { ...track.picks, ...Object.fromEntries(covered.map((line) => [line, pass.take.id])) }
-  const picked = pickLines({ ...track, passes, picks }, song, covered)
+  // Singing a line again means you want to hear the new one: it plays there (unless you picked a take for that line
+  // yourself), and the earlier takes are kept to go back to.
+  const picked = pickLines({ ...track, passes }, song, covered, pass.take.id)
   if (pass.only !== undefined) return picked
   // What's left over: ad-libs before the first line, or half a line nobody has sung yet.
   let at = Math.max(0, pass.start)
@@ -303,8 +303,33 @@ export function moveTake(track: Track, takeId: string, by: number): Track {
   }
 }
 
-/** Forgets the takes no line uses. */
+/** Forgets takes neither the comp nor the user's shortlist uses. */
 export function dropUnused(track: Track): Track {
   const used = new Set<Take['id']>(track.clips.map((clip) => activeTake(clip).id))
+  for (const ids of Object.values(track.lineShortlist ?? {})) for (const id of ids) used.add(id)
   return { ...track, passes: passesOf(track).filter((pass) => used.has(pass.take.id)) }
+}
+
+/** Toggle a line's shortlist without changing the currently playing comp. */
+export function toggleLineShortlist(track: Track, line: number, takeId: string): Track {
+  const prior = track.lineShortlist?.[line] ?? []
+  const next = prior.includes(takeId) ? prior.filter((id) => id !== takeId) : [...prior, takeId]
+  const shortlist = { ...track.lineShortlist }
+  if (next.length) shortlist[line] = next
+  else delete shortlist[line]
+  return { ...track, lineShortlist: shortlist }
+}
+
+/** Build a comp from shortlisted takes where available, keeping other choices intact. */
+export function useLineShortlist(track: Track, song: Song): Track {
+  const passes = passesOf(track)
+  const picks = { ...track.picks }
+  const lines: number[] = []
+  song.windows.forEach((window, line) => {
+    const ids = track.lineShortlist?.[line] ?? []
+    const candidates = takesOfLine(passes, line, window, song.lines, song.was).filter((take) => ids.includes(take.pass.take.id) && !take.old)
+    const chosen = bestTake(candidates)
+    if (chosen) { picks[line] = chosen.pass.take.id; lines.push(line) }
+  })
+  return pickLines({ ...track, picks }, song, lines)
 }

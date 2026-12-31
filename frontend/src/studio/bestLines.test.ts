@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPass, bestTake, coverage, dropUnused, lineWindows, moveTake, oldWords, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from './bestLines'
+import { addPass, toggleLineShortlist, useLineShortlist, placeLine, bestTake, coverage, dropUnused, lineWindows, moveTake, oldWords, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from './bestLines'
 import { activeTake, addVocalTrack, audioIdsIn, changeTake, clipEnd, createProject, updateTrack, type LineScore, type Pass, type Track } from './project'
 import { hearVoice } from './vocalCheck'
 import type { VoiceNote } from './voiceNotes'
@@ -159,5 +159,40 @@ describe('putting the best lines together', () => {
   it('only counts a take that holds most of the line', () => {
     expect(coverage(pass('x', 5, 1), windows[1])).toBeLessThan(0.6)
     expect(takesOfLine([pass('x', 5, 1)], 1, windows[1])).toHaveLength(0)
+  })
+})
+
+describe('take review', () => {
+  it('shortlists multiple takes without changing the comp or losing recordings', () => {
+    const a = scored(pass('a', 0, 11), { 0: 80 })
+    const b = scored(pass('b', 0, 11), { 0: 95 })
+    const track = pickLines({ ...empty(), passes: [a, b], picks: { 0: 'a' } }, song)
+    const marked = toggleLineShortlist(toggleLineShortlist(track, 0, 'a'), 0, 'b')
+    expect(playing(marked)[0]).toBe('a')
+    expect(marked.lineShortlist?.[0]).toEqual(['a', 'b'])
+    const comp = useLineShortlist(marked, song)
+    expect(comp.picks?.[0]).toBe('b')
+    expect(passesOf(comp)).toHaveLength(2)
+    expect(passesOf(dropUnused(comp))).toHaveLength(2)
+    expect(toggleLineShortlist(marked, 0, 'a').lineShortlist?.[0]).toEqual(['b'])
+  })
+  it('keeps partial punches available and preserves audio before the punch', () => {
+    const a = pass('a', 0, 11)
+    const b = pass('b', 5.5, 0.6, { only: 1 })
+    const track = pickLines({ ...empty(), passes: [a] }, song)
+    expect(takesOfLine([b], 1, windows[1])).toHaveLength(1)
+    expect(takesOfLine([b], 0, windows[0])).toHaveLength(0)
+    const clips = placeLine(track.clips, windows[1], b)
+    expect(playingTake(clips, windows[0])).toBe('a')
+    expect(clips.some((clip) => activeTake(clip).id === 'a' && clip.start < 5.5)).toBe(true)
+    expect(clips.some((clip) => activeTake(clip).id === 'b')).toBe(true)
+  })
+  it('keeps a manual selection when a new pass arrives', () => {
+    const a = pass('a', 0, 11)
+    const b = pass('b', 0, 11, { only: 0 })
+    const track = pickLines({ ...empty(), passes: [a], picks: { 0: 'a' } }, song)
+    const next = addPass(track, b, song)
+    expect(playing(next)[0]).toBe('a')
+    expect(passesOf(next)).toHaveLength(2)
   })
 })

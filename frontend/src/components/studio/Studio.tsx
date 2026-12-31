@@ -12,6 +12,7 @@ import {
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
+import { registerUpdateGuard } from '../../lib/appUpdates'
 import { listSnapshots, loadAudio, loadProject, openSong, pruneAudio, saveAudio, saveProject, saveSources, takeInbox, type StoredAudio } from '../../studio/storage'
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
 import { UploadIcon } from '../Icons'
@@ -44,7 +45,7 @@ import { getVocalPreset } from '../../studio/presets'
 import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
 import { denoise } from '../../studio/denoise'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
-import { addPass, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
+import { addPass, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
 import { describeFinish, type FinishAmount } from '../../studio/finish/finish'
 import { runFinish } from '../../studio/finish/run'
 import { findLine, lineIdeas, sameLines, setLineWords } from '../../studio/lineWords'
@@ -133,6 +134,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId'> })[]>([])
   /** The line being sung again, so only it is replaced. */
   const onlyLine = useRef<number | undefined>(undefined)
+  const recordingMix = useRef<{ trackId: string; noLoop: boolean } | undefined>(undefined)
   /** Playing or recording just one line: stop here. Armed once the song is seen before it. */
   const stopAt = useRef<{ at: number; armed: boolean } | undefined>(undefined)
   const heardAudio = useRef(new Map<string, Heard>())
@@ -153,6 +155,13 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const [playing, setPlaying] = useState(false)
   const [recording, setRecording] = useState(false)
   const [busy, setBusy] = useState<string>()
+  useEffect(() => registerUpdateGuard(async () => {
+    if (!loaded || settingUp || busy || engineRef.current?.isRecording) {
+      throw new Error('Finish loading, setup, recording or processing in Studio before updating.')
+    }
+    if (typeof indexedDB === 'undefined') throw new Error('Browser storage is unavailable. Export your work before updating.')
+    await saveProject(projectRef.current)
+  }), [loaded, settingUp, busy])
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const [playhead, setPlayhead] = useState(0)
@@ -233,7 +242,11 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     return () => window.clearTimeout(timer)
   }, [project, loaded])
 
-  useEffect(() => { engineRef.current?.sync(project) }, [project])
+  useEffect(() => {
+    const mix = recordingMix.current
+    const source = mix?.noLoop ? { ...project, loop: { ...project.loop, on: false } } : project
+    engineRef.current?.sync(mix ? updateTrack(source, mix.trackId, { mute: true }) : source)
+  }, [project])
   useEffect(() => { followGenre(project.genre) }, [project.genre])
 
   const ensureEngine = useCallback(async (): Promise<StudioEngine> => {
@@ -295,6 +308,15 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     }
   }, [ensureEngine])
 
+  const recordStart = useRef(0)
+  const freshRestart = useRef(false)
+  const restarting = useRef(false)
+  const previewing = useRef(false)
+  const restorePreview = useCallback(() => {
+    if (!previewing.current) return
+    previewing.current = false
+    engineRef.current?.sync(projectRef.current)
+  }, [])
   const stopRecordingRef = useRef<() => Promise<void>>(async () => {})
   const endCompareRef = useRef<() => void>(() => undefined)
   const keepPassRef = useRef<(trackId: string, pass: Pass) => Promise<void>>(async () => {})
@@ -304,9 +326,10 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     if (!engine) return
     if (engine.isRecording) { await stopRecordingRef.current(); return }
     engine.stop()
+    restorePreview()
     stopAt.current = undefined
     setPlaying(false)
-  }, [])
+  }, [restorePreview])
   const stopRef = useRef(stop)
   stopRef.current = stop
 
@@ -317,7 +340,14 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     if (!track) { setError('Arm a vocal track first: press its red ● button.'); return }
     try {
       const engine = await ensureEngine()
-      await engine.record(current, playheadRef.current, deviceIdRef.current)
+      restorePreview()
+      // A line punch starts at the chosen point even if a loop was left on.
+      const loop = onlyLine.current === undefined && current.loop.on && current.loop.end > current.loop.start
+      recordStart.current = loop ? current.loop.start : playheadRef.current
+      recordingMix.current = onlyLine.current !== undefined || freshRestart.current ? { trackId: track.id, noLoop: onlyLine.current !== undefined } : undefined
+      const source = recordingMix.current?.noLoop ? { ...current, loop: { ...current.loop, on: false } } : current
+      const recordingProject = recordingMix.current ? updateTrack(source, track.id, { mute: true }) : source
+      await engine.record(recordingProject, playheadRef.current, deviceIdRef.current)
       setRecording(true)
       setPlaying(true)
       setMicOpen(engine.micOpen)
@@ -325,10 +355,12 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       if (!devices.length) void navigator.mediaDevices?.enumerateDevices?.().then((list) => setDevices(list.filter((device) => device.kind === 'audioinput'))).catch(() => undefined)
     } catch (reason) {
       onlyLine.current = undefined
+      freshRestart.current = false
+      recordingMix.current = undefined
       stopAt.current = undefined
       setError(micError(reason))
     }
-  }, [devices.length, ensureEngine])
+  }, [devices.length, ensureEngine, restorePreview])
 
   stopRecordingRef.current = async () => {
     const engine = engineRef.current
@@ -338,6 +370,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     setBusy('Saving take…')
     try {
       const result = await engine.stopRecording()
+      recordingMix.current = undefined
+      engine.sync(projectRef.current)
       if (!result) { setNotice('That take was too short to keep.'); return }
       const track = projectRef.current.tracks.find((candidate) => candidate.id === result.trackId)
       const existing = passesOf(track).length
@@ -371,6 +405,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       setNotice(takes.length > 1 ? `Saved ${takes.length} takes from the loop. Click the clip to pick the best one.` : `Saved ${takes[0].name}.`)
     } finally {
       onlyLine.current = undefined
+      freshRestart.current = false
       stopAt.current = undefined
       setBusy(undefined)
     }
@@ -381,11 +416,31 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
 
   const seek = useCallback((seconds: number) => {
     stopAt.current = undefined
+    restorePreview()
     setPlayhead(seconds)
     playheadRef.current = seconds
     const engine = engineRef.current
     if (engine?.playing && !engine.isRecording) engine.play(seconds)
-  }, [])
+  }, [restorePreview])
+
+  /** Save the current pass and start a clean one from the exact same point. */
+  const restartRecord = useCallback(async () => {
+    if (!engineRef.current?.isRecording || restarting.current) return
+    restarting.current = true
+    const at = recordStart.current
+    const line = onlyLine.current
+    const until = stopAt.current?.at
+    try {
+      await stopRecordingRef.current()
+      seek(at)
+      onlyLine.current = line
+      freshRestart.current = true
+      if (until !== undefined) stopAt.current = { at: until, armed: false }
+      await record()
+    } finally {
+      restarting.current = false
+    }
+  }, [record, seek])
 
   // ---- Import ----
   const importFiles = useCallback(async (files: File[] | { name: string; blob: Blob }[]): Promise<string[]> => {
@@ -1067,9 +1122,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   /** Keeps a new recording, which then plays on the lines it covers. The earlier takes are kept. */
   const keepPass = useCallback(async (trackId: string, pass: Pass) => {
     changeTrack(trackId, (track) => {
-      const picks = { ...track.picks }
-      if (pass.only !== undefined) delete picks[pass.only]
-      return { ...track, picks, passes: [...passesOf(track), pass] }
+      return { ...track, passes: [...passesOf(track), pass] }
     })
     // Saved before the listening starts, so the recording survives a closed tab.
     void saveProject(projectRef.current).catch(() => undefined)
@@ -1178,10 +1231,11 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     return engine?.playing ? engine.position : playheadRef.current
   }, [])
   /** Records just this line: a run-up, then it stops by itself. */
-  const redoLine = useCallback((line: number) => {
+  const redoLine = useCallback((line: number, start?: number) => {
     const window = songLines().windows[line]
     if (!window || engineRef.current?.isRecording) return
-    seek(Math.max(0, window.from - 1.5))
+    const at = start !== undefined && Number.isFinite(start) ? Math.max(0, Math.min(start, window.to - 0.01)) : Math.max(0, window.from - 1.5)
+    seek(at)
     onlyLine.current = line
     stopAt.current = { at: window.to + 0.6, armed: false }
     void record()
@@ -1193,6 +1247,48 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     stopAt.current = { at: window.to + 0.4, armed: false }
     void play()
   }, [play, seek, songLines])
+  /** Audition a take over the backing without changing the saved comp. */
+  const previewTake = useCallback(async (line: number, takeId: string) => {
+    if (engineRef.current?.isRecording) return
+    const current = projectRef.current
+    const track = voiceTrack(current)
+    const window = songLines().windows[line]
+    const pass = track && passesOf(track).find((item) => item.take.id === takeId)
+    if (!track || !window || !pass) return
+    try {
+      const engine = await ensureEngine()
+      if (engine.isRecording || projectRef.current.id !== current.id) return
+      const at = Math.max(0, window.from - 0.6)
+      seek(at)
+      const audition = { ...current, loop: { ...current.loop, on: false } }
+      const preview = updateTrack(audition, track.id, {
+        clips: placeLine(track.clips, window, pass),
+        finish: track.finish ? { ...track.finish, on: false } : undefined,
+      })
+      engine.sync(preview)
+      previewing.current = true
+      stopAt.current = { at: window.to + 0.35, armed: false }
+      engine.play(at)
+      setPlaying(true)
+    } catch (reason) {
+      restorePreview()
+      setError(reason instanceof Error ? reason.message : 'Could not preview this take.')
+    }
+  }, [ensureEngine, restorePreview, seek, songLines])
+  const shortlistTake = useCallback((line: number, takeId: string) => {
+    const current = projectRef.current
+    const track = voiceTrack(current)
+    if (!track) return
+    const next = toggleLineShortlist(track, line, takeId)
+    update((project) => updateTrack(project, track.id, { lineShortlist: next.lineShortlist }))
+  }, [update])
+  const buildShortlist = useCallback(() => {
+    const track = voiceTrack(projectRef.current)
+    if (!track) return
+    setUndoTakes((list) => [...list, { ...takesNow(track), picked: true }].slice(-20))
+    changeTrack(track.id, (current) => useLineShortlist(current, songLines()))
+    setNotice('Built a comp from your shortlisted takes. All other recordings are still saved.')
+  }, [changeTrack, songLines])
   /** Plays one take on a line from now on, and lets you hear it. */
   const chooseTake = useCallback((line: number, takeId: string) => {
     const track = voiceTrack(projectRef.current)
@@ -1704,6 +1800,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             getPitch={getPitch}
             onTogglePlay={togglePlay}
             onToggleRecord={toggleRecord}
+            onRestartRecord={() => void restartRecord()}
             onSeek={seek}
             onPlayFrom={playFrom}
             onWords={addWords}
@@ -1717,6 +1814,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             lineAsk={lineAsk}
             onLines={() => { const track = voiceTrack(projectRef.current); if (track) void scoreTakes(track.id).finally(() => setBusy(undefined)) }}
             onChooseTake={chooseTake}
+            onPreviewTake={(line, id) => void previewTake(line, id)}
+            onShortlist={shortlistTake}
+            onUseShortlist={buildShortlist}
             onBest={() => void pickBest()}
             onDropTakes={dropTakes}
             onRedoLine={redoLine}
@@ -1766,6 +1866,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         <button type="button" onClick={toggleRecord} aria-label={recording ? 'Stop recording' : 'Record'} aria-pressed={recording} disabled={!armed && !recording} title={armed ? `Record onto ${armed.name} (R)` : 'Arm a vocal track first'} className={`grid h-12 w-12 place-items-center rounded-full border-2 transition disabled:opacity-40 ${recording ? 'animate-pulse border-red-400 bg-red-500 text-white' : 'border-red-500 text-red-400 hover:bg-red-500/15'}`}>
           <span className={`block ${recording ? 'h-4 w-4 rounded-sm bg-white' : 'h-5 w-5 rounded-full bg-red-500'}`} />
         </button>
+        {recording && <button type="button" onClick={() => void restartRecord()} disabled={Boolean(busy)} className="rounded-full border border-red-500/50 px-3 py-2 text-xs font-bold text-red-300">Restart take</button>}
         <button type="button" onClick={() => seek(0)} aria-label="Back to start" className="rounded-full border border-foreground/15 px-3 py-2 text-xs font-bold text-foreground/60 hover:text-foreground">⏮</button>
         <span ref={clockRef} className="min-w-44 font-mono text-sm text-foreground/80" aria-live="off">0:00.0 · bar 1.1</span>
         <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-foreground/55">BPM

@@ -23,7 +23,10 @@ export interface LineBoardProps {
   onChooseTake: (line: number, takeId: string) => void
   onBest: () => void
   onDropTakes: () => void
-  onRedoLine: (line: number) => void
+  onRedoLine: (line: number, start?: number) => void
+  onPreviewTake: (line: number, takeId: string) => void
+  onShortlist: (line: number, takeId: string) => void
+  onUseShortlist: () => void
   onPlayLine: (line: number) => void
   /** Returns how many lines changed; 0 when the words can't be a sung line. */
   onLineWords: (line: number, words: string, everywhere: boolean) => number
@@ -42,6 +45,7 @@ export function LineBoard(props: LineBoardProps) {
   const unused = useMemo(() => (voice ? passes.length - dropUnused(voice).passes!.length : 0), [voice, passes])
   const box = useRef<HTMLElement>(null)
   const list = useRef<HTMLOListElement>(null)
+  const [startLine, setStartLine] = useState<number>()
   const target = editing ?? current
   // Opens on the line you're at. Only the list scrolls after that, never the page.
   const targetRef = useRef(target)
@@ -52,6 +56,7 @@ export function LineBoard(props: LineBoardProps) {
     if (row && list.current) list.current.scrollTop = row.offsetTop - 60
   }, [props.ask, editing])
   const sung = windows.filter((window, line) => takesOfLine(passes, line, window).length).length
+  const shortlisted = Object.values(voice?.lineShortlist ?? {}).reduce((sum, ids) => sum + ids.length, 0)
 
   return (
     <section ref={box} aria-label="My lines" className="mt-4 scroll-mb-40 scroll-mt-24 rounded-3xl bg-foreground/[0.04] p-4 sm:p-6">
@@ -61,10 +66,11 @@ export function LineBoard(props: LineBoardProps) {
           <p className="mt-1 max-w-2xl text-sm leading-6 text-foreground/70">
             {!passes.length ? 'Every take you sing is kept here, line by line. You can change the words of any line too.'
               : passes.length === 1 ? `You’ve sung ${sung} of ${lines.length} lines. Sing it again and the best take of each line is picked for you.`
-                : `You’ve sung ${sung} of ${lines.length} lines in ${passes.length} takes. The best take of each line plays (an estimate). Tap a number to hear another one and use it.`}
+                : `You’ve sung ${sung} of ${lines.length} lines in ${passes.length} takes. The best take of each line plays (an estimate). Preview any take, shortlist your favorites, or choose one for the comp.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {shortlisted > 0 && <button type="button" onClick={props.onUseShortlist} disabled={busy} className={small}>Build comp from shortlist ({shortlisted})</button>}
           {passes.length > 1 && <button type="button" onClick={props.onBest} disabled={busy} className={small}>Pick the best take of each line</button>}
           {unused > 0 && <button type="button" onClick={props.onDropTakes} disabled={busy} className={quiet}>Delete {unused} unused {unused === 1 ? 'take' : 'takes'}</button>}
         </div>
@@ -87,27 +93,33 @@ export function LineBoard(props: LineBoardProps) {
                   {(note || was) && <span className={`block text-sm ${playing?.old ? 'text-amber-400' : 'text-foreground/60'}`}>{[note, was ? `AI singer: “${was}”` : ''].filter(Boolean).join(' · ')}</span>}
                 </button>
                 {takes.length > 0 && (
-                  <div role="group" aria-label={`Takes of line ${index + 1}`} className="flex flex-wrap gap-1">
+                  <div role="group" aria-label={`Takes of line ${index + 1}`} className="flex w-full flex-wrap gap-2">
                     {takes.map((take) => {
                       const number = passes.indexOf(take.pass) + 1
-                      const on = take.pass.take.id === playingId
+                      const id = take.pass.take.id
+                      const on = id === playingId
                       const picked = !take.old && best?.pass === take.pass
+                      const saved = voice?.lineShortlist?.[index]?.includes(id) ?? false
                       const about = [take.old ? 'old words' : describeScore(take.score), picked ? 'best by estimate' : ''].filter(Boolean).join(', ')
                       return (
-                        <button key={take.pass.take.id} type="button" aria-pressed={on} aria-label={`Take ${number}${about ? `, ${about}` : ''}`} title={about ? `Take ${number}: ${about}` : `Take ${number}`} disabled={busy} style={on ? { backgroundColor: takeColor(number - 1) } : { boxShadow: `inset 0 0 0 2px ${takeColor(number - 1)}66` }}
-                          onClick={() => props.onChooseTake(index, take.pass.take.id)}
-                          className={`h-9 min-w-9 rounded-full px-2 text-sm font-black transition-colors disabled:opacity-50 ${on ? 'text-black' : 'bg-foreground/10 text-foreground/75 hover:bg-foreground/20'} ${take.old ? 'line-through' : ''}`}>
-                          {number}{picked && <span aria-hidden> ★</span>}
-                        </button>
+                        <div key={id} className="flex flex-wrap items-center gap-1 rounded-2xl border border-foreground/15 p-1" style={{ boxShadow: `inset 3px 0 0 ${takeColor(number - 1)}` }}>
+                          <span className="px-2 text-sm font-bold">Take {number}{picked ? ' ★' : ''}</span>
+                          <button type="button" disabled={busy} className={quiet} aria-label={`Preview take ${number} of line ${index + 1}`} title={about || 'Listen without changing the comp'} onClick={() => props.onPreviewTake(index, id)}>▶ Listen</button>
+                          <button type="button" disabled={busy} className={quiet} aria-pressed={saved} aria-label={`Shortlist take ${number} of line ${index + 1}`} onClick={() => props.onShortlist(index, id)}>{saved ? '♥ Saved' : '♡ Save'}</button>
+                          <button type="button" disabled={busy} className={quiet} aria-pressed={on} aria-label={`Use take ${number} for line ${index + 1}`} onClick={() => props.onChooseTake(index, id)}>{on ? '✓ In comp' : 'Use'}</button>
+                          {about && <span className="px-2 text-xs text-foreground/55">{about}</span>}
+                        </div>
                       )
                     })}
                   </div>
                 )}
                 <div className="flex">
                   <button type="button" onClick={() => props.onRedoLine(index)} disabled={busy} className={quiet}>{takes.length ? 'Sing again' : 'Sing it'}</button>
+                  <button type="button" onClick={() => setStartLine(startLine === index ? undefined : index)} aria-expanded={startLine === index} disabled={busy} className={quiet}>Set record start</button>
                   <button type="button" onClick={() => props.onEdit(editing === index ? undefined : index)} aria-expanded={editing === index} disabled={busy} className={quiet}>Change words</button>
                 </div>
               </div>
+              {startLine === index && <LineStart key={index} initial={Math.max(0, windows[index].from - 1.5)} end={windows[index].to} busy={busy} onRecord={(at) => { setStartLine(undefined); props.onRedoLine(index, at) }} />}
               {editing === index && <LineEditor key={index} project={project} lines={texts} index={index} onClose={() => props.onEdit(undefined)} onLineWords={props.onLineWords} />}
             </li>
           )
@@ -176,5 +188,21 @@ function LineEditor({ project, lines, index, onClose, onLineWords }: { project: 
       </div>
       <p className="mt-3 text-sm text-foreground/60">The AI singer keeps singing the old words, so record this line yourself.</p>
     </form>
+  )
+}
+
+/** A per-line punch point, in song seconds. Earlier takes are never overwritten. */
+function LineStart({ initial, end, busy, onRecord }: { initial: number; end: number; busy: boolean; onRecord: (at: number) => void }) {
+  const [value, setValue] = useState(initial.toFixed(2))
+  const at = Number(value)
+  const valid = value.trim() !== '' && Number.isFinite(at) && at >= 0 && at < end
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-surface p-3">
+      <label className="text-sm font-bold">Start at (seconds)
+        <input type="number" min={0} max={end} step={0.01} value={value} onChange={(event) => setValue(event.target.value)} className="ml-2 w-24 rounded-lg border border-foreground/20 bg-background px-2 py-1 font-mono" />
+      </label>
+      <button type="button" disabled={busy || !valid} className={small} onClick={() => onRecord(at)}>Record fresh take</button>
+      <span className="text-xs text-foreground/60">Count-in starts before this point. Previous takes stay saved.</span>
+    </div>
   )
 }
