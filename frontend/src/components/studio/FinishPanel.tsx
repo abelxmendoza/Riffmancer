@@ -131,7 +131,7 @@ export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPoli
         {fits && <p className="mt-2 text-sm text-foreground/60">These are estimates. Exports use whichever of your two versions is picked here.</p>}
         {canGoBack(voice) && <div className="mt-4 rounded-2xl border border-amber-400/40 bg-amber-400/[0.06] p-3">
           <button type="button" data-testid="back-to-original" disabled={locked} onClick={onOriginal} className="btn-outline disabled:opacity-40">↩ Back to my original</button>
-          <p className="mt-1 text-xs leading-5 text-foreground/65">Don’t like a fix? This plays your takes as you sang them, with the sound you had{voice.original ? ` before the first fix (${new Date(voice.original.savedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}. It works after a reload too, and Undo takes it back.</p>
+          <p className="mt-1 text-xs leading-5 text-foreground/65">Don’t like a fix? This plays your takes as you sang them, with the sound you had{voice.original ? ` before the first fix (${new Date(voice.original.savedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}. It works after a reload too, and Undo takes it back. Fixes to the takes themselves, like noise clean-up, stay until you undo them.</p>
         </div>}
       </div>
     </section>

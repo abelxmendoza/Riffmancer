@@ -158,7 +158,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const viewRef = useRef(view)
   viewRef.current = view
   const [settingUp, setSettingUp] = useState(false)
-  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks' | 'lineShortlist'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; automation?: Track['automation']; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId' | 'sectionFx'> })[]>([])
+  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks' | 'lineShortlist'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; automation?: Track['automation']; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId' | 'sectionFx'>; /** Set when the step switched the finished vocal on or off. */ finish?: Track['finish'] })[]>([])
   /** The line being sung again, so only it is replaced. */
   const onlyLine = useRef<number | undefined>(undefined)
   /** A punch from a chosen spot: records from there even if a loop was left on. */
@@ -1097,16 +1097,16 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     const track = next && projectRef.current.tracks.find((candidate) => candidate.id === next.trackId)
     if (!next || !track || engineRef.current?.isRecording) return
     takeStep.current = true
-    setUndoTakes((list) => [...list, { ...takesNow(track), picked: next.picked, ...('automation' in next ? { automation: track.automation } : {}), ...(next.sound ? { sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } } : {}) }].slice(-20))
+    setUndoTakes((list) => [...list, { ...takesNow(track), picked: next.picked, ...('automation' in next ? { automation: track.automation } : {}), ...('finish' in next ? { finish: track.finish } : {}), ...(next.sound ? { sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } } : {}) }].slice(-20))
     setRedoTakes((list) => list.slice(0, -1))
-    update((current) => updateTrack(current, next.trackId, { clips: next.clips, passes: next.passes, picks: next.picks, ...('lineShortlist' in next ? { lineShortlist: next.lineShortlist } : {}), ...('automation' in next ? { automation: next.automation } : {}), ...next.sound }))
+    update((current) => updateTrack(current, next.trackId, { clips: next.clips, passes: next.passes, picks: next.picks, ...('lineShortlist' in next ? { lineShortlist: next.lineShortlist } : {}), ...('automation' in next ? { automation: next.automation } : {}), ...('finish' in next ? { finish: next.finish } : {}), ...next.sound }))
     setNotice(next.sound || next.picked ? 'Put it back the way you had it.' : 'Brought your take back.')
   }, [redoTakes, update])
   /** Your takes as you sang them, with your sound from before any fixes. One undo step, like any fix. */
   const goBackToOriginal = useCallback((): boolean => {
     const track = voiceTrack(projectRef.current)
     if (!track || !canGoBack(track) || engineRef.current?.isRecording) return false
-    setUndoTakes((list) => [...list, { ...takesNow(track), sound: soundOf(track) }].slice(-20))
+    setUndoTakes((list) => [...list, { ...takesNow(track), sound: soundOf(track), finish: track.finish }].slice(-20))
     projectRef.current = backToOriginal(projectRef.current, track.id)
     setProject(projectRef.current)
     void saveProject(projectRef.current).catch(() => undefined)
@@ -1117,9 +1117,9 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     const last = undoTakes.at(-1)
     if (!last) return
     const track = projectRef.current.tracks.find((candidate) => candidate.id === last.trackId)
-    if (track) setRedoTakes((list) => [...list, { ...takesNow(track), picked: last.picked, ...('automation' in last ? { automation: track.automation } : {}), ...(last.sound ? { sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } } : {}) }].slice(-20))
+    if (track) setRedoTakes((list) => [...list, { ...takesNow(track), picked: last.picked, ...('automation' in last ? { automation: track.automation } : {}), ...('finish' in last ? { finish: track.finish } : {}), ...(last.sound ? { sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } } : {}) }].slice(-20))
     takeStep.current = true
-    update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...('lineShortlist' in last ? { lineShortlist: last.lineShortlist } : {}), ...('automation' in last ? { automation: last.automation } : {}), ...last.sound }))
+    update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...('lineShortlist' in last ? { lineShortlist: last.lineShortlist } : {}), ...('automation' in last ? { automation: last.automation } : {}), ...('finish' in last ? { finish: last.finish } : {}), ...last.sound }))
     setUndoTakes((list) => list.slice(0, -1))
     setNotice(last.sound || last.picked ? 'Put your voice back how it was.' : 'Took back your last recording.')
   }, [undoTakes, update])
@@ -2018,6 +2018,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     if (!wanted.length) { say('I checked it again and there’s nothing I’d clean up.'); return }
     if (ask.fix === 'timing' && !report.late) { say(report.late === undefined ? 'I can’t tell how far off the timing is on this take, so I left it alone. You can move it by hand in the Full Studio.' : 'Your timing is already right on the melody.'); return }
     const did: string[] = []
+    // Before the fix is built, so the sound kept for "Back to my original" goes into it.
+    remember()
     let next = projectRef.current
     for (const fix of wanted) {
       if (fix === 'timing' && report.late) {
@@ -2034,7 +2036,6 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         did.push('softened the S sounds')
       } else if (fix === 'tune') did.push(`tuned it ${tuneFor(report) === 'subtle' ? 'lightly' : 'to the key'}`)
     }
-    remember()
     projectRef.current = next
     update(() => next)
     if (wanted.includes('noise') && await cleanTake(pass.take)) did.push('took out the background noise')

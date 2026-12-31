@@ -217,7 +217,7 @@ export const PAGE_TOOLS: PageTool[] = [
   {
     name: 'finish_vocal',
     description: 'Make one finished vocal from the person’s takes: noise out, timing and notes moved toward the AI singer, loudness evened out. The takes are never changed. Can take a minute.',
-    inputSchema: { type: 'object', properties: { amount: { type: 'string', enum: ['light', 'medium', 'tight', 'singer', 'original'], description: 'Start with medium. singer: as close to the AI singer as it gets (pitch and timing follow them, breaths quieted, softer S sounds, a double). original: undo every fix and play their takes as they sang them, with their sound from before the first fix. Use it when they don’t like a finish.' } }, additionalProperties: false },
+    inputSchema: { type: 'object', properties: { amount: { type: 'string', enum: ['light', 'medium', 'tight', 'singer', 'original'], description: 'Start with medium. singer: as close to the AI singer as it gets (pitch and timing follow them, breaths quieted, softer S sounds, a double). original: switch the finish off and put back their sound from before the first fix (effects, level, tuning). Edits to the takes themselves, like noise clean-up, stay. Use it when they don’t like a finish.' } }, additionalProperties: false },
     annotations: { readOnlyHint: false },
     execute: async ({ amount }) => {
       const view = await song()
