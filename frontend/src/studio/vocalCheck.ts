@@ -343,6 +343,8 @@ export function parseVocalAsk(input: string): VocalAsk | undefined {
   if (/^(how|what|why|where|when|which)\b/.test(text)) return undefined
   if (/\b(listen to|check|review|analy[sz]e|rate|judge|critique|feedback)\b/.test(text) && !/\bmy mic\b/.test(text)) return { kind: 'listen' }
   if (/\blisten\b/.test(text) && !/\blisten back\b|\blet me\b/.test(text)) return { kind: 'listen' }
+  // "Match my vocal to the AI singer" is the full Finish, not only the tone copy.
+  if (/\b(match|mimic|copy|imitate|clone|like|closer to|similar to)\b.*\b(ai|guide|suno) (singer|guide|vocals?|voice)\b|\b(ai|guide) (singer|vocals?)'?s? (effects?|sound|tone|reverb)\b/.test(text)) return { kind: 'finish', amount: 'singer' }
   if (/\b(match|mimic|copy|imitate|clone)\b.*\b(singer|original|vocals?|voice|effects?|sound|preset|ai)\b|\b(sound|make me sound) (more )?like\b.*\b(singer|original|ai|song)\b|\bsame (effects?|sound|preset)s?\b/.test(text)) return { kind: 'match' }
   const quieter = /\b(quieter|softer|turn (me|my \w+) down|lower my (voice|vocals?))\b/.test(text)
   if (quieter) return { kind: 'sound', what: 'level', up: false }

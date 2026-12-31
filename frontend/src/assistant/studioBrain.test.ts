@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getBeatStatus, getStudioStatus } from './bus'
+import { getBeatStatus, getStudioStatus, registerStudioView, type StudioView } from './bus'
 import { respond } from './engine'
 
 const studio = { route: 'studio' as const, beat: getBeatStatus(), studio: getStudioStatus() }
@@ -61,5 +61,25 @@ describe('Fret in the Studio', () => {
     const reply = respond('make a metal beat', studio)
     expect(reply.navigate).toBe('beats')
     expect(reply.actions[0]).toEqual({ type: 'genre', id: 'metal' })
+  })
+})
+
+describe('matching the AI singer in a Sing song', () => {
+  const view = (takes: number) => registerStudioView(() => ({ loaded: true, song: 'Test', settingUp: false, lines: [], takes, playing: false, recording: false }) as unknown as StudioView)
+
+  it('runs the match, even when asked as a question', () => {
+    const stop = view(5)
+    for (const ask of ['match my vocal effects to the AI guide', 'can you make my vocals sound like the AI singer?', 'match my takes to the ai singers effects']) {
+      expect(respond(ask, studio).studioActions).toEqual([{ type: 'vocal', ask: { kind: 'finish', amount: 'singer' } }])
+    }
+    stop()
+  })
+
+  it('asks for takes first when nothing is sung', () => {
+    const stop = view(0)
+    const reply = respond('match my vocal to the AI singer', studio)
+    expect(reply.studioActions).toBeUndefined()
+    expect(reply.text).toMatch(/Sing a few lines first/)
+    stop()
   })
 })
