@@ -45,7 +45,8 @@ import { analyzeVocalEffects } from '../../studio/analysis/vocalMatch'
 import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
-import { linesToTime, timeLinesToVoice } from '../../practice/voiceTiming'
+import { linesToTime } from '../../practice/voiceTiming'
+import { alignLyricsToVoice } from '../../practice/alignLyrics'
 import { denoise } from '../../studio/denoise'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
 import { addPass, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
@@ -764,7 +765,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       const timed = readTimedLyrics(words)
       const text = timed?.text ?? words
       const dict = await loadDict().catch(() => undefined)
-      const found = !timed && text && parts.lead ? timeLinesToVoice(linesToTime(text, dict), parts.lead.buffer.getChannelData(0), parts.lead.buffer.sampleRate) : undefined
+      const found = !timed && text && parts.lead ? alignLyricsToVoice(linesToTime(text, dict), Array.from({ length: Math.min(2, parts.lead.buffer.numberOfChannels) }, (_, i) => parts.lead!.buffer.getChannelData(i)), parts.lead.buffer.sampleRate) : undefined
 
       setBusy('Reading the melody…')
       await new Promise((resolve) => setTimeout(resolve, 30))
@@ -843,7 +844,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     await new Promise((resolve) => setTimeout(resolve, 30))
     if (projectRef.current.id !== session) return
     const lead = leadId ? buffers.current.get(leadId) : undefined
-    const found = !timed && lead ? timeLinesToVoice(linesToTime(text, dict), lead.getChannelData(0), lead.sampleRate) : undefined
+    const found = !timed && lead ? alignLyricsToVoice(linesToTime(text, dict), Array.from({ length: Math.min(2, lead.numberOfChannels) }, (_, i) => lead.getChannelData(i)), lead.sampleRate) : undefined
     const times = timed?.times ?? found ?? []
     update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text, times }, sing: current.sing && { ...current.sing, timesEstimated: !timed || timed.times.some((time) => time === null), was: undefined }, tracks: current.tracks.map((track) => (track.passes ? { ...track, picks: undefined, passes: track.passes.map(({ start, take }) => ({ start, take })) } : track)) }))
     setNotice(words.from === 'Suno' ? 'Got the lyrics from Suno. Ready to sing.' : 'Ready to sing.')
@@ -1710,9 +1711,28 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     const guides = guideSong(report, times, { genreId: project.genre, root: guide.root, scale: guide.scale, voice: guide.voice, beatsPerBar: project.beatsPerBar, dict: lyricsDict, map: guide.map ? { ...guide.map, bpm: project.bpm } : undefined })
     return { report, times, guides, lines: report.lines.map((line) => line.text) }
   }, [lyrics, guide, project.bpm, project.beatsPerBar, project.genre, lyricsDict])
+  const alignCurrentVoice = useCallback(async (): Promise<number[] | undefined> => {
+    if (engineRef.current?.isRecording) { setError('Stop recording before aligning lyrics.'); return undefined }
+    const current = projectRef.current
+    const guideTrack = current.tracks.find(track => track.id === current.sing?.guideId)
+    const clip = guideTrack?.clips[0]
+    const buffer = clip && buffers.current.get(activeTake(clip).audioId)
+    if (!clip || !buffer || guideTrack?.clips.length !== 1) {
+      setError('A loaded, continuous AI singer stem is needed to align the lyrics.')
+      return undefined
+    }
+    const rate = buffer.sampleRate
+    const from = Math.round(clip.offset * rate)
+    const to = Math.min(buffer.length, from + Math.round(clipLength(clip) * rate))
+    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i).subarray(from, to))
+    const result = alignLyricsToVoice(linesToTime(current.lyrics?.text ?? '', lyricsDict), channels, rate)
+    if (!result) { setError('The AI vocal did not have enough clear singing to align these lines. Use Tap along to set them.'); return undefined }
+    setError(undefined)
+    return result.map(time => Math.round((time + clip.start) * 100) / 100)
+  }, [lyricsDict])
   lyricsViewRef.current = lyricsView
   const tappedLines = lyricsView.lines.filter((_, index) => typeof lyrics.times[index] === 'number').length
-  const lyricsTiming = !tappedLines ? 'estimated' : tappedLines === lyricsView.lines.length ? 'tapped' : 'partly'
+  const lyricsTiming = project.sing?.timesEstimated || !tappedLines ? 'estimated' : tappedLines === lyricsView.lines.length ? 'tapped' : 'partly'
   const karaoke = lyrics.karaoke && lyricsView.lines.length ? lyricsView : undefined
   useGuideNotes(guide.notes, lyricsView.guides, lyricsView.times, project.bpm, getPosition, playing)
   // The first instrumental clip's audio, and where its first sample sits in the song.
@@ -1867,7 +1887,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onSeek={seek}
             onPlayFrom={playFrom}
             onWords={addWords}
-            onTimes={(times) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times } }))}
+            onTimes={(times, estimated) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times }, sing: current.sing && { ...current.sing, ...(estimated === undefined ? {} : { timesEstimated: estimated }) } }))}
+            onAlign={alignCurrentVoice}
             onTrack={onTrack}
             onChain={(id, changes) => update((current) => updateChain(current, id, changes))}
             onLatency={(latencyMs) => update((current) => ({ ...current, latencyMs }))}
