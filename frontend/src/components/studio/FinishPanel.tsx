@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FINISH, type FinishAmount } from '../../studio/finish/finish'
 import { finishFits, type Track } from '../../studio/project'
+import type { SectionFx } from '../../studio/analysis/sectionFx'
 import type { VocalChain } from '../../studio/presets'
 
 export type Compare = 'before' | 'finished' | 'ai'
@@ -9,7 +10,7 @@ const AMOUNTS = Object.keys(FINISH) as FinishAmount[]
 const choice = (on: boolean) => `rounded-full px-5 py-2.5 text-sm font-bold transition-colors disabled:opacity-40 ${on ? 'bg-foreground text-background' : 'text-foreground/75 hover:bg-foreground/10 hover:text-foreground'}`
 
 /** One button to turn your picked lines into a finished vocal, and a fair way to judge it. */
-export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPolish, onSound, onCompare }: { voice: Track; busy?: string; recording: boolean; hasGuide: boolean; onFinish: (amount: FinishAmount) => void; onPolish: () => void; onSound: (changes: Partial<VocalChain>) => void; onCompare: (which: Compare) => void }) {
+export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPolish, onAnalyzeSections, onSections, onSound, onCompare }: { voice: Track; busy?: string; recording: boolean; hasGuide: boolean; onFinish: (amount: FinishAmount) => void; onPolish: () => void; onAnalyzeSections: () => void; onSections: (plan: SectionFx[] | undefined) => void; onSound: (changes: Partial<VocalChain>) => void; onCompare: (which: Compare) => void }) {
   const { finish } = voice
   const [amount, setAmount] = useState<FinishAmount>(finish?.amount ?? 'medium')
   const box = useRef<HTMLElement>(null)
@@ -37,6 +38,27 @@ export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPoli
         </div>
       </div>
       <div>
+        <div className="mb-4 rounded-2xl border border-foreground/15 p-3">
+          <h3 className="text-sm font-bold text-foreground">Match FX by section</h3>
+          <p className="mt-1 text-xs leading-5 text-foreground/65">Estimate echo, room, tone, dynamics and possible grit from the AI guide. Changes follow the song during playback and export. Octaves are adjustable by ear.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" disabled={locked || !hasGuide} onClick={onAnalyzeSections} className="btn-outline disabled:opacity-40">{voice.sectionFx?.length ? 'Analyze again' : 'Analyze guide'}</button>
+            {Boolean(voice.sectionFx?.length) && <button type="button" disabled={locked} onClick={() => onSections(undefined)} className="btn-outline">Remove section FX</button>}
+          </div>
+          {Boolean(voice.sectionFx?.length) && <p className="mt-2 text-xs text-foreground/60">Section settings override the corresponding global effects.</p>}
+          {voice.sectionFx && <ol className="mt-3 max-h-72 space-y-2 overflow-y-auto">
+            {voice.sectionFx.map((section, index) => <li key={`${section.start}-${index}`} className="rounded-xl bg-foreground/[0.04] p-2 text-xs">
+              <p className="font-bold">{section.label} · {section.start.toFixed(1)}–{section.end.toFixed(1)}s</p>
+              <p className="text-foreground/60">{section.notes.join(' · ') || 'Base sound'}</p>
+              {(['delayMix', 'reverbMix', 'driveMix', 'octaveDown', 'octaveUp'] as const).map(key => <label key={key} className="mt-1 block text-foreground/70">
+                {({ delayMix: 'Echo', reverbMix: 'Room', driveMix: 'Grit', octaveDown: 'Low octave', octaveUp: 'High octave' })[key]} {Math.round((section.changes[key] ?? voice.chain?.[key] ?? 0) * 100)}%
+                <input type="range" min={0} max={1} step={0.01} disabled={locked} className="w-full accent-[var(--color-primary)]"
+                  value={section.changes[key] ?? voice.chain?.[key] ?? 0}
+                  onChange={event => onSections(voice.sectionFx!.map((s, i) => i === index ? { ...s, changes: { ...s.changes, [key]: Number(event.target.value) }, notes: [...s.notes.filter(n => n !== 'Manually adjusted'), 'Manually adjusted'] } : s))} />
+              </label>)}
+            </li>)}
+          </ol>}
+        </div>
         {voice.chain && <div className="mb-4">
           <h3 className="text-sm font-bold text-foreground">Vocal effects</h3>
           <div className="mt-2 flex flex-wrap gap-2">

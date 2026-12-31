@@ -7,6 +7,7 @@ import { defaultPresetFor, getMasterPreset, getVocalPreset, MASTER_PRESETS, type
 
 import type { BeatMap, KeyScale, Voice } from '../lyrics/guide'
 import { tuneSignature, type TuneSettings } from './tune/tune'
+import type { SectionFx } from './analysis/sectionFx'
 import type { AutoPoint } from './automation'
 import type { KnownWords, VoiceNote } from './voiceNotes'
 import type { LyricBackup } from './vocalTranscript'
@@ -88,6 +89,8 @@ export interface Track {
   presetId: string
   /** Effects chain. Instrumental tracks have none (they play as imported). */
   chain: VocalChain | null
+  /** Optional guide-derived section effects. */
+  sectionFx?: SectionFx[]
   clips: Clip[]
   /** Pitch correction. Off when missing. */
   tune?: TuneSettings
