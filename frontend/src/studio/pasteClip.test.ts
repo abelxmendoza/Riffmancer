@@ -23,3 +23,20 @@ describe('pasteClip', () => {
     expect(next.tracks.find((track) => track.id === a.id)!.clips).toEqual(project.tracks.find((track) => track.id === a.id)!.clips)
   })
 })
+
+describe('muted clips', () => {
+  it('stay on the track but are left out of what plays', async () => {
+    const { setClipMuted, soundingClips } = await import('./project')
+    let project = addVocalTrack(createProject())
+    const track = project.tracks.find((item) => item.kind === 'vocal')!
+    project = addTakes(project, track.id, 0, [{ id: 't1', audioId: 'a1', duration: 2, name: 'Take 1', createdAt: 0 }])
+    project = addTakes(project, track.id, 5, [{ id: 't2', audioId: 'a2', duration: 2, name: 'Take 2', createdAt: 0 }])
+    const first = project.tracks.find((item) => item.id === track.id)!.clips[0]
+    project = setClipMuted(project, track.id, first.id, true)
+    const after = project.tracks.find((item) => item.id === track.id)!
+    expect(after.clips).toHaveLength(2)
+    expect(soundingClips(after).map((clip) => clip.start)).toEqual([5])
+    project = setClipMuted(project, track.id, first.id, false)
+    expect(soundingClips(project.tracks.find((item) => item.id === track.id)!)).toHaveLength(2)
+  })
+})

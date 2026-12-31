@@ -10,7 +10,7 @@ import { publishStudioStatus, registerStudioHandler, registerStudioView, type St
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, pasteClip, sameSession, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
+  activeTake, pasteClip, setClipMuted, sameSession, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Clip, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
@@ -1163,6 +1163,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       case 'noFades': update((current) => setClipFades(current, trackId, clipId, { fadeIn: 0, fadeOut: 0 })); break
       case 'deleteTake': update((current) => removeTake(current, trackId, clipId, action.takeId)); break
       case 'copy': copyClip(trackId, clipId); break
+      case 'mute': case 'unmute': update((current) => setClipMuted(current, trackId, clipId, action.type === 'mute')); break
       case 'paste': pasteAt(trackId, action.at); break
       case 'deleteClip': update((current) => removeClip(current, trackId, clipId)); setSelectedClip(undefined); break
       case 'redo': {
