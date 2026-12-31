@@ -27,7 +27,7 @@ import { SingSteps, type SingStep } from './SingSteps'
 
 export interface SingLine { text: string; section: string }
 
-interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords'> {
+interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords' | 'onPreviewTake' | 'onShortlist' | 'onUseShortlist'> {
   /** The switch between sing mode and the full Studio. */
   switcher: ReactNode
   project: StudioProject
@@ -266,7 +266,7 @@ export function SingStage(props: SingStageProps) {
           {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onCompare={props.onCompare} />}
           {panel === 'lines' && lines.length > 0 && (
         <LineBoard project={project} lines={lines} times={times} duration={duration} current={shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
-          onChooseTake={props.onChooseTake} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
+          onChooseTake={props.onChooseTake} onPreviewTake={props.onPreviewTake} onShortlist={props.onShortlist} onUseShortlist={props.onUseShortlist} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
       )}
         </>
   )
