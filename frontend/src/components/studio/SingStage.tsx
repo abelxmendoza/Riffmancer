@@ -1,9 +1,10 @@
 import { lineFill, placeWords } from '../../studio/voiceNotes'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MACROS, macroValue, setMacro } from '../../studio/macros'
 import type { VocalChain } from '../../studio/presets'
 import { activeTake, finishFits, projectDuration, type StudioProject, type Track } from '../../studio/project'
-import { passesOf } from '../../studio/bestLines'
+import { lineWindows, passesOf } from '../../studio/bestLines'
+import { TakeSpot, type Spot } from './TakeSpot'
 import { micAdvice, nudgeAll, nudgeLine, voiceTrack } from '../../studio/singMode'
 import { clock } from '../../studio/timing'
 import { Slider } from '../beatmaker/Slider'
@@ -126,6 +127,9 @@ export function SingStage(props: SingStageProps) {
   const [editing, setEditing] = useState<number>()
   /** The part of the song whose takes are open, after clicking it. */
   const [focus, setFocus] = useState<{ from: number; to: number; name: string }>()
+  /** A spot clicked on your take in the song map. */
+  const [spot, setSpot] = useState<Spot>()
+  const closeSpot = useCallback(() => setSpot(undefined), [])
   const lineAsk = props.lineAsk
   useEffect(() => {
     if (!lineAsk) return
@@ -154,6 +158,7 @@ export function SingStage(props: SingStageProps) {
   const band = project.tracks.filter((track) => track.kind !== 'vocal' && track.id !== guide?.id && track.id !== backing?.id)
   const duration = useMemo(() => projectDuration(project), [project])
   const notes = project.sing?.notes
+  const windows = useMemo(() => lineWindows(times, notes, duration), [times, notes, duration])
 
   let current = -1
   while (current + 1 < times.length && times[current + 1] <= seconds + 0.02) current++
@@ -360,13 +365,35 @@ export function SingStage(props: SingStageProps) {
         )}
       </div>
 
+      {spot && !recording && (() => {
+        const index = parts.findIndex((part) => spot.at >= part.time - 0.05 && spot.at < part.end - 0.05)
+        return (
+          <TakeSpot spot={spot} voice={voice} lines={lines} windows={windows} busy={Boolean(busy)} onClose={closeSpot}
+            part={index >= 0 ? { name: parts[index].name, time: parts[index].time, index } : undefined}
+            onRecordFrom={(at) => { setPanel(undefined); onSeek(at); props.onToggleRecord() }}
+            onRedoLine={(line) => props.onRedoLine(line)} onPreviewTake={props.onPreviewTake} onChooseTake={props.onChooseTake} onAllTakes={openPart} />
+        )
+      })()}
       {/* Transport */}
       <Dock label="Song controls" sheet={open}>
         <SongMap seconds={seconds} duration={duration} sections={parts} shape={props.shape} disabled={recording} onSection={lines.length ? openPart : undefined} onSeek={(time) => onSeek(parts.some((part) => part.time === time) ? Math.max(0, time - LEAD_IN) : time)}>
           {duration > 0 && takes.map((clip) => {
             const length = Math.min(clip.length ?? Infinity, activeTake(clip).duration - clip.offset)
-            return <span key={clip.id} title="Your voice" className="pointer-events-none absolute -top-1 h-2 rounded-full" style={{ backgroundColor: takeColor(passes.findIndex((pass) => pass.take.id === activeTake(clip).id)), left: `${(clip.start / duration) * 100}%`, width: `${Math.min(100, (length / duration) * 100)}%` }} />
+            const number = passes.findIndex((pass) => pass.take.id === activeTake(clip).id)
+            return (
+              <button key={clip.id} type="button" disabled={recording} aria-label={`Take ${number + 1} from ${clock(clip.start)}: redo from a spot or pick another take`}
+                title={`Take ${number + 1}. Click a spot to redo from there or pick another take`}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  const rect = (event.currentTarget.parentElement as HTMLElement).getBoundingClientRect()
+                  const x = event.clientX || event.currentTarget.getBoundingClientRect().left + 8
+                  setSpot({ at: Math.max(0, Math.min(duration, ((x - rect.left) / rect.width) * duration)), x, y: rect.top })
+                }}
+                className="absolute -top-2 z-10 h-3.5 cursor-pointer rounded-full ring-1 ring-black/40 transition-[height,top] hover:-top-2.5 hover:h-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
+                style={{ backgroundColor: takeColor(number), left: `${(clip.start / duration) * 100}%`, width: `${Math.max(0.6, Math.min(100, (length / duration) * 100))}%` }} />
+            )
           })}
+          {spot && duration > 0 && <span aria-hidden className="pointer-events-none absolute -inset-y-2 z-20 w-0.5 -translate-x-1/2 bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.9)]" style={{ left: `${(spot.at / duration) * 100}%` }} />}
         </SongMap>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 pr-14">
           <button type="button" onClick={props.onToggleRecord} disabled={Boolean(busy)} aria-label={recording ? 'Stop recording' : 'Record'} aria-pressed={recording}

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { activeTake, clipEnd, type Clip, type Track } from '../../studio/project'
 import { clock } from '../../studio/timing'
+import { takeColor } from './takeColors'
 
 /** What the right-click menu on a clip can do. `at` is the song time that was clicked. */
 export type ClipAction =
@@ -63,8 +64,9 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuP
     <div ref={box} role="menu" aria-label={`${track.name} clip`} onKeyDown={arrows} onContextMenu={(event) => event.preventDefault()}
       className="fixed z-[70] w-64 rounded-2xl border border-foreground/15 bg-surface p-1.5 shadow-2xl" style={place}>
       <p className="px-3 pb-1 pt-1.5 text-xs font-bold uppercase tracking-wider text-foreground/50">{clip.takes.length > 1 ? `Takes (${clip.takes.length})` : 'Take'}</p>
-      {clip.takes.map((take) => (
+      {clip.takes.map((take, index) => (
         <button key={take.id} type="button" role="menuitemradio" aria-checked={take.id === active.id} className={item} onClick={() => run({ type: 'useTake', takeId: take.id })}>
+          <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: takeColor(index) }} />
           <span className="w-4 text-primary">{take.id === active.id ? '★' : ''}</span>
           <span className="min-w-0 flex-1 truncate font-semibold">{take.name}</span>
           <span className="font-mono text-xs text-foreground/50">{clock(take.duration)}</span>
