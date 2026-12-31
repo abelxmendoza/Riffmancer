@@ -2126,7 +2126,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
           <button type="button" onClick={() => setNeedStems(false)} className="min-h-11 text-sm font-bold text-foreground/70 hover:text-foreground">Not now</button>
         </div>
       )}
-      {backToSuno && view === 'sing' && project.sing && !settingUp && <BackToSuno file={backToSuno.file} onClosed={() => setBackToSuno(undefined)} />}
+      {backToSuno && view === 'sing' && project.sing && !settingUp && <BackToSuno file={backToSuno.file} seconds={songSeconds(project)} reference={() => { const band = project.tracks.find((track) => track.id === project.sing?.backingId)?.clips[0]; return band ? engineRef.current?.buffers.get(activeTake(band).audioId)?.get() : undefined }} onClosed={() => setBackToSuno(undefined)} />}
       {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
       {(busy || notice) && <div role="status" className={view === 'sing' && project.sing && !settingUp ? 'pointer-events-none fixed inset-x-4 top-3 z-[60] mx-auto w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-background shadow-2xl' : 'rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary'}>{busy ?? notice}</div>}
     </>
