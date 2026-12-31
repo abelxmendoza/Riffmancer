@@ -25,6 +25,8 @@ import { KeyPanel } from './KeyPanel'
 import { LineBoard, type LineBoardProps } from './LineBoard'
 import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
+import { VocalTranscriptPanel } from './VocalTranscriptPanel'
+import type { TranscriptLine } from '../../studio/vocalTranscript'
 
 export interface SingLine { text: string; section: string }
 
@@ -63,6 +65,10 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   onWords: (words: FoundWords) => Promise<void>
   onTimes: (times: number[], estimated?: boolean) => void
   onAlign?: () => Promise<number[] | undefined>
+  onPreviewGuide: (time: number) => void
+  onTranscribe: (status: (message: string) => void, signal: AbortSignal) => Promise<TranscriptLine[]>
+  onApplyTranscript: (lines: TranscriptLine[]) => void
+  onRestoreTranscript: () => void
   onTrack: (id: string, changes: Partial<Track>) => void
   onChain: (id: string, changes: Partial<VocalChain>) => void
   onLatency: (ms: number) => void
@@ -125,7 +131,7 @@ function LevelFader({ label, hint, tracks, top, onTrack }: { label: string; hint
 export function SingStage(props: SingStageProps) {
   const { project, lines, times, playing, recording, busy, micLevel, micOpen, canUndo, getPosition, onTimes, onSeek, onPlayFrom } = props
   const seconds = useSeconds(getPosition)
-  const [panel, setPanel] = useState<'timing' | 'key' | 'sound' | 'mic' | 'lines' | 'finish'>()
+  const [panel, setPanel] = useState<'timing' | 'key' | 'sound' | 'mic' | 'lines' | 'finish' | 'transcript'>()
   /** The line whose words are being changed. */
   const [editing, setEditing] = useState<number>()
   /** The part of the song whose takes are open, after clicking it. */
@@ -251,7 +257,7 @@ export function SingStage(props: SingStageProps) {
   const takes = voice?.clips ?? []
   const passes = passesOf(voice)
   const toggle = (id: typeof panel) => { setFocus(undefined); setPanel((open) => (open === id ? undefined : id)) }
-  const SETTINGS = ['mic', 'key', 'timing', 'sound'] as const
+  const SETTINGS = ['mic', 'key', 'timing', 'transcript', 'sound'] as const
   type Setting = (typeof SETTINGS)[number]
   const inSettings = (SETTINGS as readonly string[]).includes(panel ?? '')
   const lastSetting = useRef<Setting>('mic')
@@ -288,14 +294,14 @@ export function SingStage(props: SingStageProps) {
       setAlignNote('Lined up with the AI singer, word by word. Play it with the AI singer up to check, and nudge any line that still drifts.')
     }).catch(() => setAlignNote('Alignment failed. Try Tap along.')).finally(() => setAligning(false))
   }
-  const settingNames: Record<Setting, string> = { mic: 'Mic', key: project.sing?.key ? `Key: ${keyWords(project.sing.key)}` : 'Key', timing: 'Lyric timing', sound: 'Voice sound' }
+  const settingNames: Record<Setting, string> = { mic: 'Mic', key: project.sing?.key ? `Key: ${keyWords(project.sing.key)}` : 'Key', timing: 'Lyric timing', transcript: 'Correct the words', sound: 'Voice sound' }
   const open = panel && !(recording && panel === 'key') && (
         <>
           <div className="sticky top-0 z-10 -mt-2 flex flex-wrap items-center gap-2 bg-surface pb-2 pt-2">
             {inSettings ? (
               <div role="tablist" aria-label="Settings" className="flex flex-wrap gap-1">
-                {SETTINGS.filter((id) => id !== 'key' || project.sing).map((id) => (
-                  <button key={id} type="button" role="tab" aria-selected={panel === id} disabled={id === 'key' && recording} onClick={() => openSetting(id)}
+                {SETTINGS.filter((id) => (id !== 'key' || project.sing) && (id !== 'transcript' || guide)).map((id) => (
+                  <button key={id} type="button" role="tab" aria-selected={panel === id} disabled={(id === 'key' || id === 'transcript') && recording} onClick={() => openSetting(id)}
                     className={`rounded-full px-3 py-1.5 text-sm font-bold disabled:opacity-40 ${panel === id ? 'bg-foreground/15 text-foreground' : 'text-foreground/60 hover:text-foreground'}`}>{settingNames[id]}</button>
                 ))}
               </div>
@@ -314,6 +320,7 @@ export function SingStage(props: SingStageProps) {
             <Slider label="My voice lands late by" value={project.latencyMs} min={0} max={400} step={5} display={`${project.latencyMs} ms`} onChange={props.onLatency} hint="Raise it if your takes sound behind the band. Applies to new takes." />
           </div>
         )}
+          {panel === 'transcript' && <VocalTranscriptPanel duration={duration} disabled={recording || Boolean(busy)} canRestore={Boolean(project.sing?.lyricBackup)} onTranscribe={props.onTranscribe} onApply={props.onApplyTranscript} onRestore={props.onRestoreTranscript} onPlayFrom={props.onPreviewGuide} />}
           {panel === 'key' && !recording && <KeyPanel project={project} busy={Boolean(busy)} onKey={props.onKey} onFreshCopy={props.onFreshCopy} />}
           {panel === 'timing' && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
