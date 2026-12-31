@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { publishLiveStatus, registerLiveHandler, type LiveAction } from '../../live/bus'
 import { buildVocalChart } from '../../live/vocalChart'
@@ -195,11 +196,11 @@ export function LiveBand() {
             </div>
             <label className="flex items-center gap-3 text-sm text-foreground/70">
               Count-in
-              <select value={countIn} onChange={(event) => setCountIn(Number(event.target.value))} className="rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground">
+              <VisualSelect art="rhythm" value={countIn} onChange={(event) => setCountIn(Number(event.target.value))} className="rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground">
                 <option value={0}>Off</option>
                 <option value={4}>4 beats</option>
                 <option value={8}>8 beats</option>
-              </select>
+              </VisualSelect>
             </label>
           </div>
           {player.error && <p role="alert" className="mt-4 text-sm text-red-300">{player.error}</p>}

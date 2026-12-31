@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { openDaws } from '../../lib/daws'
 import { Menu } from '../ui/Menu'
 import { DRUM_VOICES, type DrumVoice } from '../../beatmaker/genres'
@@ -136,11 +137,11 @@ export function SongCard(props: SongCardProps) {
         <button type="button" onClick={props.onRedo} disabled={history.index >= history.versions.length - 1} className="rounded-full px-3 py-1.5 text-xs font-bold text-foreground/60 hover:bg-foreground/5 hover:text-foreground disabled:opacity-30">↷ Redo</button>
         <label className="order-last min-w-[11rem] basis-full sm:order-none sm:basis-auto sm:flex-1">
           <span className="sr-only">Versions</span>
-          <select value={history.index} onChange={(event) => props.onVersion(Number(event.target.value))} className="w-full rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-xs text-foreground/85">
+          <VisualSelect art="general" value={history.index} onChange={(event) => props.onVersion(Number(event.target.value))} className="w-full rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-xs text-foreground/85">
             {history.versions.map((version, index) => (
               <option key={`${version.at}-${index}`} value={index}>v{index + 1} · {version.note}</option>
             )).reverse()}
-          </select>
+          </VisualSelect>
         </label>
         {props.bouncing
           ? <button type="button" onClick={props.onSingOver} aria-pressed className="rounded-full border border-red-400 bg-red-500/20 px-3 py-1.5 text-xs font-bold text-red-200">● Recording… stop</button>

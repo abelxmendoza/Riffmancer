@@ -1,3 +1,4 @@
+import { VisualSelect } from './VisualSelect'
 import { useEffect, useRef, useState } from 'react'
 import { DAWS } from '../../lib/daws'
 import { SITE } from '../../agent/songLink'
@@ -90,11 +91,11 @@ export default function AiSession({ asked, onClosed }: { asked: number; onClosed
               </fieldset>
               <div>
                 <label htmlFor="session-daw" className="text-lg font-black">Mix it in</label>
-                <select id="session-daw" value={memory.daw} onChange={(event) => change({ daw: event.target.value })} className="mt-2 min-h-12 w-full rounded-2xl border border-foreground/20 bg-background px-4 font-bold text-foreground">
+                <VisualSelect art="general" id="session-daw" value={memory.daw} onChange={(event) => change({ daw: event.target.value })} className="mt-2 min-h-12 w-full rounded-2xl border border-foreground/20 bg-background px-4 font-bold text-foreground">
                   <option>Suno Studio</option>
                   {DAWS.map((daw) => <option key={daw.name}>{daw.name}</option>)}
                   <option value="">Just Riffmancer</option>
-                </select>
+                </VisualSelect>
                 {limit && <p role="note" className="mt-2 text-sm leading-6 text-amber-300">{limit}</p>}
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useEffect, useRef, useState } from 'react'
 import * as Tone from 'tone'
 import { Midi } from '@tonejs/midi'
@@ -144,7 +145,7 @@ export function DrumWorkstation() {
       <p className="text-sm text-foreground/60">Your drummer, without the hardware. Loop a beat and play your own bass.</p>
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primary" onClick={() => playing || starting ? stop() : void play()}>{starting ? 'Cancel loading' : playing ? 'Stop' : 'Play drums'}</button>
-        <select aria-label="Genre" className="rounded-xl bg-background p-2" value={genre} onChange={e => choose(e.target.value)}>{GENRES.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
+        <VisualSelect art="genre" aria-label="Genre" className="rounded-xl bg-background p-2" value={genre} onChange={e => choose(e.target.value)}>{GENRES.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</VisualSelect>
         <label>BPM <input className="w-20 rounded-lg bg-background p-2" type="number" min={40} max={240} value={bpm} onChange={e => setBpm(Math.max(40, Math.min(240, Number(e.target.value) || 40)))} /></label>
       </div>
       {error && <p role="alert">{error}</p>}

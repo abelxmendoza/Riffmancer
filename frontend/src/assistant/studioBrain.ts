@@ -1,5 +1,6 @@
 import { getGenre } from '../beatmaker/genres'
-import { defaultPresetFor, getVocalPreset, presetsForGenre } from '../studio/presets'
+import { allVocalPresets, defaultPresetFor, getVocalPreset } from '../studio/presets'
+import { suggestVocalPresets } from '../studio/presetPick'
 import { describeVocal, vocalName } from '../studio/vocalSound'
 import type { StudioAction } from './bus'
 import { parseAutomationAsk } from '../studio/automation'
@@ -204,6 +205,13 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
     return { text: say, studioActions: [edit], mood: 'ready' }
   }
 
+  // Recommendations leave the session unchanged until the singer chooses a sound.
+  if (/\b(alternatives?|recommend|suggest|options|which|what)\b/.test(text) && /\b(presets?|vocal sounds?|vocal chains?|voice effects?)\b/.test(text)) {
+    const genre = context.studio?.genre ?? 'post-punk'
+    const picks = suggestVocalPresets(genre, 'lead')
+    return { text: `Try these vocal sounds for ${getGenre(genre).name}: ${picks.map(preset => `${preset.name} — ${preset.description}`).join(' • ')}. Say “use [preset name]” to apply one in Studio.` }
+  }
+
   // Described vocal sounds work from any page: the preset waits for the Studio to open.
   if (!isQuestion(text) && /\b(vocals?|voice|preset|singing)\b/.test(text) && !PRESET_WORDS.some(([pattern]) => pattern.test(text))) {
     const described = describedVocalAction(text, context.studio?.genre ?? 'post-punk')
@@ -220,7 +228,7 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
       if (!pattern.test(text)) continue
       if (answer) return { text: answer }
       const genre = context.studio?.genre ?? 'post-punk'
-      const list = presetsForGenre(genre).map((preset) => `${preset.name} (${preset.description.split(':')[0].replace(/\.$/, '')})`).join('; ')
+      const list = suggestVocalPresets(genre, 'lead').map((preset) => `${preset.name} (${preset.description})`).join('; ')
       return { text: `Vocal presets for ${getGenre(genre).name}: ${list}. Say "use the scream preset" or pick one on the track. Every knob stays editable.` }
     }
     return undefined
@@ -246,7 +254,8 @@ export function respondStudio(text: string, context: EngineContext): StudioReply
   }
 
   if (!addsTrack && /\b(preset|use|give|make|switch|set|sound|voice|vocals?|try)\b/.test(text)) {
-    const preset = PRESET_WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? (/\bclean\b/.test(text) && /\bmetal\b/.test(text) ? 'metal-clean' : undefined)
+    const named = [...allVocalPresets()].sort((a, b) => b.name.length - a.name.length).find(preset => text.includes(preset.name.toLowerCase()))
+    const preset = named?.id ?? PRESET_WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? (/\bclean\b/.test(text) && /\bmetal\b/.test(text) ? 'metal-clean' : undefined)
     if (preset) {
       actions.push({ type: 'preset', id: preset })
       said.push(`put ${getVocalPreset(preset).name} on the selected track`)

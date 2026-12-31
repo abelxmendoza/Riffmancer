@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import type { SongEdit } from '../../song/edit'
 import { AMPS, defaultAmpFor, getAmp, getGuitarTuning, GUITAR_TUNINGS } from '../../song/guitar'
 import type { SongSpec } from '../../song/spec'
@@ -19,9 +20,9 @@ export function GuitarRig({ song, onEdit }: { song: SongSpec; onEdit: (edit: Son
       </div>
       <label className="mt-2 block">
         <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Tuning</span>
-        <select value={tuning.id} onChange={(event) => onEdit({ type: 'guitar', tuning: event.target.value }, 'retuned the guitar')} className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-2 py-1.5 text-sm text-foreground" aria-label="Guitar tuning">
+        <VisualSelect art="instrument" value={tuning.id} onChange={(event) => onEdit({ type: 'guitar', tuning: event.target.value }, 'retuned the guitar')} className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-2 py-1.5 text-sm text-foreground" aria-label="Guitar tuning">
           {GUITAR_TUNINGS.map((option) => <option key={option.id} value={option.id}>{tuningName(option.name)} · {stringNames(option.strings)}</option>)}
-        </select>
+        </VisualSelect>
       </label>
       <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Amp">
         {AMPS.map((option) => (

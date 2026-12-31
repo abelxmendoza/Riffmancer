@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { SECTION_LABEL } from '../ui/PlayButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addBot } from '../../assistant/fretChat'
@@ -508,9 +509,9 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <label className="flex items-center gap-1.5 font-bold text-foreground/60">About
-                    <select value={feeling.id} onChange={(event) => setFeeling(FEELINGS.find((bank) => bank.id === event.target.value) ?? FEELINGS[0])} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">
+                    <VisualSelect art="pitch" value={feeling.id} onChange={(event) => setFeeling(FEELINGS.find((bank) => bank.id === event.target.value) ?? FEELINGS[0])} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">
                       {FEELINGS.map((bank) => <option key={bank.id} value={bank.id}>{bank.label}</option>)}
-                    </select>
+                    </VisualSelect>
                   </label>
                   <button type="button" onClick={() => draftForBeat()} className="rounded-full bg-secondary px-4 py-1.5 font-black text-background">✍️ {plan ? 'Plan again' : 'Plan lyrics for this beat'}</button>
                   {plan && <button type="button" onClick={() => { setSeed((value) => value + 1); draftForBeat(seed + 1) }} className="rounded-full border border-foreground/15 px-3 py-1.5 font-bold text-foreground/70 hover:border-secondary">🎲 Other draft lines</button>}
@@ -546,15 +547,15 @@ export function LyricsPanel({ lyrics, dict, report, times, guides, guide, getIns
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="font-black uppercase tracking-wider text-foreground/55">Singing guide</span>
             <label className="flex items-center gap-1.5 font-bold text-foreground/60">Key
-              <select value={guide.root} onChange={(event) => setGuide({ root: Number(event.target.value) })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">{NOTE_NAMES.map((name, index) => <option key={name} value={index}>{name}</option>)}</select>
-              <select value={guide.scale} onChange={(event) => setGuide({ scale: event.target.value as 'major' | 'minor' })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground"><option value="minor">minor</option><option value="major">major</option></select>
+              <VisualSelect art="pitch" value={guide.root} onChange={(event) => setGuide({ root: Number(event.target.value) })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">{NOTE_NAMES.map((name, index) => <option key={name} value={index}>{name}</option>)}</VisualSelect>
+              <VisualSelect art="pitch" value={guide.scale} onChange={(event) => setGuide({ scale: event.target.value as 'major' | 'minor' })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground"><option value="minor">minor</option><option value="major">major</option></VisualSelect>
             </label>
             <label className="flex items-center gap-1.5 font-bold text-foreground/60">Your range
-              <select value={guide.voice} onChange={(event) => setGuide({ voice: event.target.value as Voice })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">
+              <VisualSelect art="pitch" value={guide.voice} onChange={(event) => setGuide({ voice: event.target.value as Voice })} className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-foreground">
                 <option value="low">Low (home note {noteName(homeNote(guide.root, 'low'))})</option>
                 <option value="mid">Middle (home {noteName(homeNote(guide.root, 'mid'))})</option>
                 <option value="high">High (home {noteName(homeNote(guide.root, 'high'))})</option>
-              </select>
+              </VisualSelect>
             </label>
             <label className="flex items-center gap-1.5 rounded-full border border-secondary/40 px-3 py-1 font-bold text-foreground/80">
               <input type="checkbox" checked={guide.notes} onChange={(event) => setGuide({ notes: event.target.checked })} className="accent-[var(--color-secondary)]" />

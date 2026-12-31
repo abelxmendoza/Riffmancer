@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { STEPS_PER_BAR } from '../../riff/notes'
 import { renderTab } from '../../riff/tab'
@@ -238,9 +239,9 @@ function FretBass({ onBack }: { onBack: () => void }) {
         </fieldset>
         <label className="block">
           <span className={SECTION_LABEL}>Your bass</span>
-          <select value={tuningId} onChange={(event) => { setTuningId(event.target.value); write(TUNING_KEY, event.target.value) }} className="mt-2 w-full rounded-full border border-foreground/15 bg-background px-3 py-2 text-base text-foreground sm:text-sm">
+          <VisualSelect art="instrument" value={tuningId} onChange={(event) => { setTuningId(event.target.value); write(TUNING_KEY, event.target.value) }} className="mt-2 w-full rounded-full border border-foreground/15 bg-background px-3 py-2 text-base text-foreground sm:text-sm">
             {BASS_TUNINGS.map((tuning) => <option key={tuning.id} value={tuning.id}>{tuning.name}</option>)}
-          </select>
+          </VisualSelect>
           {lowestMissing && <span className="mt-1.5 block text-xs text-amber-300">{part.moved} low notes moved up an octave to fit. {tuningId !== 'bass-five' ? 'A 5-string or drop tuning reaches them.' : ''}</span>}
         </label>
         <fieldset>

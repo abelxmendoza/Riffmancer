@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import type { SongEdit } from '../../song/edit'
 import { DRUM_SETS, INSTRUMENT_LIBRARY, type RealInstrument } from '../../song/instruments'
 import type { SoundPart } from '../../song/sound'
@@ -14,16 +15,16 @@ export function InstrumentPicker({ song, onEdit }: { song: SongSpec; onEdit: (ed
   return (
     <div className="mb-4 grid gap-3 sm:grid-cols-4">
       <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">Drums
-        <select className={SELECT} value={song.kit.set ?? 'synth'} onChange={(event) => choose('drums', event.target.value)}>
+        <VisualSelect art="instrument" className={SELECT} value={song.kit.set ?? 'synth'} onChange={(event) => choose('drums', event.target.value)}>
           <option value="synth">Synth drums</option>
           {DRUM_SETS.map((set) => <option key={set.id} value={set.id}>{set.name}</option>)}
-        </select>
+        </VisualSelect>
       </label>
       {(['bass', 'chords', 'lead'] as const).map((part) => {
         const current = song.sounds[part]
         return (
           <label key={part} className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">{LABELS[part]}
-            <select className={SELECT} value={current.sample ?? 'synth'} onChange={(event) => choose(part, event.target.value)}>
+            <VisualSelect art="instrument" className={SELECT} value={current.sample ?? 'synth'} onChange={(event) => choose(part, event.target.value)}>
               <option value="synth">{current.sample ? 'Synth' : `Synth: ${current.name}`}</option>
               {GROUPS.map((group) => {
                 const local = INSTRUMENT_LIBRARY.filter((instrument) => instrument.local && instrument.group === group)
@@ -36,7 +37,7 @@ export function InstrumentPicker({ song, onEdit }: { song: SongSpec; onEdit: (ed
               <optgroup label="More (loads from the web)">
                 {others.map((instrument) => <option key={instrument.id} value={instrument.id}>{instrument.name}</option>)}
               </optgroup>
-            </select>
+            </VisualSelect>
           </label>
         )
       })}

@@ -1,3 +1,4 @@
+import { OptionArt, type ArtKind } from './OptionArt'
 import { useEffect, useRef, type ReactNode } from 'react'
 
 export interface MenuItem {
@@ -29,7 +30,9 @@ export function Menu({ label, items, align = 'right', className = '' }: { label:
       <summary className="cursor-pointer list-none rounded-full border border-primary/50 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-background [&::-webkit-details-marker]:hidden">{label} ▾</summary>
       <div role="menu" className={`absolute z-40 mt-2 w-64 rounded-2xl border border-foreground/15 bg-surface p-1.5 shadow-[0_18px_48px_rgba(0,0,0,0.55)] ${align === 'right' ? 'right-0' : 'left-0'}`}>
         {items.map((item, index) => {
-          const body = <>{item.label}{item.hint && <span className="mt-0.5 block text-[11px] font-normal leading-4 text-foreground/50">{item.hint}</span>}</>
+          const title = typeof item.label === 'string' ? item.label : item.hint ?? 'Action'
+          const kind: ArtKind = /vocal|sing|voice/i.test(title) ? 'vocal' : /bass|guitar|learn/i.test(title) ? 'instrument' : /mix|export|daw/i.test(title) ? 'mix' : 'general'
+          const body = <span className="flex items-center gap-2"><OptionArt kind={kind} name={title} /><span>{item.label}{item.hint && <span className="mt-0.5 block text-[11px] font-normal leading-4 text-foreground/50">{item.hint}</span>}</span></span>
           return item.href
             ? <a key={index} role="menuitem" href={item.href} onClick={done} className={itemClass}>{body}</a>
             : <button key={index} role="menuitem" type="button" disabled={item.disabled} onClick={() => { done(); item.onClick?.() }} className={itemClass}>{body}</button>

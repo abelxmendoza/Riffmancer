@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import type { FoundWords } from '../../studio/findWords'
 import { AddWords } from '../studio/AddWords'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -402,9 +403,9 @@ export function SongLearn({ song, onOther, onWords }: { song: RehearsalSong; onO
           </div>
           {onStrings && (
             <label className="flex items-center gap-2 text-sm text-foreground/75">Tuning
-              <select value={tuning.id} onChange={(event) => saved && update({ ...saved, tuning: event.target.value })} disabled={!saved} className="min-h-11 rounded-full border border-foreground/20 bg-background px-4 text-sm font-semibold text-foreground">
+              <VisualSelect art="instrument" value={tuning.id} onChange={(event) => saved && update({ ...saved, tuning: event.target.value })} disabled={!saved} className="min-h-11 rounded-full border border-foreground/20 bg-background px-4 text-sm font-semibold text-foreground">
                 {TUNINGS.filter((item) => item.instrument === part?.kind).map((item) => <option key={item.id} value={item.id}>{item.name.replace(/^(Guitar|Bass), /, '')}</option>)}
-              </select>
+              </VisualSelect>
             </label>
           )}
           {grid.beats.length > 0 && <button type="button" onClick={() => { const next = { ...grid, downbeat: (grid.downbeat + 1) % 4, moved: true }; setGrid(next); void saveGrid(next) }} title="If the count starts in the wrong place, press until bar 1 lands on the one" className={small}>Move the bars</button>}

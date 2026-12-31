@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { GUIDE_VOICES, loadGuideVoice, saveGuideVoice, type GuideVoiceKind } from '../../audio/guideVoice'
 import { useRef, useState } from 'react'
 import type { Dict } from '../../lyrics/words'
@@ -116,9 +117,9 @@ export function LyricTools({ song, section, player, dict, onChange, guiding, onG
         </button>
         <label className="flex items-center gap-1 text-[11px] font-bold text-foreground/55" title="How the guide melody sings">
           <span className="sr-only">Guide voice</span>
-          <select value={voice} onChange={(event) => pickVoice(event.target.value as GuideVoiceKind)} aria-label="Guide voice" className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-[11px] font-bold text-foreground/75">
+          <VisualSelect art="vocal" value={voice} onChange={(event) => pickVoice(event.target.value as GuideVoiceKind)} aria-label="Guide voice" className="rounded-full border border-foreground/15 bg-background px-2 py-1 text-[11px] font-bold text-foreground/75">
             {GUIDE_VOICES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          </VisualSelect>
         </label>
         <button type="button" onClick={() => void record()} disabled={mumble.state === 'thinking' || (mumble.state === 'recording' && mumble.check)}
           className={`rounded-full border px-3 py-1.5 text-xs font-bold ${mumble.state === 'recording' && !mumble.check ? 'border-red-400 bg-red-500/20 text-red-200' : 'border-secondary/60 text-secondary hover:bg-secondary hover:text-background'} disabled:opacity-40`}>

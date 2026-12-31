@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dispatchSongRiff, registerRiffPromptHandler } from '../../assistant/bus'
 import { GENRES, getGenre } from '../../beatmaker/genres'
@@ -347,9 +348,9 @@ export function RiffLab() {
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <label className="flex items-center gap-1.5 text-foreground/70">Sound
-                <select value={instrument} onChange={(event) => setInstrument(event.target.value)} className="rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-foreground">
+                <VisualSelect art="instrument" value={instrument} onChange={(event) => setInstrument(event.target.value)} className="rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-foreground">
                   {PREVIEW_INSTRUMENTS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
+                </VisualSelect>
               </label>
               <span className="text-foreground/40">|</span>
               <span className="text-foreground/70">Tempo</span>
@@ -362,11 +363,11 @@ export function RiffLab() {
                 <>
                   <span className="text-foreground/40">|</span>
                   <label className="flex items-center gap-1.5 text-foreground/70">Hear
-                    <select value={line} onChange={(event) => run({ type: 'line', which: event.target.value as Line })} className="rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-foreground">
+                    <VisualSelect art="instrument" value={line} onChange={(event) => run({ type: 'line', which: event.target.value as Line })} className="rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-foreground">
                       <option value="all">Everything</option>
                       <option value="top">Just the tune</option>
                       <option value="bottom">Just the bass line</option>
-                    </select>
+                    </VisualSelect>
                   </label>
                 </>
               )}
@@ -377,10 +378,10 @@ export function RiffLab() {
               <div className="flex items-center overflow-hidden rounded-full border border-primary/50">
                 <button type="button" onClick={() => run({ type: 'better' })} className="bg-primary/15 px-4 py-2 text-xs font-black text-primary hover:bg-primary/25">✨ Make it better</button>
                 <label className="sr-only" htmlFor="riff-genre">Style for make it better</label>
-                <select id="riff-genre" value={genre} onChange={(event) => setGenre(event.target.value)} className="bg-transparent px-2 py-2 text-xs text-foreground/80">
+                <VisualSelect art="instrument" id="riff-genre" value={genre} onChange={(event) => setGenre(event.target.value)} className="bg-transparent px-2 py-2 text-xs text-foreground/80">
                   <option value="">any style</option>
                   {GENRES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
+                </VisualSelect>
               </div>
               <button type="button" onClick={() => run({ type: 'variations' })} className="rounded-full bg-foreground/10 px-4 py-2 text-xs font-black text-foreground hover:bg-foreground/15">🎲 Variations</button>
               <button type="button" onClick={() => run({ type: 'next' })} className="rounded-full bg-foreground/10 px-4 py-2 text-xs font-black text-foreground hover:bg-foreground/15">💡 What comes next?</button>
@@ -424,9 +425,9 @@ export function RiffLab() {
               <h2 className={SECTION_LABEL}>Tab</h2>
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <label className="sr-only" htmlFor="riff-tuning">Tuning</label>
-                <select id="riff-tuning" value={tuningId} onChange={(event) => setTuningId(event.target.value)} className="rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-foreground">
+                <VisualSelect art="instrument" id="riff-tuning" value={tuningId} onChange={(event) => setTuningId(event.target.value)} className="rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-foreground">
                   {TUNINGS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-                </select>
+                </VisualSelect>
                 <button type="button" onClick={() => { void navigator.clipboard?.writeText(tabText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }) }} className="rounded-full border border-foreground/15 px-3 py-1.5 font-bold text-foreground/80 hover:bg-foreground/5">{copied ? 'Copied' : 'Copy tab'}</button>
                 <button type="button" onClick={() => download('riffmancer-tab.txt', `${keyName(riff.root, riff.scale)}, ${riff.bpm} BPM, ${tuning.name}\n\n${tabText}\n\nNotes: ${noteNames(riff)}\n`, 'text/plain')} className="rounded-full border border-foreground/15 px-3 py-1.5 font-bold text-foreground/80 hover:bg-foreground/5">Save tab</button>
                 <button type="button" onClick={() => run({ type: 'midi' })} className="rounded-full border border-foreground/15 px-3 py-1.5 font-bold text-foreground/80 hover:bg-foreground/5">MIDI file</button>

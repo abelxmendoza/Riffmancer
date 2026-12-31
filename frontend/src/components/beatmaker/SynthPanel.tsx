@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useRef, useState } from 'react'
 import { allPatches, type SynthPatch, type SynthWave } from '../../beatmaker/genres'
 import { convertXpf } from '../../beatmaker/xpfImport'
@@ -63,7 +64,7 @@ export function SynthPanel({ part, patches, onPart, onChange }: SynthPanelProps)
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">
           Preset
-          <select
+          <VisualSelect art="synth"
             className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground"
             value={presets.some((preset) => preset.name === current.name) ? current.name : ''}
             onChange={(event) => {
@@ -73,13 +74,13 @@ export function SynthPanel({ part, patches, onPart, onChange }: SynthPanelProps)
           >
             {!presets.some((preset) => preset.name === current.name) && <option value="">{current.name}</option>}
             {presets.map((preset) => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
-          </select>
+          </VisualSelect>
         </label>
         <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">
           Waveform
-          <select className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground" value={current.wave} onChange={(event) => set({ wave: event.target.value as SynthWave, name: `${current.name.replace(/ \(edited\)$/, '')} (edited)` })}>
+          <VisualSelect art="synth" className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground" value={current.wave} onChange={(event) => set({ wave: event.target.value as SynthWave, name: `${current.name.replace(/ \(edited\)$/, '')} (edited)` })}>
             {WAVES.map((wave) => <option key={wave.value} value={wave.value}>{wave.label}</option>)}
-          </select>
+          </VisualSelect>
         </label>
       </div>
       <div className="mt-4 rounded-xl border border-foreground/10 bg-foreground/5 p-3">
@@ -127,9 +128,9 @@ export function SynthPanel({ part, patches, onPart, onChange }: SynthPanelProps)
               <Slider label="Drive" hint="Distortion: 0 clean, high is metal" value={current.drive} min={0} max={1} display={percent(current.drive)} onChange={(value) => edit({ drive: value })} />
               <label className="block">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Distortion type</span>
-                <select value={current.driveType ?? 'distortion'} onChange={(event) => edit({ driveType: event.target.value as DriveType, drive: current.drive || 0.35 })} aria-label="Distortion type" className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground">
+                <VisualSelect art="synth" value={current.driveType ?? 'distortion'} onChange={(event) => edit({ driveType: event.target.value as DriveType, drive: current.drive || 0.35 })} aria-label="Distortion type" className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground">
                   {DRIVE_TYPES.map((type) => <option key={type} value={type}>{DRIVE_LABELS[type]}</option>)}
-                </select>
+                </VisualSelect>
               </label>
               <Slider label="Drive tone" hint="Dark to fizzy, after the distortion" value={current.driveTone ?? 0.75} min={0} max={1} display={percent(current.driveTone ?? 0.75)} onChange={(value) => edit({ driveTone: value })} />
               <Slider label="Drive blend" hint="Mix in the clean sound; keeps a bass's low end solid" value={current.driveMix ?? 1} min={0} max={1} display={percent(current.driveMix ?? 1)} onChange={(value) => edit({ driveMix: value })} />
