@@ -29,6 +29,7 @@ export function buttonForVocal(ask: VocalAsk): Button {
     case 'redo': return { say: 'Getting this line ready to sing again', find: /^sing (this line|it) again$/i }
     case 'words': return { say: 'Changing the words', find: /^change the words$/i }
     case 'undo': return { say: 'Undoing that', find: /^undo/i }
+    case 'original': return { say: 'Going back to your original', find: /back to my original$/i }
     case 'clone-chorus': case 'polish-choruses': return { say: 'Working on the choruses', find: /^clone chorus$/i }
     case 'listen': return { say: 'Listening to your take' }
   }

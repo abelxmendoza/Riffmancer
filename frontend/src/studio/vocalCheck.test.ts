@@ -101,6 +101,12 @@ describe('parseVocalAsk', () => {
     ['use the guide vocal\'s reverb on me', { kind: 'finish', amount: 'singer' }],
     ['can you make my vocals sound like the AI singer?', { kind: 'finish', amount: 'singer' }],
     ['match my takes to the ai singers effects', { kind: 'finish', amount: 'singer' }],
+    ['go back to my original vocal', { kind: 'original' }],
+    ['undo all the fixes', { kind: 'original' }],
+    ['the finish sucks, give me back my original', { kind: 'original' }],
+    ['turn off the finished version', { kind: 'original' }],
+    ['play it how I sang it', { kind: 'original' }],
+    ['go back to the original singer sound', { kind: 'undo' }],
     ['how do I fix latency?', undefined],
     ['play', undefined],
   ])('%s', (text, ask) => {

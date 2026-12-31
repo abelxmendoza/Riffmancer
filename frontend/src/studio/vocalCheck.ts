@@ -269,6 +269,8 @@ export type VocalAsk =
   /** One finished vocal made from the picked lines. */
   | { kind: 'finish'; amount?: 'light' | 'medium' | 'tight' | 'singer' }
   | { kind: 'undo' }
+  /** Your takes as you sang them, with the sound from before any fixes. */
+  | { kind: 'original' }
   /** Sing one line again: the one you're on when none is named. */
   | { kind: 'redo'; line?: number }
   /** Pick the best take of every line. */
@@ -328,6 +330,7 @@ export function parseVocalAsk(input: string): VocalAsk | undefined {
   const text = input.toLowerCase().trim()
   const production = parseProductionAsk(input)
   if (production) return production
+  if (/\b(back to|restore|bring back|give me back|go back to|reset( to)?|revert( to)?|return to)\b.*\b(my |the )?(original|unfixed|unfinished|raw|real|own|old) ?(vocals?|voice|takes?|sound|singing|version|recording)?\b|\b(undo|remove|drop|lose|get rid of|turn off)\b.*\b(all )?(the |my )?(fix(es)?|finish(ed)?|clean ?up|matching)\b.*\b(vocals?|voice|takes?|sound|version)?|\bhow i (actually )?sang it\b/.test(text) && !/\bmatch (it |me |my )?(to|like)\b|\b(singer|guide|ai)\b/.test(text)) return { kind: 'original' }
   if (/^(undo|put (it|that) back|go back|revert)\b/.test(text)) return { kind: 'undo' }
   if (/\b(finish|polish|perfect)\b.*\b(vocals?|voice|singing|takes?|recording)\b|\bmake (it|them|my takes?|my vocals?|the lines) (all )?(fit|sound finished|sound professional)\b/.test(text)) {
     const amount = /\b(light(ly)?|subtle|gentle|a little|natural)\b/.test(text) ? 'light' : /\b(tight(ly)?|perfect|hard|as close)\b/.test(text) ? 'tight' : undefined
