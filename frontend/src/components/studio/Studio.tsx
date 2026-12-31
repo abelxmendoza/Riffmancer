@@ -1621,7 +1621,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       const song = songLines()
       const loaded = new Map<string, Float32Array>()
       let sampleRate = 0
-      const pieces = track.clips.flatMap((clip) => {
+      const heard = track.clips.filter((clip) => !clip.muted)
+      if (!heard.length) return 'Every clip on your vocal is muted. Unmute one, then I can finish it.'
+      const pieces = heard.flatMap((clip) => {
         const take = activeTake(clip)
         const buffer = buffers.current.get(take.audioId)
         if (!buffer) return []
@@ -1630,7 +1632,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         loaded.set(take.id, samples)
         return [{ takeId: take.id, samples, start: clip.start, offset: clip.offset, length: lengthOf(clip), fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }]
       })
-      if (!pieces.length || pieces.length < track.clips.length) return 'Some of your takes haven’t loaded yet, and I need all of them. Give it a moment, or reload the page, then try again.'
+      if (!pieces.length || pieces.length < heard.length) return 'Some of your takes haven’t loaded yet, and I need all of them. Give it a moment, or reload the page, then try again.'
       const key = clipsKey(track.clips)
       const duration = projectDuration(current)
       const { samples, report } = await runFinish({
