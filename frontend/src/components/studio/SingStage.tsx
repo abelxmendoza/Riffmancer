@@ -60,6 +60,7 @@ interface SingStageProps extends Pick<LineBoardProps, 'onSingOn' | 'onAddLead' |
   /** The lines are on screen: score any takes that haven't been. */
   onLines: () => void
   exported: boolean
+  onPolishChoruses: () => void
   canTrimChorus: (clip: import('../../studio/project').Clip, from: number, to: number) => boolean
   onCloneChorus: (preview: ChorusPreview, regions: ChorusRegion[], ids: number[], replace: boolean) => void
   onAuditionChorus: (region: ChorusRegion, source: ChorusSource) => void
@@ -391,7 +392,7 @@ export function SingStage(props: SingStageProps) {
             <GuideFader label="AI backing vocals" hint="Keep the harmonies under your voice, or turn them off" track={backing} onTrack={props.onTrack} />
           </div>
         )}
-          {panel === 'chorus' && <ChorusClonePanel project={project} voice={voice} times={times} duration={duration} locked={recording || Boolean(busy)} onSeek={onSeek} canTrim={props.canTrimChorus} onAudition={props.onAuditionChorus} onApply={props.onCloneChorus} />}
+          {panel === 'chorus' && <ChorusClonePanel project={project} voice={voice} times={times} duration={duration} locked={recording || Boolean(busy)} onSeek={onSeek} canTrim={props.canTrimChorus} onPolish={props.onPolishChoruses} onAudition={props.onAuditionChorus} onApply={props.onCloneChorus} />}
           {panel === 'lyrics' && <FullLyrics text={project.lyrics?.text?.trim() ? project.lyrics.text : lines.map(line => line.text).join('\n')} />}
           {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onPolish={props.onPolish} onAnalyzeSections={props.onAnalyzeSections} onCheckSound={props.onCheckSound} onSuggestSound={props.onSuggestSound} requestedSuggestion={props.requestedSuggestion} onSuggestionSeen={props.onSuggestionSeen} onSeek={onSeek} onSections={props.onSections} onSound={props.onSound} onCompare={props.onCompare} />}
           {panel === 'lines' && lines.length > 0 && (
