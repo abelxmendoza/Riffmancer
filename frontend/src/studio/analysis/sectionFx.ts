@@ -36,7 +36,10 @@ export function sectionAt(plan: readonly SectionFx[] | undefined, seconds: numbe
 }
 
 /** Estimate only effects supported by the evidence. Keep uncertain traits on the track's base chain. */
-export function analyzeSections(input: AudioInput, ranges: readonly SectionRange[]): SectionFx[] {
+export function analyzeSections(input: AudioInput, ranges: readonly SectionRange[], options: {
+  fast?: boolean
+  chooseStart?: (data: Float32Array, rate: number, from: number, to: number, length: number) => number
+} = {}): SectionFx[] {
   return ranges.map(range => {
     const result: SectionFx = { ...range, changes: {}, notes: [] }
     // Bound analysis cost and ignore clips too short for the reference estimator.
@@ -46,14 +49,15 @@ export function analyzeSections(input: AudioInput, ranges: readonly SectionRange
     if (length < input.sampleRate * 3) { result.notes.push('Too short to estimate'); return result }
     // Choose the most energetic 12-second window, so an intro of silence does not dominate.
     let start = from, best = -1
-    for (let at = from; at + length <= to; at += Math.max(1, Math.round(input.sampleRate))) {
+    if (options.chooseStart) start = options.chooseStart(input.channels[0], input.sampleRate, from, to, length)
+    else for (let at = from; at + length <= to; at += Math.max(1, Math.round(input.sampleRate))) {
       let energy = 0
       const data = input.channels[0]
       for (let i = at; i < at + length; i += 64) energy += data[i] ** 2
       if (energy > best) { best = energy; start = at }
     }
     try {
-      const match = analyzeVocalEffects({ sampleRate: input.sampleRate, channels: input.channels.map(c => c.subarray(start, start + length)) })
+      const match = analyzeVocalEffects({ sampleRate: input.sampleRate, channels: input.channels.map(c => c.subarray(start, start + length)) }, { fast: options.fast })
       const trusted = (id: string) => match.traits.some(t => t.id === id && t.confidence !== 'low')
       if (trusted('echo') && match.chain.delayMix > 0) {
         Object.assign(result.changes, { delayTime: match.chain.delayTime, delayMix: match.chain.delayMix, delayFeedback: match.chain.delayFeedback })
