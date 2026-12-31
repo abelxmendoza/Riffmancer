@@ -14,14 +14,13 @@ function when(at: number) {
 
 /** Sign up, sign in, and see your work being kept in your account. */
 export function AccountPage() {
-  const { on, session, syncing, lastSync } = useAccount()
+  const { on, session, syncing, lastSync, recovering } = useAccount()
   const [mode, setMode] = useState<'in' | 'up' | 'link' | 'forgot'>('in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
-  const recovering = /type=recovery/.test(window.location.hash + window.location.search)
   const [fresh, setFresh] = useState('')
 
   if (!on) {

@@ -4,11 +4,13 @@ import { accountsOn, supabase } from './client'
 import { forgetInAccount, syncAccount, type SyncResult } from './cloud'
 import { folderAccess, foldersWork, forgetFolder, forgetInFolder, pickFolder, savedFolder, syncFolder } from './folder'
 import { DELETED_EVENT, SAVED_SONGS_EVENT } from '../song/savedSongs'
-import { SONGS_EVENT } from '../studio/storage'
+import { SONG_SAVED_EVENT, SONGS_EVENT } from '../studio/storage'
 
 export interface AccountSnapshot {
   on: boolean
   session?: Session
+  /** Came back from a password reset link: show the new-password form. */
+  recovering?: boolean
   syncing: boolean
   lastSync?: { at: number; result?: SyncResult; error?: string }
   /** Your songs folder on this computer. */
@@ -47,7 +49,7 @@ function start() {
     setState({ session: session ?? undefined, ...(session ? {} : { lastSync: undefined }) })
     // Back from an email link: tidy the address and show the account page.
     if (event === 'SIGNED_IN' && /[?&]code=/.test(window.location.search)) window.history.replaceState(null, '', `${window.location.pathname}#/account`)
-    if (event === 'PASSWORD_RECOVERY') window.location.hash = '#/account'
+    if (event === 'PASSWORD_RECOVERY') { setState({ recovering: true }); window.location.hash = '#/account' }
   })
 }
 
@@ -120,7 +122,7 @@ export const account = {
   },
   sendLink: async (email: string) => fail((await need().auth.signInWithOtp({ email, options: { emailRedirectTo: returnTo() } })).error),
   resetPassword: async (email: string) => fail((await need().auth.resetPasswordForEmail(email, { redirectTo: returnTo() })).error),
-  newPassword: async (password: string) => fail((await need().auth.updateUser({ password })).error),
+  newPassword: async (password: string) => { fail((await need().auth.updateUser({ password })).error); setState({ recovering: false }) },
   signOut: async () => fail((await need().auth.signOut()).error),
 }
 
@@ -142,14 +144,14 @@ export function useAccountSync() {
     const onDeleted = (event: Event) => {
       const detail = (event as CustomEvent<{ kind: 'song' | 'studio'; id: string }>).detail
       if (!detail) return
-      const db = supabase()
-      if (db && userId) void forgetInAccount(db, userId, detail.kind, detail.id).catch(() => undefined)
+      if (userId) void forgetInAccount(supabase(), userId, detail.kind, detail.id).catch(() => undefined)
       if (folderReady && folderHandle) void forgetInFolder(folderHandle, detail.kind, detail.id).catch(() => undefined)
     }
     const onHide = () => { if (document.visibilityState === 'hidden') all() }
     const every = window.setInterval(all, 120_000)
     window.addEventListener(SAVED_SONGS_EVENT, soon)
     window.addEventListener(SONGS_EVENT, soon)
+    window.addEventListener(SONG_SAVED_EVENT, soon)
     window.addEventListener(DELETED_EVENT, onDeleted)
     document.addEventListener('visibilitychange', onHide)
     return () => {
@@ -157,6 +159,7 @@ export function useAccountSync() {
       window.clearInterval(every)
       window.removeEventListener(SAVED_SONGS_EVENT, soon)
       window.removeEventListener(SONGS_EVENT, soon)
+      window.removeEventListener(SONG_SAVED_EVENT, soon)
       window.removeEventListener(DELETED_EVENT, onDeleted)
       document.removeEventListener('visibilitychange', onHide)
     }

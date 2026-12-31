@@ -35,6 +35,22 @@ export async function saveProject(project: StudioProject): Promise<void> {
   if (isKept(project)) await saveSnapshot(project)
 }
 
+/** Fired on every save of a kept song, so its copies (account, songs folder) can follow. */
+export const SONG_SAVED_EVENT = 'riffmancer:studio-song-saved'
+
+/**
+ * Keeps a newer copy of a song that came from your account or songs folder. When it's the open song
+ * and the open copy is older, the open copy is replaced too, so opening it shows the newer one.
+ */
+export async function keepIncoming(project: StudioProject): Promise<void> {
+  const target = db()
+  if (!target) return
+  const current = await loadProject()
+  if (current?.id === project.id && current.updatedAt < project.updatedAt) await set(PROJECT_KEY, project, target)
+  await saveSnapshot(project)
+  songsChanged()
+}
+
 /** Fired when a song is added to the Library, removed or opened. */
 export const SONGS_EVENT = 'riffmancer:studio-songs'
 const songsChanged = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(SONGS_EVENT)) }
@@ -86,6 +102,13 @@ export async function loadProject(): Promise<StudioProject | undefined> {
 export async function saveAudio(id: string, audio: StoredAudio): Promise<void> {
   const target = db()
   if (target) await set(`audio:${id}`, audio, target)
+}
+
+/** Which audio ids this browser holds, without reading the audio itself. */
+export async function storedAudioIds(): Promise<Set<string>> {
+  const target = db()
+  if (!target) return new Set()
+  return new Set((await keys(target)).flatMap((key) => (typeof key === 'string' && key.startsWith('audio:') ? [key.slice(6)] : [])))
 }
 
 export async function loadAudio(id: string): Promise<StoredAudio | undefined> {
@@ -156,6 +179,7 @@ export async function saveSnapshot(project: StudioProject): Promise<void> {
   const target = db()
   if (!target) throw new Error('This browser has no local storage.')
   await set(`project:${project.id}`, project, target)
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SONG_SAVED_EVENT))
   let isNew = false
   await update<string[]>(SNAPSHOTS_KEY, (ids = []) => { isNew = !ids.includes(project.id); return isNew ? [project.id, ...ids] : ids }, target)
   if (!isNew) return

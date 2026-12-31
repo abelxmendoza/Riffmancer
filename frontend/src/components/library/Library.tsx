@@ -3,6 +3,7 @@ import { recordingsIn, SFX_PRESETS, type SampleItem, type SfxPreset } from '../.
 import { SongShelf } from './SongShelf'
 import { useAccount } from '../../account/useAccount'
 import { FolderCard } from '../account/FolderCard'
+import { signedName } from '../../studio/signature'
 import { hrefFor } from '../../lib/route'
 import { newId, type StudioProject } from '../../studio/project'
 import { listSavedSongs, mergeSavedSongs, openSavedSong, readSongFile, removeSavedSong, SAVED_SONGS_EVENT, songFile, type SavedSong } from '../../song/savedSongs'
@@ -38,7 +39,7 @@ export function Library() {
     const url = URL.createObjectURL(songFile(item))
     const link = document.createElement('a')
     link.href = url
-    link.download = `${item.song.title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'song'}.riffsong`
+    link.download = signedName(item.song.title, 'create-song')
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }

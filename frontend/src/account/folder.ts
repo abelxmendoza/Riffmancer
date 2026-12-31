@@ -1,7 +1,7 @@
 import { createStore, del, get, set, type UseStore } from 'idb-keyval'
 import { listSavedSongs, mergeSavedSongs, readSongFile, songFile, type SavedSong } from '../song/savedSongs'
 import { audioIdsIn, migrateProject, type StudioProject } from '../studio/project'
-import { listSnapshots, loadAudio, saveAudio, saveSnapshot } from '../studio/storage'
+import { keepIncoming, listSnapshots, loadAudio, saveAudio, storedAudioIds } from '../studio/storage'
 import { packAudio, unpackAudio } from './audioFile'
 import { plan, type SyncResult } from './cloud'
 
@@ -136,20 +136,32 @@ export async function syncFolder(root: FileSystemDirectoryHandle): Promise<SyncR
     } else {
       const project = folderStudios.get(item.id)
       if (!project) continue
+      const here = await storedAudioIds()
       for (const id of audioIdsIn(project)) {
-        if (await loadAudio(id)) continue
+        if (here.has(id)) continue
         const handle = audioFiles.get(safe(id))
         if (!handle) continue
         // Imported files lose their name in the folder; the project still knows what they are.
         await saveAudio(id, await unpackAudio(await handle.getFile(), id))
         result.audioReceived++
       }
-      await saveSnapshot(project)
+      await keepIncoming(project)
     }
     seen[`${item.kind}:${item.id}`] = item.at
     result.received++
   }
   if (incoming.length) mergeSavedSongs(incoming)
+  // A recording that wasn't in the folder before (another browser was still writing it) comes in now.
+  const here = await storedAudioIds()
+  for (const project of await listSnapshots()) {
+    for (const id of audioIdsIn(project)) {
+      const handle = audioFiles.get(safe(id))
+      if (!handle || here.has(id)) continue
+      here.add(id)
+      await saveAudio(id, await unpackAudio(await handle.getFile(), id))
+      result.audioReceived++
+    }
+  }
   writeSeen(seen)
   return result
 }

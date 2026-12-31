@@ -9,7 +9,7 @@ export type Made = 'song' | 'my-vocal' | 'my-vocal-dry' | 'part'
 /** A song's title without anything a file name can't hold, or an earlier Riffmancer tag. */
 export const cleanTitle = (title: string) => title.replace(/\s*\(riffmancer\)/gi, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 100) || 'My song'
 
-export const signedName = (title: string, what: 'song' | 'my-vocal' | 'my-vocal-dry' | 'suno-pack' | 'stems' | 'song-file') => {
+export const signedName = (title: string, what: 'song' | 'my-vocal' | 'my-vocal-dry' | 'suno-pack' | 'stems' | 'song-file' | 'create-song') => {
   const name = cleanTitle(title)
   return {
     song: `${name} (Riffmancer).wav`,
@@ -18,6 +18,7 @@ export const signedName = (title: string, what: 'song' | 'my-vocal' | 'my-vocal-
     'suno-pack': `${name} (Riffmancer) - Vocal and stems.zip`,
     stems: `${name} (Riffmancer) stems.zip`,
     'song-file': `${name}.riffmancer`,
+    'create-song': `${name}.riffsong`,
   }[what]
 }
 

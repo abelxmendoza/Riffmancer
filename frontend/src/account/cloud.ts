@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { listSavedSongs, mergeSavedSongs, type SavedSong } from '../song/savedSongs'
 import { audioIdsIn, migrateProject, type StudioProject } from '../studio/project'
-import { listSnapshots, loadAudio, saveAudio, saveSnapshot } from '../studio/storage'
+import { keepIncoming, listSnapshots, loadAudio, saveAudio, storedAudioIds } from '../studio/storage'
 import { packAudio, unpackAudio } from './audioFile'
 
 /**
@@ -17,15 +17,23 @@ export interface SyncResult { sent: number; received: number; audioSent: number;
 const BUCKET = 'audio'
 const seenKey = (userId: string) => `riffmancer.cloud.${userId}`
 
-interface Seen { /** What each item looked like (updatedAt) when it last went up or came down. */ items: Record<string, number>; audio: string[] }
+interface Seen {
+  /** What each item looked like (updatedAt) when it last went up or came down. */
+  items: Record<string, number>
+  audio: string[]
+  /** Deleted here, not yet deleted in the account (offline, or the request failed). */
+  deleted?: string[]
+  /** Studio songs brought here with recordings that didn't come down yet. */
+  missing?: string[]
+}
 
 function readSeen(userId: string): Seen {
   try {
     const raw = localStorage.getItem(seenKey(userId))
     const parsed = raw ? (JSON.parse(raw) as Seen) : undefined
-    return { items: parsed?.items ?? {}, audio: parsed?.audio ?? [] }
+    return { items: parsed?.items ?? {}, audio: parsed?.audio ?? [], deleted: parsed?.deleted ?? [], missing: parsed?.missing ?? [] }
   } catch {
-    return { items: {}, audio: [] }
+    return { items: {}, audio: [], deleted: [], missing: [] }
   }
 }
 function writeSeen(userId: string, seen: Seen) {
@@ -69,29 +77,45 @@ async function uploadAudio(db: SupabaseClient, userId: string, ids: Iterable<str
   return sent
 }
 
-async function downloadAudio(db: SupabaseClient, userId: string, project: StudioProject, seen: Seen): Promise<number> {
-  let received = 0
+/** Brings a song's recordings here. `missing` counts the ones that didn't come, to try again next time. */
+async function downloadAudio(db: SupabaseClient, userId: string, project: StudioProject, seen: Seen): Promise<{ received: number; missing: number }> {
+  let received = 0, missing = 0
+  const here = await storedAudioIds()
   for (const id of audioIdsIn(project)) {
-    if (await loadAudio(id)) continue
+    if (here.has(id)) continue
     const { data, error } = await db.storage.from(BUCKET).download(`${userId}/${id}`)
-    if (error || !data) continue // A take that never made it up; the song still opens without it.
+    if (error || !data) { missing++; continue }
     const info = await db.storage.from(BUCKET).info(`${userId}/${id}`).catch(() => undefined)
     const name = (info?.data?.metadata as { name?: string } | undefined)?.name
     await saveAudio(id, await unpackAudio(data, name))
     received++
   }
   if (received) seen.audio = [...new Set([...seen.audio, ...audioIdsIn(project)])]
-  return received
+  const waiting = new Set(seen.missing)
+  if (missing) waiting.add(project.id); else waiting.delete(project.id)
+  seen.missing = [...waiting]
+  return { received, missing }
+}
+
+async function deleteRow(db: SupabaseClient, kind: Row['kind'], id: string): Promise<boolean> {
+  const { error } = await db.from('saved_items').delete().match({ kind, id })
+  return !error
 }
 
 /** Two-way sync of everything kept in this browser with the signed-in account. */
 export async function syncAccount(db: SupabaseClient, userId: string): Promise<SyncResult> {
   const seen = readSeen(userId)
+  // Deletes that didn't reach the account yet go first, so a deleted song isn't brought back.
+  for (const key of [...(seen.deleted ?? [])]) {
+    const [kind, ...rest] = key.split(':')
+    if (await deleteRow(db, kind as Row['kind'], rest.join(':'))) seen.deleted = seen.deleted?.filter((other) => other !== key)
+  }
+  const pendingDeletes = new Set(seen.deleted)
   const songs = listSavedSongs()
   const studios = await listSnapshots()
   const { data, error } = await db.from('saved_items').select('kind,id,name,updated_at')
-  if (error) throw new Error(`Couldn't reach your account: ${error.message}`)
-  const remote = (data ?? []) as Pick<Row, 'kind' | 'id' | 'name' | 'updated_at'>[]
+  if (error) { writeSeen(userId, seen); throw new Error(`Couldn't reach your account: ${error.message}`) }
+  const remote = ((data ?? []) as Pick<Row, 'kind' | 'id' | 'name' | 'updated_at'>[]).filter((row) => !pendingDeletes.has(itemKey(row.kind, row.id)))
   const local = [
     ...songs.map((song) => ({ kind: 'song' as const, id: song.id, at: song.savedAt })),
     ...studios.map((project) => ({ kind: 'studio' as const, id: project.id, at: project.updatedAt })),
@@ -121,22 +145,36 @@ export async function syncAccount(db: SupabaseClient, userId: string): Promise<S
       else {
         const project = migrateProject(row.data)
         if (!project) continue
-        result.audioReceived += await downloadAudio(db, userId, project, seen)
-        await saveSnapshot(project)
+        result.audioReceived += (await downloadAudio(db, userId, project, seen)).received
+        await keepIncoming(project)
       }
       seen.items[itemKey(row.kind, row.id)] = stamp(row)
       result.received++
     }
     if (incomingSongs.length) mergeSavedSongs(incomingSongs)
   }
+  // Recordings that didn't come down last time.
+  for (const id of [...(seen.missing ?? [])]) {
+    const project = (await listSnapshots()).find((candidate) => candidate.id === id)
+    if (project) result.audioReceived += (await downloadAudio(db, userId, project, seen)).received
+    else seen.missing = seen.missing?.filter((other) => other !== id)
+  }
   writeSeen(userId, seen)
   return result
 }
 
-/** Deletes a song from the account (its recordings stay until nothing uses them; storage is cheap and takes are shared). */
-export async function forgetInAccount(db: SupabaseClient, userId: string, kind: Row['kind'], id: string): Promise<void> {
-  await db.from('saved_items').delete().match({ kind, id })
+/**
+ * Deletes a song from the account (its recordings stay; other songs may use them). Until the account
+ * confirms it, the delete is kept and tried again on every sync.
+ */
+export async function forgetInAccount(db: SupabaseClient | undefined, userId: string, kind: Row['kind'], id: string): Promise<void> {
+  const key = itemKey(kind, id)
   const seen = readSeen(userId)
-  delete seen.items[itemKey(kind, id)]
+  delete seen.items[key]
+  seen.deleted = [...new Set([...(seen.deleted ?? []), key])]
   writeSeen(userId, seen)
+  if (!db || !(await deleteRow(db, kind, id).catch(() => false))) return
+  const after = readSeen(userId)
+  after.deleted = after.deleted?.filter((other) => other !== key)
+  writeSeen(userId, after)
 }
