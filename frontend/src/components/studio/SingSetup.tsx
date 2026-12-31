@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GENRES, getGenre } from '../../beatmaker/genres'
 import { hasSpareDraft, loadDraft, onDraftArrival, readSongReply, saveDraft, songPrompt, SUNO_LIMITS, swapSpareDraft, type SongDraft } from '../../studio/songDraft'
@@ -143,9 +144,9 @@ export function SingSetup({ genre: startGenre, busy, failed, handed, onStart, on
   const link2 = 'text-sm font-bold text-primary underline underline-offset-4'
   const ready = Boolean(draft.lyrics.trim())
   const genrePick = (
-    <select value={draft.genre} onChange={(event) => change({ genre: event.target.value })} aria-label="Song style" className="rounded-full border border-foreground/15 bg-background px-4 py-2 text-sm font-semibold text-foreground">
+    <VisualSelect art="genre" value={draft.genre} onChange={(event) => change({ genre: event.target.value })} aria-label="Song style" className="rounded-full border border-foreground/15 bg-background px-4 py-2 text-sm font-semibold text-foreground">
       {GENRES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select>
+    </VisualSelect>
   )
 
   if (step === undefined) {

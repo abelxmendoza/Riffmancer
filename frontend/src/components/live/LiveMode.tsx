@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { STEM_NAMES } from '../../audio/SharedStemTransport'
 import { formatTime } from '../../lib/format'
@@ -410,12 +411,12 @@ function SetlistLive() {
                   </label>
                   <label className="block">
                     <span className="mb-1 block font-bold text-foreground/60">Count-in beats</span>
-                    <select value={entry.countInBeats} onChange={(event) => patchEntry({ countInBeats: Number(event.target.value) })} className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-foreground">
+                    <VisualSelect art="rhythm" value={entry.countInBeats} onChange={(event) => patchEntry({ countInBeats: Number(event.target.value) })} className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-foreground">
                       <option value={0}>None</option>
                       <option value={2}>2</option>
                       <option value={4}>4 (one bar)</option>
                       <option value={8}>8 (two bars)</option>
-                    </select>
+                    </VisualSelect>
                   </label>
                   <label className="flex items-end gap-2 pb-2 font-bold text-foreground/70">
                     <input type="checkbox" checked={entry.click} onChange={(event) => patchEntry({ click: event.target.checked })} className="h-5 w-5 accent-[var(--color-primary)]" />

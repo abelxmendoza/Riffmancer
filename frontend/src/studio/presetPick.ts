@@ -1,5 +1,5 @@
 import type { VoiceTraits } from './analysis/voice'
-import { defaultPresetFor, getVocalPreset, MASTER_PRESETS, VOCAL_PRESETS, type VocalChain, type VocalPreset } from './presets'
+import { allVocalPresets, defaultPresetFor, getVocalPreset, MASTER_PRESETS, VOCAL_PRESETS, type VocalChain, type VocalPreset } from './presets'
 import type { StudioProject, Track } from './project'
 
 /**
@@ -72,4 +72,21 @@ export function pickPresets(project: StudioProject, options: { voice?: VoiceTrai
   if (addDouble) summary.push(`Added a Double track with ${getVocalPreset(presetFor(project.genre, { role: 'double' }).id).name}: record the choruses on it a second time for a bigger hook`)
   if (master) summary.push(`Master: ${master.name}`)
   return { picks, addDouble, masterId: master?.id, summary }
+}
+
+/** Three alternatives at most, ordered by the track's role and song style. */
+export function suggestVocalPresets(genre: string, role: VocalPreset['role'], currentId?: string): VocalPreset[] {
+  const preferred = presetFor(genre, { role }).id
+  const candidates = allVocalPresets().filter(preset => preset.id !== currentId)
+  const score = (preset: VocalPreset) =>
+    (preset.id === preferred ? 8 : 0) + (preset.genre === genre ? 4 : 0) +
+    (preset.role === role ? 3 : 0) + (preset.genre === 'utility' ? 1 : 0)
+  const ranked = [...candidates].sort((a, b) => score(b) - score(a))
+  const picks: VocalPreset[] = []
+  for (const preset of ranked) {
+    if (picks.some(pick => pick.role === preset.role) && picks.length && ranked.some(other => other.role !== preset.role && !picks.includes(other) && score(other) >= score(preset) - 2)) continue
+    picks.push(preset)
+    if (picks.length === 3) break
+  }
+  return picks
 }

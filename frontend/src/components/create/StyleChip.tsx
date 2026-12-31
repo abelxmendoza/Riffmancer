@@ -1,3 +1,4 @@
+import { OptionArt } from '../ui/OptionArt'
 import { useEffect, useRef } from 'react'
 import { genreButtons, metalKindButtons, rockKindButtons } from '../../assistant/songBrain'
 
@@ -42,7 +43,7 @@ export function StyleChip({ current, genreId, onPick }: { current: string; genre
                   className={option.id === genreId
                     ? 'rounded-full border border-primary bg-primary px-2.5 py-1 text-xs font-black text-background'
                     : 'rounded-full border border-foreground/15 px-2.5 py-1 text-xs font-bold text-foreground/80 hover:border-primary hover:text-foreground'}>
-                  {option.label}
+                  <span className="inline-flex items-center gap-1.5"><OptionArt kind="genre" name={option.label} small />{option.label}</span>
                 </button>
               ))}
             </div>

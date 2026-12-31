@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { setCurrentGenre, startingGenre } from '../../lib/currentGenre'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GENRES, getGenre } from '../../beatmaker/genres'
@@ -126,9 +127,9 @@ export function JamPanel() {
         <div className="grid gap-2">
           <label className="text-xs font-black uppercase tracking-wider text-foreground/50">
             Style
-            <select value={settings.genreId} onChange={(event) => { setCurrentGenre(event.target.value); change({ genreId: event.target.value }) }} className="mt-1 block w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground">
+            <VisualSelect art="genre" value={settings.genreId} onChange={(event) => { setCurrentGenre(event.target.value); change({ genreId: event.target.value }) }} className="mt-1 block w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground">
               {genreOptions.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
-            </select>
+            </VisualSelect>
           </label>
         </div>
         <fieldset>
@@ -142,10 +143,10 @@ export function JamPanel() {
           {devices.length > 1 && (
             <label className="text-xs font-black uppercase tracking-wider text-foreground/50">
               Input
-              <select value={settings.deviceId ?? ''} onChange={(event) => change({ deviceId: event.target.value || undefined })} className="mt-1 block w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground">
+              <VisualSelect art="genre" value={settings.deviceId ?? ''} onChange={(event) => change({ deviceId: event.target.value || undefined })} className="mt-1 block w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground">
                 <option value="">Default input</option>
                 {devices.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
-              </select>
+              </VisualSelect>
             </label>
           )}
           <label className="flex items-center gap-2"><input type="checkbox" checked={settings.monitor} onChange={(event) => change({ monitor: event.target.checked })} /> Hear my instrument through the app</label>

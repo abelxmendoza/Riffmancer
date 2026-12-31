@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useEffect, useRef, useState } from 'react'
 import { openRecorder } from '../../assistant/bus'
 import { PracticeMetronome } from '../../audio/Metronome'
@@ -321,7 +322,7 @@ export function TakeComparisonPanel({
                 <div key={label} className="rounded-xl border border-foreground/10 bg-background/60 p-3">
                   <div className="flex items-center gap-2">
                     <span className="rounded-md bg-primary/15 px-2 py-0.5 font-mono text-xs font-black text-primary">Take {label}</span>
-                    <select
+                    <VisualSelect art="vocal"
                       aria-label={`Select Take ${label}`}
                       value={selectedId}
                       onChange={(event) => setSelected(event.target.value)}
@@ -333,7 +334,7 @@ export function TakeComparisonPanel({
                           {item.name} ({formatTime(item.durationSeconds)})
                         </option>
                       ))}
-                    </select>
+                    </VisualSelect>
                   </div>
 
                   {take && (

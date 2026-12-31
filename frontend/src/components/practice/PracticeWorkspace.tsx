@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useEffect, useRef, useState } from 'react'
 import { registerPracticeHandler } from '../../assistant/bus'
 import { PracticeMetronome } from '../../audio/Metronome'
@@ -342,7 +343,7 @@ export function PracticeWorkspace({
               {tunerMode === 'instrument' && (
                 <label className="flex items-center gap-2 text-xs text-foreground/60">
                   <span>Tuning</span>
-                  <select
+                  <VisualSelect art="instrument"
                     aria-label="Practice tuner tuning"
                     value={tuningId}
                     onChange={(event) => setTuningId(event.target.value as TuningId)}
@@ -351,7 +352,7 @@ export function PracticeWorkspace({
                     {TUNINGS.map((option) => (
                       <option key={option.id} value={option.id}>{option.name}</option>
                     ))}
-                  </select>
+                  </VisualSelect>
                 </label>
               )}
             </div>

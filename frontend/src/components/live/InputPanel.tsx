@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useEffect, useRef, useState } from 'react'
 import {
   BASS_PRESETS, clampGain, feedbackRisk, latencyVerdict, loadInputSettings,
@@ -104,27 +105,27 @@ export function InputPanel({ bpm }: { bpm: number }) {
       <div className="mt-4 space-y-3 text-sm">
         <label className="block">
           <span className="mb-1 block font-bold text-foreground/60">Input device</span>
-          <select value={deviceId} onChange={(event) => setDeviceId(event.target.value)} className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-foreground">
+          <VisualSelect art="device" value={deviceId} onChange={(event) => setDeviceId(event.target.value)} className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-foreground">
             <option value="">Default input</option>
             {devices.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
-          </select>
+          </VisualSelect>
           {devices.length === 0 && <span className="mt-1 block text-xs text-foreground/45">Device names appear after you enable input once (browser permission).</span>}
         </label>
 
         {settings.kind === 'bass' ? (
           <label className="block">
             <span className="mb-1 block font-bold text-foreground/60">Bass preset</span>
-            <select value={settings.bassPresetId} onChange={(event) => patch({ bassPresetId: event.target.value })} className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-foreground">
+            <VisualSelect art="instrument" value={settings.bassPresetId} onChange={(event) => patch({ bassPresetId: event.target.value })} className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-foreground">
               {BASS_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-            </select>
+            </VisualSelect>
             <span className="mt-1 block text-xs leading-5 text-foreground/45">{BASS_PRESETS.find((preset) => preset.id === settings.bassPresetId)?.description}</span>
           </label>
         ) : (
           <label className="block">
             <span className="mb-1 block font-bold text-foreground/60">Vocal preset (Studio chains)</span>
-            <select value={settings.vocalPresetId} onChange={(event) => patch({ vocalPresetId: event.target.value })} className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-foreground">
+            <VisualSelect art="vocal" value={settings.vocalPresetId} onChange={(event) => patch({ vocalPresetId: event.target.value })} className="w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-foreground">
               {VOCAL_INPUT_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-            </select>
+            </VisualSelect>
             <span className="mt-1 block text-xs leading-5 text-foreground/45">{VOCAL_INPUT_PRESETS.find((preset) => preset.id === settings.vocalPresetId)?.description}</span>
           </label>
         )}

@@ -1,3 +1,6 @@
+import { OptionArt } from '../ui/OptionArt'
+import { suggestVocalPresets } from '../../studio/presetPick'
+import { VisualSelect } from '../ui/VisualSelect'
 import { GENRES } from '../../beatmaker/genres'
 import { DRIVE_LABELS, DRIVE_TYPES, type DriveType } from '../../audio/drive'
 import { allVocalPresets, DELAY_LABELS, getVocalPreset, MASTER_PRESETS, VOCAL_PRESETS, type DelayTime, type MasterChain, type VocalChain } from '../../studio/presets'
@@ -21,14 +24,14 @@ export function PresetSelect({ value, onChange, label = 'Vocal preset' }: { valu
   return (
     <label className="block">
       <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none">
+      <VisualSelect art="vocal" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none">
         {value === 'custom' && <option value="custom">Custom (edited)</option>}
         {[...GROUPS, ...(allVocalPresets().some((preset) => preset.genre === 'mine') ? ['mine'] : [])].map((group) => (
           <optgroup key={group} label={genreName(group)}>
             {allVocalPresets().filter((preset) => preset.genre === group).map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
           </optgroup>
         ))}
-      </select>
+      </VisualSelect>
     </label>
   )
 }
@@ -65,8 +68,9 @@ export function TunePicker({ track, onTune, tuning }: { track: Track; onTune: (a
   )
 }
 
-export function FxPanel({ track, onPreset, onChange, matching = false, onMatching, onMatchSave, matchAudio, onTune, tuning }: {
+export function FxPanel({ track, genre = 'post-punk', onPreset, onChange, matching = false, onMatching, onMatchSave, matchAudio, onTune, tuning }: {
   track: Track
+  genre?: string
   /** Turns pitch correction on, changes it, or turns it off (undefined). */
   onTune?: (amount: TuneAmount | undefined) => void
   tuning?: boolean
@@ -94,6 +98,15 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
       <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <div className="space-y-3">
           <PresetSelect value={track.presetId} onChange={onPreset} />
+          <div className="space-y-1.5" aria-label="Suggested vocal alternatives">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Try an alternative</p>
+            {suggestVocalPresets(genre, track.role, track.presetId).map((choice) =>
+              <button key={choice.id} type="button" onClick={() => onPreset(choice.id)} className="flex w-full items-center gap-2 rounded-xl border border-foreground/10 p-2 text-left hover:border-primary/60">
+                <OptionArt kind="vocal" name={choice.name} />
+                <span className="min-w-0"><span className="block text-xs font-bold">{choice.name}</span><span className="block text-[11px] leading-4 text-foreground/60">{choice.description}</span></span>
+              </button>)}
+            <p className="text-[11px] text-foreground/50">Ask Fret to recommend a sound or pick presets for your tracks.</p>
+          </div>
           {preset && (
             <div className="rounded-2xl border border-primary/25 bg-primary/5 p-3 text-sm leading-6">
               <p className="text-foreground/80">{preset.description}</p>
@@ -143,9 +156,9 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
             <Slider label="Drive blend" value={chain.driveMix} min={0} max={1} display={pct(chain.driveMix)} onChange={(driveMix) => onChange({ driveMix })} />
             <label className="block">
               <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Distortion type</span>
-              <select value={chain.driveType ?? 'distortion'} onChange={(event) => onChange({ driveType: event.target.value as DriveType, drive: chain.drive || 0.3, driveMix: chain.driveMix || 0.3 })} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground" aria-label="Distortion type">
+              <VisualSelect art="mix" value={chain.driveType ?? 'distortion'} onChange={(event) => onChange({ driveType: event.target.value as DriveType, drive: chain.drive || 0.3, driveMix: chain.driveMix || 0.3 })} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground" aria-label="Distortion type">
                 {DRIVE_TYPES.map((type) => <option key={type} value={type}>{DRIVE_LABELS[type]}</option>)}
-              </select>
+              </VisualSelect>
             </label>
             <Slider label="Octave down" value={chain.octaveDown} min={0} max={1} display={pct(chain.octaveDown)} onChange={(octaveDown) => onChange({ octaveDown })} hint="Adds weight to screams and growls" />
           </Group>
@@ -157,9 +170,9 @@ export function FxPanel({ track, onPreset, onChange, matching = false, onMatchin
           <Group title="Space">
             <label className="block">
               <span className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-foreground/55">Delay <Toggle on={chain.pingPong} label="Ping-pong" onClick={() => onChange({ pingPong: !chain.pingPong })} /></span>
-              <select value={chain.delayTime} onChange={(event) => onChange({ delayTime: event.target.value as DelayTime })} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground" aria-label="Delay time">
+              <VisualSelect art="mix" value={chain.delayTime} onChange={(event) => onChange({ delayTime: event.target.value as DelayTime })} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-sm text-foreground" aria-label="Delay time">
                 {(Object.keys(DELAY_LABELS) as DelayTime[]).map((time) => <option key={time} value={time}>{DELAY_LABELS[time]}</option>)}
-              </select>
+              </VisualSelect>
             </label>
             <Slider label="Delay mix" value={chain.delayMix} min={0} max={1} display={pct(chain.delayMix)} onChange={(delayMix) => onChange({ delayMix })} />
             <Slider label="Delay repeats" value={chain.delayFeedback} min={0} max={0.85} display={pct(chain.delayFeedback)} onChange={(delayFeedback) => onChange({ delayFeedback })} />
@@ -181,10 +194,10 @@ export function MasterPanel({ project, onPreset, onChange, onVolume }: { project
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="block">
           <span className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Master preset</span>
-          <select value={project.masterPresetId} onChange={(event) => onPreset(event.target.value)} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground" aria-label="Master preset">
+          <VisualSelect art="mix" value={project.masterPresetId} onChange={(event) => onPreset(event.target.value)} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground" aria-label="Master preset">
             {project.masterPresetId === 'custom' && <option value="custom">Custom (edited)</option>}
             {MASTER_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-          </select>
+          </VisualSelect>
         </label>
         <Slider label="Glue" value={master.glueThreshold} min={-40} max={0} step={1} display={db(master.glueThreshold)} onChange={(glueThreshold) => onChange({ glueThreshold })} hint="Bus compressor threshold: lower glues the mix together" />
         <Slider label="Low end" value={master.low} min={-6} max={6} step={0.5} display={db(master.low)} onChange={(low) => onChange({ low })} />

@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defaultTuningFor, getTuning, tuningsFor, type TuningId } from '../../beatmaker/fretboard'
 import { NOTE_NAMES } from '../../beatmaker/theory'
@@ -338,7 +339,7 @@ export function ChartPanel({
 
           <label className="flex items-center gap-1.5 text-xs text-foreground/65">
             <span className="sr-only">Chart tuning</span>
-            <select
+            <VisualSelect art="instrument"
               aria-label="Chart tuning"
               value={tuningId}
               onChange={(event) => handleTuningChange(event.target.value as TuningId)}
@@ -347,7 +348,7 @@ export function ChartPanel({
               {availableTunings.map((item) => (
                 <option key={item.id} value={item.id}>{item.name}</option>
               ))}
-            </select>
+            </VisualSelect>
           </label>
         </div>
       </div>

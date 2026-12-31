@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useRef, useState } from 'react'
 import { allVocalPresets, getVocalPreset, type VocalChain } from '../../studio/presets'
 import type { LineFx } from '../../studio/analysis/lineFx'
@@ -124,11 +125,11 @@ export function LineFxPanel({ onApplyChain, onClose }: {
                     <button type="button" onClick={() => void save(entry)} className="rounded-full border border-foreground/15 px-3 py-1.5 text-xs font-bold text-foreground/70 hover:text-foreground">Save as preset</button>
                     <label className="text-[11px] font-bold text-foreground/55">
                       Swap preset{' '}
-                      <select aria-label={`Swap line ${entry.line + 1} preset`} defaultValue="" onChange={(event) => void swap(entry.line, event.target.value)}
+                      <VisualSelect art="vocal" aria-label={`Swap line ${entry.line + 1} preset`} defaultValue="" onChange={(event) => void swap(entry.line, event.target.value)}
                         className="rounded-xl border border-foreground/15 bg-background px-2 py-1 text-xs text-foreground">
                         <option value="">Choose…</option>
                         {allVocalPresets().map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-                      </select>
+                      </VisualSelect>
                     </label>
                   </div>
                 </>

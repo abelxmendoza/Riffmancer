@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { sunoIdsIn, wordsFromIds, type FoundWords } from '../../studio/findWords'
 import { loadRehearsal } from '../../rehearse/store'
 import { openDaws } from '../../lib/daws'
@@ -184,7 +185,10 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const playheadLine = useRef<HTMLDivElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
 
-  const loadEngineModule = useCallback(() => (engineModule.current ??= import('../../studio/engine/StudioEngine')), [])
+  const loadEngineModule = useCallback(() => {
+    engineModule.current ??= import('../../studio/engine/StudioEngine').catch((reason) => { engineModule.current = undefined; throw reason })
+    return engineModule.current
+  }, [])
 
   const addBuffer = useCallback((audioId: string, buffer: AudioBuffer) => {
     buffers.current.set(audioId, buffer)
@@ -211,7 +215,9 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       setSelectedTrackId(armedTrack(current)?.id ?? current.tracks[0]?.id)
       const ids = audioIdsIn(current)
       if (!ids.size) return
-      const { decodeStored } = await loadEngineModule()
+      const module = await loadEngineModule().catch(() => undefined)
+      if (!module) { if (!cancelled) setError('The audio engine could not load. Save and reload using the recovery notice.'); return }
+      const { decodeStored } = module
       // The song in the key it came in is only needed when the key changes again.
       const waiting = new Set(songTakes(current).flatMap(({ plain, takeId }) => (current.tracks.some((track) => track.clips.some((clip) => clip.takes.some((take) => take.id === takeId && take.original === plain))) ? [plain] : [])))
       for (const id of ids) {
@@ -1885,9 +1891,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">
             Genre
-            <select value={project.genre} onChange={(event) => { setCurrentGenre(event.target.value); update((current) => setGenre(current, event.target.value)) }} aria-label="Session genre" className="ml-2 rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm font-semibold normal-case tracking-normal text-foreground">
+            <VisualSelect art="vocal" value={project.genre} onChange={(event) => { setCurrentGenre(event.target.value); update((current) => setGenre(current, event.target.value)) }} aria-label="Session genre" className="ml-2 rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm font-semibold normal-case tracking-normal text-foreground">
               {GENRES.map((genre) => <option key={genre.id} value={genre.id}>{genre.name}</option>)}
-            </select>
+            </VisualSelect>
           </label>
           <button type="button" onClick={() => fileInput.current?.click()} className="btn-primary flex items-center gap-2"><UploadIcon width={16} height={16} />Import instrumental</button>
           <input ref={fileInput} type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aif,.aiff" multiple hidden onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ''; if (files.length) void importFiles(files) }} />
@@ -1909,9 +1915,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         </label>
         <Toggle on={project.metronome} label="Click" onClick={() => update((current) => ({ ...current, metronome: !current.metronome }))} title="Metronome" />
         <label className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Count-in
-          <select value={project.countInBars} onChange={(event) => update((current) => ({ ...current, countInBars: Number(event.target.value) }))} aria-label="Count-in" className="ml-2 rounded-full border border-foreground/15 bg-background px-2 py-1 text-xs normal-case text-foreground">
+          <VisualSelect art="vocal" value={project.countInBars} onChange={(event) => update((current) => ({ ...current, countInBars: Number(event.target.value) }))} aria-label="Count-in" className="ml-2 rounded-full border border-foreground/15 bg-background px-2 py-1 text-xs normal-case text-foreground">
             <option value={0}>Off</option><option value={1}>1 bar</option><option value={2}>2 bars</option>
-          </select>
+          </VisualSelect>
         </label>
         <Toggle on={project.loop.on} label="Loop" onClick={() => handleAction({ type: 'loop', on: !project.loop.on })} title="Loop a region; recording in a loop makes one take per pass" />
         {project.loop.on && (
@@ -1930,10 +1936,10 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
           <div className="grid w-full gap-4 border-t border-foreground/10 pt-3 sm:grid-cols-3">
             <Slider label="Latency fix" value={project.latencyMs} min={0} max={400} step={1} display={`${project.latencyMs} ms`} onChange={(latencyMs) => update((current) => ({ ...current, latencyMs }))} hint="Shifts new takes earlier to make up for audio delay. Raise it if takes land late." />
             <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">Microphone
-              <select value={deviceId ?? ''} onFocus={() => { void navigator.mediaDevices?.enumerateDevices?.().then((list) => setDevices(list.filter((device) => device.kind === 'audioinput'))).catch(() => undefined) }} onChange={async (event) => { const id = event.target.value || undefined; setDeviceId(id); const engine = engineRef.current; if (engine) { engine.closeMic(); try { await engine.openMic(id) } catch (reason) { setError(micError(reason)) } } }} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground">
+              <VisualSelect art="vocal" value={deviceId ?? ''} onFocus={() => { void navigator.mediaDevices?.enumerateDevices?.().then((list) => setDevices(list.filter((device) => device.kind === 'audioinput'))).catch(() => undefined) }} onChange={async (event) => { const id = event.target.value || undefined; setDeviceId(id); const engine = engineRef.current; if (engine) { engine.closeMic(); try { await engine.openMic(id) } catch (reason) { setError(micError(reason)) } } }} className="mt-1 w-full rounded-xl border border-foreground/15 bg-background px-3 py-2 text-sm normal-case tracking-normal text-foreground">
                 <option value="">Default input</option>
                 {devices.map((device, index) => <option key={device.deviceId || index} value={device.deviceId}>{device.label || `Input ${index + 1}`}</option>)}
-              </select>
+              </VisualSelect>
             </label>
             <Slider label="Zoom" value={zoom} min={6} max={120} step={1} display={`${zoom} px/s`} onChange={setZoom} />
             <p className="text-xs leading-5 text-foreground/45 sm:col-span-3">Wear wired headphones: speakers bleed into the mic and Bluetooth adds a lot of delay. Monitoring (🎧) lets you hear your voice with effects; turn it off if the delay bothers you. Space plays and stops, R records.</p>
@@ -1992,9 +1998,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         onRemoveTrack={onRemoveTrack}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <select value={addRole} onChange={(event) => setAddRole(event.target.value as VocalRole)} aria-label="New track type" className="rounded-full border border-foreground/15 bg-background px-3 py-2 text-xs font-bold text-foreground">
+        <VisualSelect art="vocal" value={addRole} onChange={(event) => setAddRole(event.target.value as VocalRole)} aria-label="New track type" className="rounded-full border border-foreground/15 bg-background px-3 py-2 text-xs font-bold text-foreground">
           {(Object.keys(ROLE_NAMES) as VocalRole[]).map((role) => <option key={role} value={role}>{ROLE_NAMES[role]}</option>)}
-        </select>
+        </VisualSelect>
         <button type="button" onClick={() => addTrack(addRole)} disabled={project.tracks.length >= MAX_TRACKS} className="btn-outline">+ Add vocal track</button>
         <span className="text-xs text-foreground/40">Select clips or whole bars above. Click a clip to choose its take.</span>
         <span className="ml-auto flex gap-2">
@@ -2101,6 +2107,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       {panel === 'voice' && selectedTrack && (
         <FxPanel
           track={selectedTrack}
+          genre={project.genre}
           onPreset={(id) => update((current) => applyPreset(current, selectedTrack.id, id))}
           onChange={(changes) => update((current) => updateChain(current, selectedTrack.id, changes))}
           onTune={(amount) => setNotice(setTune(selectedTrack.id, amount))}

@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useState } from 'react'
 import type { MixPart } from '../../beatmaker/engine/types'
 import { getGenre, type DrumVoice } from '../../beatmaker/genres'
@@ -85,15 +86,15 @@ export function SongLanes({ song, section: index, playStep, playAt, onSection, o
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-xs font-black uppercase tracking-wider text-foreground/55">
           <span className="sr-only">Section</span>
-          <select aria-label="Section" value={at} onChange={(event) => onSection(Number(event.target.value))} className="rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm font-black normal-case tracking-normal text-foreground">
+          <VisualSelect art="pitch" aria-label="Section" value={at} onChange={(event) => onSection(Number(event.target.value))} className="rounded-full border border-foreground/15 bg-background px-3 py-1.5 text-sm font-black normal-case tracking-normal text-foreground">
             {song.sections.map((other, other_index) => <option key={other.id} value={other_index}>{sectionName(song, other_index)}</option>)}
-          </select>
+          </VisualSelect>
         </label>
         <label className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">
           <span className="sr-only">Kind</span>
-          <select aria-label="What this section is" value={section.kind} onChange={(event) => onEdit({ type: 'set_section', section: position, to: event.target.value as SectionKind }, `changed what ${lower} is`)} className="rounded-full border border-foreground/10 bg-background px-2.5 py-1 text-xs normal-case tracking-normal text-foreground/80">
+          <VisualSelect art="pitch" aria-label="What this section is" value={section.kind} onChange={(event) => onEdit({ type: 'set_section', section: position, to: event.target.value as SectionKind }, `changed what ${lower} is`)} className="rounded-full border border-foreground/10 bg-background px-2.5 py-1 text-xs normal-case tracking-normal text-foreground/80">
             {SECTION_KINDS.map((kind) => <option key={kind} value={kind}>{SECTION_LABELS[kind]}</option>)}
-          </select>
+          </VisualSelect>
         </label>
         <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-foreground/50">
           <button type="button" aria-label="Fewer bars" disabled={section.bars <= 1} onClick={() => onEdit({ type: 'set_bars', section: position, bars: section.bars - 1 }, `changed the length of ${lower}`)} className="h-7 w-7 rounded-full bg-foreground/5 text-foreground hover:bg-foreground/10 disabled:opacity-30">−</button>
@@ -156,7 +157,7 @@ export function SongLanes({ song, section: index, playStep, playAt, onSection, o
               {lane.id === 'chords' && (
                 <div role="group" aria-label={`Chords in ${lower}`} className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${barCount}, minmax(0, 1fr))` }}>
                   {Array.from({ length: barCount }, (_, bar) => (
-                    <select
+                    <VisualSelect art="pitch"
                       key={bar}
                       aria-label={`Bar ${bar + 1} chord`}
                       value={chordAt(bar)}
@@ -164,7 +165,7 @@ export function SongLanes({ song, section: index, playStep, playAt, onSection, o
                       className="min-w-0 rounded-lg border border-foreground/10 bg-surface px-1 py-1.5 text-center text-sm font-black text-foreground"
                     >
                       {[1, 2, 3, 4, 5, 6, 7].map((degree) => <option key={degree} value={degree}>{chordName(degree)}</option>)}
-                    </select>
+                    </VisualSelect>
                   ))}
                   {section.bars > barCount && <p className="col-span-full text-[11px] text-foreground/45">The {barCount}-bar pattern repeats for all {section.bars} bars.</p>}
                 </div>
@@ -226,14 +227,14 @@ export function SongLanes({ song, section: index, playStep, playAt, onSection, o
             <Slider label="Tempo" value={song.bpm} min={60} max={240} step={1} display={`${song.bpm} BPM`} onChange={(bpm) => onSong({ ...song, bpm }, 'changed the tempo')} />
             <Slider label="Swing" value={song.swing} min={0} max={0.6} display={`${Math.round(song.swing * 100)}%`} onChange={(swing) => onSong({ ...song, swing }, 'changed the swing')} />
             <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">Key
-              <select className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-2 py-1.5 text-sm normal-case tracking-normal text-foreground" value={song.root} onChange={(event) => onEdit({ type: 'set_key', root: Number(event.target.value) }, 'changed the key')}>
+              <VisualSelect art="pitch" className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-2 py-1.5 text-sm normal-case tracking-normal text-foreground" value={song.root} onChange={(event) => onEdit({ type: 'set_key', root: Number(event.target.value) }, 'changed the key')}>
                 {NOTE_NAMES.map((note, root) => <option key={note} value={root}>{note}</option>)}
-              </select>
+              </VisualSelect>
             </label>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-foreground/55">Mood
-              <select className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-2 py-1.5 text-sm normal-case tracking-normal text-foreground" value={song.scale} onChange={(event) => onEdit({ type: 'set_key', scale: event.target.value as ScaleName }, 'changed the mood')}>
+              <VisualSelect art="pitch" className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-2 py-1.5 text-sm normal-case tracking-normal text-foreground" value={song.scale} onChange={(event) => onEdit({ type: 'set_key', scale: event.target.value as ScaleName }, 'changed the mood')}>
                 {(Object.keys(SCALES) as ScaleName[]).map((scale) => <option key={scale} value={scale}>{SCALE_LABELS[scale]}</option>)}
-              </select>
+              </VisualSelect>
             </label>
             <a href={hrefFor('instruments')} className="text-xs font-bold text-secondary hover:underline sm:col-span-2">Amps, rigs, kits and saved sounds are on Instruments →</a>
           </div>

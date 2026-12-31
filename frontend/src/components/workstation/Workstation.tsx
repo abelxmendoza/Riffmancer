@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { setCurrentGenre, startingGenre } from '../../lib/currentGenre'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GENRES, getGenre, type DrumVoice } from '../../beatmaker/genres'
@@ -371,10 +372,10 @@ export function Workstation() {
           <section className="rounded-3xl border border-foreground/10 bg-surface p-4">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-sm font-black uppercase tracking-wider text-foreground/60">Style band</h2>
-              <select value={genreId} onChange={(event) => applyGenre(event.target.value)}
+              <VisualSelect art="synth" value={genreId} onChange={(event) => applyGenre(event.target.value)}
                 className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold" aria-label="Style genre">
                 {GENRES.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-              </select>
+              </VisualSelect>
               <button type="button" onClick={() => void setBand(!bandOn)}
                 className={`rounded-full px-5 py-2 font-black ${bandOn ? 'bg-red-400 text-background' : 'bg-primary text-background'}`}>
                 {bandOn ? 'Stop band' : 'Start band'}
@@ -431,19 +432,19 @@ export function Workstation() {
                   className="h-5 w-5 accent-[var(--color-primary)]" />
                 Arpeggiator
               </label>
-              <select value={arp.pattern} aria-label="Arp pattern"
+              <VisualSelect art="synth" value={arp.pattern} aria-label="Arp pattern"
                 onChange={(event) => applyArp({ ...arp, pattern: event.target.value as ArpPattern })}
                 className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold">
                 <option value="up">Up</option>
                 <option value="down">Down</option>
                 <option value="up-down">Up-down</option>
                 <option value="random">Random</option>
-              </select>
-              <select value={arp.division} aria-label="Arp rate"
+              </VisualSelect>
+              <VisualSelect art="synth" value={arp.division} aria-label="Arp rate"
                 onChange={(event) => applyArp({ ...arp, division: event.target.value as ArpSettings['division'] })}
                 className="rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm font-bold">
                 {ARP_DIVISIONS.map((division) => <option key={division} value={division}>{division}</option>)}
-              </select>
+              </VisualSelect>
               <label className="flex items-center gap-2 text-sm font-bold text-foreground/65">
                 Octaves {arp.octaves}
                 <input type="range" min={0} max={3} step={1} value={arp.octaves}

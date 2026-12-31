@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useEffect, useState } from 'react'
 import { formatTime } from '../../lib/format'
 import type { LoopRegion } from '../../practice/types'
@@ -108,7 +109,7 @@ export function VocalPrompterPanel({
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-xs text-foreground/60">
             <span>Model</span>
-            <select
+            <VisualSelect art="general"
               aria-label="Whisper model size"
               value={model}
               onChange={(event) => setModel(event.target.value as 'base' | 'small' | 'tiny')}
@@ -117,7 +118,7 @@ export function VocalPrompterPanel({
               <option value="tiny">tiny (fastest)</option>
               <option value="base">base (balanced)</option>
               <option value="small">small (higher accuracy)</option>
-            </select>
+            </VisualSelect>
           </label>
           <button
             type="button"

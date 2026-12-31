@@ -1,3 +1,4 @@
+import { VisualSelect } from '../ui/VisualSelect'
 import { useState } from 'react'
 import { DRUM_LABELS, DRUM_VOICES, type DrumVoice } from '../../beatmaker/genres'
 import { euclidLine, NAMED_RHYTHMS } from '../../song/euclid'
@@ -49,9 +50,9 @@ export function EvenSpread({ section, position, name, onEdit }: EvenSpreadProps)
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <label className="text-[11px] font-bold uppercase tracking-wider text-foreground/55">Drum
-          <select value={voice} onChange={(event) => { const next = event.target.value as DrumVoice; setVoice(next); setHits(hitsIn(section.drums[next]) || 4); setRotate(0) }} className="ml-2 rounded-xl border border-foreground/10 bg-background px-2 py-1.5 text-sm normal-case tracking-normal text-foreground">
+          <VisualSelect art="rhythm" value={voice} onChange={(event) => { const next = event.target.value as DrumVoice; setVoice(next); setHits(hitsIn(section.drums[next]) || 4); setRotate(0) }} className="ml-2 rounded-xl border border-foreground/10 bg-background px-2 py-1.5 text-sm normal-case tracking-normal text-foreground">
             {DRUM_VOICES.map((option) => <option key={option} value={option}>{DRUM_LABELS[option]}</option>)}
-          </select>
+          </VisualSelect>
         </label>
         {stepper('Hits', hits, 0, maxHits, (value) => apply({ hits: value }))}
         {stepper('Shift', rotate, 0, cycle - 1, (value) => apply({ rotate: value }))}
