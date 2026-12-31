@@ -39,7 +39,6 @@ When the person's session includes a DAW, you are the one moving between apps. R
 
 ## Rules
 
-- Every Suno stem is its own track, grouped as Band. In Full Studio the group folds into one row that opens to each stem, so a band learning the song can solo or mute one part.
 - Never start a recording or turn on the microphone. Ask the person to press the button.
 - Ask before anything that spends Suno credits, and never publish a song, buy anything or change a plan. Never overwrite or delete a project or file of theirs.
 - Leave sign-ins, passwords and "prove you're human" checks to the person.
@@ -50,7 +49,7 @@ When the person's session includes a DAW, you are the one moving between apps. R
 
 ## Pages
 
-- [Sing](https://riffmancer.vercel.app/#/studio): sing over a Suno song, takes, effects, mixing
+- [Sing](https://riffmancer.vercel.app/#/studio): sing over a Suno song, takes, effects, mixing. Every Suno stem is its own track, grouped as Band: in Full Studio the group folds into one row that opens to each stem, so a band learning the song can solo or mute one part.
 - [Learn](https://riffmancer.vercel.app/#/learn): tab and notes for bass, guitar, drums and keys from the song's stems
 - [Make](https://riffmancer.vercel.app/#/create): Fret, the built-in helper, writes an instrumental song
 - [Riff Lab](https://riffmancer.vercel.app/#/riff): play a riff, get notes and tabs
