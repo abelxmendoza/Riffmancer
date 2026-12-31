@@ -55,6 +55,23 @@ export function saveSong(song: SongSpec, storage: Store | undefined = safeStorag
 
 export function removeSavedSong(id: string, storage: Store | undefined = safeStorage()) {
   write(listSavedSongs(storage).filter((item) => item.id !== id), storage)
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DELETED_EVENT, { detail: { kind: 'song', id } }))
+}
+
+/** Fired with { kind, id } when you delete a saved song or Studio song, so your account forgets it too. */
+export const DELETED_EVENT = 'riffmancer:deleted'
+
+/** Adds songs from your account. Where both have a song, the one saved last wins. */
+export function mergeSavedSongs(incoming: readonly SavedSong[], storage: Store | undefined = safeStorage()): number {
+  const songs = listSavedSongs(storage)
+  let changed = 0
+  for (const item of incoming) {
+    if (!isSongSpec(item.song)) continue
+    const index = songs.findIndex((other) => other.id === item.id)
+    if (index < 0) { songs.push(item); changed++ } else if (songs[index].savedAt < item.savedAt) { songs[index] = item; changed++ }
+  }
+  if (changed) write(songs.sort((a, b) => b.savedAt - a.savedAt), storage)
+  return changed
 }
 
 /** True when the Library already has this exact song under this name: nothing new to save. */
@@ -70,3 +87,17 @@ export function openSavedSong(saved: SavedSong, storage: Store | undefined = saf
 
 /** "save the song", "save it to my library", "add this to the library". */
 export const SAVE_SONG = /^\s*(?:please\s+)?save\s+(?:the\s+|this\s+|my\s+)?(?:song|it|track|beat)\b|\b(?:save|add|put)\s+(?:it|this|the song|this song)\s+(?:to|in|into)\s+(?:the\s+|my\s+)?library\b/i
+
+/** A Create song as a file you can keep or move to another computer: `<title>.riffsong`. */
+export const SONG_FILE_TYPE = 'riffmancer-song'
+export function songFile(saved: SavedSong): Blob {
+  return new Blob([JSON.stringify({ type: SONG_FILE_TYPE, version: 1, saved }, null, 1)], { type: 'application/json' })
+}
+/** Reads a song file back. Throws with a plain reason when it isn't one. */
+export function readSongFile(text: string): SavedSong {
+  let parsed: { type?: string; saved?: SavedSong }
+  try { parsed = JSON.parse(text) } catch { throw new Error('That isn’t a Riffmancer song file.') }
+  const saved = parsed?.saved
+  if (parsed?.type !== SONG_FILE_TYPE || !saved || typeof saved.id !== 'string' || !isSongSpec(saved.song)) throw new Error('That isn’t a Riffmancer song file.')
+  return { id: saved.id, song: saved.song, savedAt: typeof saved.savedAt === 'number' ? saved.savedAt : Date.now() }
+}

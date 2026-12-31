@@ -5,9 +5,9 @@
  * something gets tested or built, change or remove its line, and drop "Just added" items once they're old.
  */
 
-export const STATUS_UPDATED = '2026-12-25'
+export const STATUS_UPDATED = '2026-12-30'
 /** Bump when the list changes in a way people should see, so the banner shows again for those who closed it. */
-export const STATUS_VERSION = '2026-12-25a'
+export const STATUS_VERSION = '2026-12-30a'
 
 /** Optional services the live site can check for itself. */
 export type ServiceCheck = 'liveAi' | 'freesound' | 'firecrawl' | 'stemServer'
@@ -30,12 +30,12 @@ export const STATUS_SECTIONS: StatusSection[] = [
     id: 'new',
     heading: 'Just added',
     items: [
+      { title: 'Accounts', detail: 'Sign in to keep your songs and recordings in your account and open them on another device. Not tested on two devices yet.' },
       { title: 'Sing a Suno song', detail: 'Drop in a Suno song, or open the sample, and sing it yourself in a key that suits you, with the words on screen.' },
       { title: 'Run it with your own AI', detail: 'Claude, ChatGPT, Codex or Muse can work Suno, Riffmancer and a DAW for you. New, and not tested with those apps yet.' },
       { title: 'Finish my vocal', detail: 'Blends your best takes and moves them toward the original singer’s timing and melody. Not tried on real singers yet.' },
       { title: 'Check my mix', detail: 'Finds what’s in the way of the voice and writes the message for Suno Studio’s chat. Not tried in Studio itself yet.' },
       { title: 'Learn your part', detail: 'Tab, notes and drums from a Suno song\'s stems, following the real track at any speed.' },
-      { title: 'Fret works on your voice', detail: 'He matches the original singer\'s sound, takes out noise, and fixes timing and pitch. He can\'t repair distortion.' },
     ],
   },
   {

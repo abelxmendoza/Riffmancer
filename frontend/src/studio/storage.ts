@@ -3,8 +3,8 @@ import { audioIdsIn, migrateProject, type StudioProject } from './project'
 import type { SampleItem } from '../library/catalog'
 
 /**
- * Local-only storage for the Studio, in the browser's IndexedDB (via idb-keyval, Apache-2.0).
- * Nothing is uploaded. Imported files are stored exactly as imported; recorded takes are stored as
+ * Storage for the Studio, in the browser's IndexedDB (via idb-keyval, Apache-2.0). Nothing is
+ * uploaded from here; when you're signed in, account/cloud.ts copies kept songs to your account. Imported files are stored exactly as imported; recorded takes are stored as
  * raw samples.
  */
 export type StoredAudio =
@@ -33,6 +33,22 @@ export async function saveProject(project: StudioProject): Promise<void> {
   if (!target) return
   await set(PROJECT_KEY, project, target)
   if (isKept(project)) await saveSnapshot(project)
+}
+
+/** Fired on every save of a kept song, so its copies (account, songs folder) can follow. */
+export const SONG_SAVED_EVENT = 'riffmancer:studio-song-saved'
+
+/**
+ * Keeps a newer copy of a song that came from your account or songs folder. When it's the open song
+ * and the open copy is older, the open copy is replaced too, so opening it shows the newer one.
+ */
+export async function keepIncoming(project: StudioProject): Promise<void> {
+  const target = db()
+  if (!target) return
+  const current = await loadProject()
+  if (current?.id === project.id && current.updatedAt < project.updatedAt) await set(PROJECT_KEY, project, target)
+  await saveSnapshot(project)
+  songsChanged()
 }
 
 /** Fired when a song is added to the Library, removed or opened. */
@@ -67,6 +83,7 @@ export async function removeSong(id: string): Promise<void> {
   const current = await loadProject()
   if (current?.id === id) throw new Error('That song is open.')
   await deleteSnapshot(id)
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('riffmancer:deleted', { detail: { kind: 'studio', id } }))
   // Everything still kept is counted by pruneAudio itself; the open song has to be handed in.
   if (current) await pruneAudio(current)
   songsChanged()
@@ -85,6 +102,13 @@ export async function loadProject(): Promise<StudioProject | undefined> {
 export async function saveAudio(id: string, audio: StoredAudio): Promise<void> {
   const target = db()
   if (target) await set(`audio:${id}`, audio, target)
+}
+
+/** Which audio ids this browser holds, without reading the audio itself. */
+export async function storedAudioIds(): Promise<Set<string>> {
+  const target = db()
+  if (!target) return new Set()
+  return new Set((await keys(target)).flatMap((key) => (typeof key === 'string' && key.startsWith('audio:') ? [key.slice(6)] : [])))
 }
 
 export async function loadAudio(id: string): Promise<StoredAudio | undefined> {
@@ -155,6 +179,7 @@ export async function saveSnapshot(project: StudioProject): Promise<void> {
   const target = db()
   if (!target) throw new Error('This browser has no local storage.')
   await set(`project:${project.id}`, project, target)
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SONG_SAVED_EVENT))
   let isNew = false
   await update<string[]>(SNAPSHOTS_KEY, (ids = []) => { isNew = !ids.includes(project.id); return isNew ? [project.id, ...ids] : ids }, target)
   if (!isNew) return

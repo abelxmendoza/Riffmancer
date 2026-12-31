@@ -7,6 +7,8 @@ import { BrandMark } from './BrandMark'
 import { AppUpdates } from './AppUpdates'
 import { openAddAudio } from './audio/addAudioBus'
 import { ThemeChoices, ThemePicker } from './ThemePicker'
+import { AccountButton } from './account/AccountButton'
+import { FolderNudge } from './account/FolderCard'
 
 export function NavBar({ route }: { route: Route }) {
   const [open, setOpen] = useState(false)
@@ -52,11 +54,13 @@ export function NavBar({ route }: { route: Route }) {
           Beta
         </a>
         <AppUpdates />
+        <FolderNudge />
         <div className="hidden items-center gap-1 rounded-full border border-foreground/10 bg-surface p-1 lg:flex">
           {NAV_GROUPS.map((group) => link(group))}
         </div>
         <div className="hidden items-center gap-2 lg:flex">
           <ThemePicker />
+          <AccountButton route={route} />
           <button type="button" onClick={openAiSession} title="Your own AI runs Suno, Riffmancer and your DAW" className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-full border-2 border-primary px-4 text-xs font-black uppercase tracking-wider text-primary hover:bg-primary hover:text-background">
             <svg viewBox="0 0 20 20" aria-hidden="true" className="h-4 w-4 fill-current"><path d="M3 2l14 7-6 2-2 6z" /></svg>Run it with AI
           </button>
@@ -96,6 +100,7 @@ export function NavBar({ route }: { route: Route }) {
           <button type="button" onClick={() => { setOpen(false); openAddAudio() }} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-black uppercase tracking-wider text-foreground hover:bg-foreground/5">
             + Add audio
           </button>
+          <AccountButton route={route} block onClick={() => setOpen(false)} />
           <div className="px-1 pt-2">
             <p className="mb-2 px-1 text-[10px] font-black uppercase tracking-[0.2em] text-foreground/50">Colour theme</p>
             <ThemeChoices onPick={() => setOpen(false)} />

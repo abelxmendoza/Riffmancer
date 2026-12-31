@@ -10,6 +10,7 @@ import { GuestFret } from './components/assistant/GuestFret'
 import { onOpenAiSession } from './agent/session'
 import { onOpenMixCheck } from './mix/tracks'
 import { DawDialog } from './components/ui/Daws'
+import { useAccountSync } from './account/useAccount'
 
 const Studio = lazy(() => import('./components/studio/Studio').then((m) => ({ default: m.Studio })))
 const Player = lazy(() => import('./components/player/Player').then((m) => ({ default: m.Player })))
@@ -21,6 +22,7 @@ const Library = lazy(() => import('./components/library/Library').then((m) => ({
 const BuildStatus = lazy(() => import('./components/BuildStatus').then((m) => ({ default: m.BuildStatus })))
 const LyricSheet = lazy(() => import('./components/lyrics/LyricSheet').then((m) => ({ default: m.LyricSheet })))
 const LearnScreen = lazy(() => import('./components/learn/LearnScreen').then((m) => ({ default: m.LearnScreen })))
+const AccountPage = lazy(() => import('./components/account/AccountPage').then((m) => ({ default: m.AccountPage })))
 const PracticePage = lazy(() => import('./components/practice/PracticePage').then((m) => ({ default: m.PracticePage })))
 
 const MixCheck = lazy(() => import('./components/ui/MixCheck'))
@@ -49,6 +51,7 @@ function Dialogs() {
  */
 export default function App() {
   const route = useRoute()
+  useAccountSync()
   useEffect(() => {
     window.scrollTo?.(0, 0)
   }, [route])
@@ -70,6 +73,7 @@ export default function App() {
           {route === 'instruments' && <InstrumentsPage />}
           {route === 'library' && <Library />}
           {route === 'status' && <BuildStatus />}
+          {route === 'account' && <AccountPage />}
         </Suspense>
       </div>
       {route !== 'create' && route !== 'riff' && <FretChat route={route} />}
