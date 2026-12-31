@@ -104,6 +104,18 @@ function GuideFader({ label, hint, track, onTrack }: { label: string; hint: stri
   )
 }
 
+/** Loudness for a group of tracks: 0 is off, 100 is `top` dB. They move together. */
+function LevelFader({ label, hint, tracks, top, onTrack }: { label: string; hint: string; tracks: Track[]; top: number; onTrack: SingStageProps['onTrack'] }) {
+  if (!tracks.length) return null
+  const bottom = -36
+  const first = tracks[0]
+  const value = first.mute ? 0 : Math.max(1, Math.min(100, Math.round(((first.volume - bottom) / (top - bottom)) * 100)))
+  return (
+    <Slider label={label} value={value} min={0} max={100} step={1} display={value ? `${value}%` : 'Off'} hint={hint}
+      onChange={(next) => { for (const track of tracks) onTrack(track.id, next < 1 ? { mute: true } : { mute: false, volume: Math.round(((next / 100) * (top - bottom) + bottom) * 2) / 2 }) }} />
+  )
+}
+
 /** Sing mode: the words big, one record button, and only the controls a singer needs. */
 export function SingStage(props: SingStageProps) {
   const { project, lines, times, playing, recording, busy, micLevel, micOpen, canUndo, getPosition, onTimes, onSeek, onPlayFrom } = props
@@ -135,6 +147,7 @@ export function SingStage(props: SingStageProps) {
   const voice = voiceTrack(project)
   const guide = project.tracks.find((track) => track.id === project.sing?.guideId)
   const backing = project.tracks.find((track) => track.id === project.sing?.backingId)
+  const band = project.tracks.filter((track) => track.kind !== 'vocal' && track.id !== guide?.id && track.id !== backing?.id)
   const duration = useMemo(() => projectDuration(project), [project])
   const notes = project.sing?.notes
 
@@ -343,6 +356,8 @@ export function SingStage(props: SingStageProps) {
           <span className="min-w-24 font-mono text-sm tabular-nums text-foreground/75">{clock(seconds)} / {clock(duration)}</span>
           <button type="button" onClick={() => onSeek(0)} disabled={recording} className={`${small} hidden sm:block`}>From the top</button>
           <div className="min-w-36 max-w-64 flex-1"><GuideFader label="AI singer" hint="Turn it up to learn the line, off to record" track={guide} onTrack={props.onTrack} /></div>
+          <div className="min-w-36 max-w-64 flex-1"><LevelFader label="Band" hint="The music under you" tracks={band} top={6} onTrack={props.onTrack} /></div>
+          <div className="min-w-36 max-w-64 flex-1"><LevelFader label="My voice" hint="Your takes, louder or softer" tracks={voice ? [voice] : []} top={12} onTrack={props.onTrack} /></div>
           {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>{props.undoIsPick ? 'Undo' : props.undoIsFix ? 'Undo last fix' : 'Undo last take'}</button>}
           <div className="-mx-1 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap px-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
             {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass('lines')}>My lines</button>}
