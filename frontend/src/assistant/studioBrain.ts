@@ -2,7 +2,7 @@ import { getGenre } from '../beatmaker/genres'
 import { allVocalPresets, defaultPresetFor, getVocalPreset } from '../studio/presets'
 import { suggestVocalPresets } from '../studio/presetPick'
 import { describeVocal, vocalName } from '../studio/vocalSound'
-import type { StudioAction } from './bus'
+import { readStudioView, type StudioAction } from './bus'
 import { parseAutomationAsk } from '../studio/automation'
 import { findGenre, findTempo, type EngineContext, type Reply } from './engine'
 import { singingTip } from '../studio/lyricEdit'
@@ -68,6 +68,9 @@ export function describedVocalAction(text: string, genre: string): { action: Ext
   }
 }
 
+/** "match my vocal effects to the AI guide", "make me sound like the AI singer": the song's own singer, already on its own track. */
+export const MATCH_GUIDE = /\b(match|copy|clone|same as|sound like|like|closer to|similar to)\b.*\b(ai|guide|original|suno)\b ?(singer|guide|vocals?|voice|singer'?s)?|\b(ai|guide) (singer|vocals?)'?s? (effects?|sound|tone|reverb)\b/
+
 /** "copy the vocal effects from a song I like", "match the singer's voice on this track". */
 export const COPY_VOCAL = /\b(copy|match|steal|clone|grab|same|recreate|reuse|use)\b.*\b(vocals?|voice|singer|singing)\b.*\b(song|track|record|tune|radio|singer|artist|effects?|sound)\b|\b(vocals?|voice|singer)\b.*\b(like|from) (a|this|that|the|my|some) (song|track|record|tune)\b/
 
@@ -123,6 +126,17 @@ const isQuestion = (text: string) => /\?$|^(how|what|why|where|when|can|does|do|
 export function respondStudio(text: string, context: EngineContext): StudioReply | undefined {
   const onStudio = context.route === 'studio'
   const aboutStudio = STUDIO_WORDS.test(text)
+
+  // In a Sing song the AI singer is already on its own track, so matching it needs no upload: run it, even when asked as a question.
+  const view = onStudio ? readStudioView() : undefined
+  if (view?.song && MATCH_GUIDE.test(text) && /\b(vocals?|voice|singer|effects?|sound|takes?|me|my)\b/.test(text)) {
+    if (!view.takes) return { text: 'Sing a few lines first. Then I can match your vocal to the AI singer: their pitch and timing, quieter breaths, softer S sounds, a double, and their reverb, echo and tone. Your takes stay as they are.', mood: 'ready' }
+    return {
+      text: 'Matching your vocal to the AI singer now: pitch and timing follow them, breaths get quieter, S sounds softer, a double is added, then their reverb, echo and tone. It takes a minute. Your takes stay as they are, and Undo puts it back.',
+      studioActions: [{ type: 'vocal', ask: { kind: 'finish', amount: 'singer' } }],
+      mood: 'ready',
+    }
+  }
 
   if (/\b(go|take me|open|show|switch)\b.*\b(studio|vocal booth)\b/.test(text) && !onStudio) {
     return { text: 'Opening the Studio. Import your instrumental, arm a vocal track and hit Record.', navigate: 'studio' }
