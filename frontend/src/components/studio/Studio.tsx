@@ -194,6 +194,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const [arrangementUndo, setArrangementUndo] = useState<{ projectId: string; after: string; before: { id: string; clips: Track['clips']; automation: Track['automation'] }[] }[]>([])
   const [coach, setCoach] = useState<{ takeId: string; report?: VocalTakeReport; applied?: string }>()
   const [zoom, setZoom] = useState(28)
+  const [timelineFocus, setTimelineFocus] = useState<{ time: number; key: number }>()
   const [levels, setLevels] = useState({ master: -Infinity, mic: -Infinity })
   const [showSettings, setShowSettings] = useState(false)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
@@ -1856,6 +1857,18 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     setError(undefined)
     return result.times
   }, [lyricsDict])
+  /** Full Studio, zoomed in on where the song is now, with your take there selected, ready to split. */
+  const openFullHere = useCallback(() => {
+    if (engineRef.current?.isRecording) return
+    const time = getPosition()
+    const voice = voiceTrack(projectRef.current)
+    const clip = voice?.clips.find((item) => time >= item.start && time < clipEnd(item))
+    if (voice) setSelectedTrackId(voice.id)
+    setSelectedClip(voice && clip ? { trackId: voice.id, clipId: clip.id } : undefined)
+    setZoom((now) => Math.max(now, 80))
+    setTimelineFocus({ time, key: Date.now() })
+    setView('full')
+  }, [getPosition])
   lyricsViewRef.current = lyricsView
   const tappedLines = lyricsView.lines.filter((_, index) => typeof lyrics.times[index] === 'number').length
   const lyricsTiming = project.sing?.timesEstimated || !tappedLines ? 'estimated' : tappedLines === lyricsView.lines.length ? 'tapped' : 'partly'
@@ -2016,6 +2029,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onTimes={(times, estimated) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times }, sing: current.sing && { ...current.sing, ...(estimated === undefined ? {} : { timesEstimated: estimated }) } }))}
             onAlign={alignCurrentVoice}
             onAlignMine={alignMyVoice}
+            onFullStudio={openFullHere}
             onPreviewGuide={(time) => void previewGuide(time)}
             onTranscribe={transcribeCurrentVoice}
             onApplyTranscript={applyTranscript}
@@ -2173,6 +2187,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         onTrack={onTrack}
         onRemoveTrack={onRemoveTrack}
         onClipAction={recording ? undefined : onClipAction}
+        focus={timelineFocus}
       />
       <div className="flex flex-wrap items-center gap-2">
         <VisualSelect art="vocal" value={addRole} onChange={(event) => setAddRole(event.target.value as VocalRole)} aria-label="New track type" className="rounded-full border border-foreground/15 bg-background px-3 py-2 text-xs font-bold text-foreground">

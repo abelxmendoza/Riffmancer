@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { clipKey, type ArrangementEdit, type ClipRef } from '../../studio/arrangement'
 import { moveAutoPoint, removeAutoPoint, setAutoPoint, type AutoPoint } from '../../studio/automation'
 import { activeTake, clipEnd, clipLength, type Clip, type StudioProject, type Track } from '../../studio/project'
@@ -32,6 +32,8 @@ interface TimelineProps {
   onRemoveTrack: (id: string) => void
   /** Right-click (or the menu key) on a clip. */
   onClipAction?: (trackId: string, clipId: string, action: ClipAction) => void
+  /** Scrolls the lanes to this song time, once per new `key`. */
+  focus?: { time: number; key: number }
 }
 
 const AUTO_LANE = 56
@@ -47,6 +49,15 @@ export function Timeline(props: TimelineProps) {
   const bars = Math.ceil(length / bar)
   const songBars = Math.max(1, Math.ceil(props.songDuration / bar - 1e-6))
   const [mode, setMode] = useState<'clips' | 'bars'>('clips')
+  const lanes = useRef<HTMLDivElement>(null)
+  const focusKey = props.focus?.key
+  useEffect(() => {
+    const box = lanes.current
+    if (!box || focusKey === undefined || !props.focus) return
+    box.scrollLeft = Math.max(0, props.focus.time * pps - (box.clientWidth - HEADER) / 3)
+    box.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    // Only a new focus scrolls; zooming or playing afterwards leaves your scroll alone.
+  }, [focusKey])
   const [addClips, setAddClips] = useState(false)
   const rangeArmed = useRef(false)
   const [clips, setClips] = useState<ClipRef[]>([])
@@ -166,7 +177,7 @@ export function Timeline(props: TimelineProps) {
         <button type="button" onClick={props.onUndoArrangement} disabled={!props.canUndoArrangement} className="btn-outline btn-sm">Undo arrangement</button>
       </div>
       <p className="text-xs text-foreground/60">{mode === 'bars' ? 'Drag across the ruler to select bars on every track. Drag the selected range to reorder it, or use Move selection. Delete leaves a gap. Lyrics stay at their current times.' : 'Click clips, then use Add clips or Shift, Command or Ctrl-click to add or remove. Drag any selected clip to move the group. Alt-drag moves freely. Right-click a clip for its takes, split and fades.'}</p>
-    <div className="overflow-x-auto rounded-3xl border border-foreground/10 bg-surface" role="region" aria-label="Timeline">
+    <div ref={lanes} className="overflow-x-auto rounded-3xl border border-foreground/10 bg-surface" role="region" aria-label="Timeline">
       <div className="relative" style={{ width: HEADER + width, minWidth: '100%' }}>
         {/* Ruler */}
         <div className="flex h-8 border-b border-foreground/10">

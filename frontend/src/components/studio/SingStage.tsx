@@ -68,6 +68,8 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   onAlign?: () => Promise<number[] | undefined>
   /** Lines the words up with your own recorded takes. */
   onAlignMine?: () => Promise<number[] | undefined>
+  /** Opens Full Studio at the playhead, to split or trim the take there. */
+  onFullStudio?: () => void
   onPreviewGuide: (time: number) => void
   onTranscribe: (status: (message: string) => void, signal: AbortSignal) => Promise<TranscriptLine[]>
   onApplyTranscript: (lines: TranscriptLine[]) => void
@@ -483,6 +485,7 @@ export function SingStage(props: SingStageProps) {
             {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass(panel === 'lines')}>🎙️ My takes</button>}
             <button type="button" aria-expanded={panel === 'lyrics'} onClick={() => toggle('lyrics')} className={tabClass(panel === 'lyrics')}>Full Lyrics</button>
             <button type="button" aria-expanded={inSettings} onClick={() => { if (inSettings) { setPanel(undefined); return } openSetting(lastSetting.current) }} className={tabClass(inSettings)}>⚙️ Settings</button>
+            {props.onFullStudio && <button type="button" disabled={recording} onClick={props.onFullStudio} title="Every track and clip, opened where the song is now: split, trim or redo part of a take" className={`${tabClass(false)} disabled:opacity-40`}>🎚️ Full Studio</button>}
           </div>
         </div>
 
