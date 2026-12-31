@@ -2301,8 +2301,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       {(busy || notice) && <div role="status" className={view === 'sing' && project.sing && !settingUp ? 'pointer-events-none fixed inset-x-4 top-3 z-[60] mx-auto w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-background shadow-2xl' : 'rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary'}>{busy ?? notice}</div>}
     </>
   )
+  // Stays at the top of the screen while you scroll, so Sing and Full Studio are always one click apart.
   const viewSwitch = (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="sticky z-50 -mx-2 flex flex-wrap items-center gap-3 rounded-2xl bg-background/85 px-2 py-1.5 backdrop-blur" style={{ top: 'calc(var(--nav-h, 64px) + 6px)' }} data-testid="view-switch">
     <div role="group" aria-label="Studio view" className="flex w-fit gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/[0.06] p-1.5">
       {([['sing', '🎤', 'Sing', 'Words, record, takes by line'], ['full', '🎚️', 'Full Studio', 'Every track, clip and take']] as const).map(([id, icon, label, hint]) => (
         <button key={id} type="button" aria-pressed={view === id} aria-label={label} disabled={recording} onClick={() => setView(id)} title={hint}
