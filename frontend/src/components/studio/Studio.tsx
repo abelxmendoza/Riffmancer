@@ -1,3 +1,4 @@
+import { studioPolish } from '../../studio/studioPolish'
 import { VisualSelect } from '../ui/VisualSelect'
 import { sunoIdsIn, wordsFromIds, type FoundWords } from '../../studio/findWords'
 import { loadRehearsal } from '../../rehearse/store'
@@ -2023,6 +2024,21 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onPlayLine={playLine}
             onLineWords={changeWords}
             onFinish={(amount) => void handleVocal({ kind: 'finish', amount })}
+            onSound={(changes) => {
+              const track = voiceTrack(projectRef.current)
+              if (!track?.chain || engineRef.current?.isRecording || busy) return
+              setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+              projectRef.current = updateChain(projectRef.current, track.id, changes)
+              setProject(projectRef.current)
+            }}
+            onPolish={() => {
+              const track = voiceTrack(projectRef.current)
+              if (!track?.chain || !track.clips.length || engineRef.current?.isRecording || busy) return
+              setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+              projectRef.current = updateChain(projectRef.current, track.id, studioPolish(track.chain))
+              setProject(projectRef.current)
+              void handleVocal({ kind: 'finish', amount: 'tight' })
+            }}
             onCompare={compare}
             onExport={(what) => void exportAudio(what)}
             onOtherSong={() => { void stop(); setSettingUp(true) }}

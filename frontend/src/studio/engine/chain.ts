@@ -26,6 +26,8 @@ export class VocalChainNode {
   private readonly dry = new Tone.Gain(1)
   private readonly octave = new Tone.PitchShift({ pitch: -12, windowSize: 0.08 })
   private readonly octaveGain = new Tone.Gain(0)
+  private readonly octaveUp = new Tone.PitchShift({ pitch: 12, windowSize: 0.08 })
+  private readonly octaveUpGain = new Tone.Gain(0)
   private readonly doubleLeft = new Tone.PitchShift({ pitch: 0.12, windowSize: 0.05, delayTime: 0.018 })
   private readonly doubleRight = new Tone.PitchShift({ pitch: -0.12, windowSize: 0.05, delayTime: 0.027 })
   private readonly doubleLeftPan = new Tone.Panner(-0.85)
@@ -43,10 +45,12 @@ export class VocalChainNode {
     this.input.chain(this.gate, this.lowCut, this.highCut, this.eq, this.midBell, ...this.match, this.comp, this.deesser, this.drive.input)
     this.drive.output.connect(this.dry)
     this.drive.output.chain(this.octave, this.octaveGain)
+    this.drive.output.chain(this.octaveUp, this.octaveUpGain)
     this.drive.output.chain(this.doubleLeft, this.doubleLeftPan, this.doubleGain)
     this.drive.output.chain(this.doubleRight, this.doubleRightPan, this.doubleGain)
     this.dry.connect(this.sum)
     this.octaveGain.connect(this.sum)
+    this.octaveUpGain.connect(this.sum)
     this.doubleGain.connect(this.sum)
     this.sum.chain(this.chorus, this.delay, this.pingPong, this.reverb, this.output)
     this.update(chain, bpm)
@@ -75,6 +79,7 @@ export class VocalChainNode {
     // Vocals keep their top end under the grit; the type picks the character.
     this.drive.set({ amount: chain.drive, type: chain.driveType, tone: 0.85, mix: chain.driveMix })
     this.octaveGain.gain.value = chain.octaveDown * 0.8
+    this.octaveUpGain.gain.value = (chain.octaveUp ?? 0) * 0.8
     this.doubleGain.gain.value = chain.doubler * 0.7
     this.chorus.wet.value = chain.chorus * 0.7
     const time = delaySeconds(chain.delayTime, bpm)
@@ -95,7 +100,7 @@ export class VocalChainNode {
   }
 
   dispose() {
-    for (const node of [this.input, this.gate, this.lowCut, this.highCut, this.eq, this.midBell, ...this.match, this.comp, this.deesser, this.drive, this.dry, this.octave, this.octaveGain, this.doubleLeft, this.doubleRight, this.doubleLeftPan, this.doubleRightPan, this.doubleGain, this.sum, this.chorus, this.delay, this.pingPong, this.reverb, this.output]) node.dispose()
+    for (const node of [this.input, this.gate, this.lowCut, this.highCut, this.eq, this.midBell, ...this.match, this.comp, this.deesser, this.drive, this.dry, this.octave, this.octaveGain, this.octaveUp, this.octaveUpGain, this.doubleLeft, this.doubleRight, this.doubleLeftPan, this.doubleRightPan, this.doubleGain, this.sum, this.chorus, this.delay, this.pingPong, this.reverb, this.output]) node.dispose()
   }
 }
 
