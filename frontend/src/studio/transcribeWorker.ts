@@ -11,7 +11,7 @@ self.onmessage = async (event: MessageEvent<{ samples: Float32Array }>) => {
       device: 'wasm', dtype: 'q8',
     })
     self.postMessage({ kind: 'status', message: 'Transcribing the AI vocal on this device…' })
-    const result = await transcriber(event.data.samples, { return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5 })
+    const result = await transcriber(event.data.samples, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 })
     self.postMessage({ kind: 'result', chunks: result.chunks ?? [] })
   } catch (error) {
     self.postMessage({ kind: 'error', message: error instanceof Error ? error.message : 'Local transcription failed.' })

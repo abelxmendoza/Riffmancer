@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createProject, emptyLyrics } from './project'
-import { applyVocalTranscript, groupTranscriptWords, restoreVocalTranscript, transcriptLines, validTranscript } from './vocalTranscript'
+import { applyVocalTranscript, splitTranscriptSegments, restoreVocalTranscript, transcriptLines, validTranscript } from './vocalTranscript'
 
 describe('vocal transcript review', () => {
   it('maps timed chunks into song time and drops invalid or duplicate timestamps', () => {
@@ -12,17 +12,15 @@ describe('vocal transcript review', () => {
       { text: 'outside', timestamp: [40, 41] },
     ], 3, 20)).toEqual([{ text: 'First line', start: 4 }, { text: 'Next line', start: 7 }])
   })
-  it('groups word timings at pauses and sentence boundaries', () => {
-    expect(groupTranscriptWords([
-      { text: ' The', timestamp: [1, 1.2] },
-      { text: ' city', timestamp: [1.2, 1.5] },
-      { text: ' sleeps.', timestamp: [1.5, 2] },
-      { text: ' Again', timestamp: [4, 4.4] },
-      { text: ' now', timestamp: [4.4, 4.8] },
-    ])).toEqual([
-      { text: 'The city sleeps.', timestamp: [1, 2] },
-      { text: 'Again now', timestamp: [4, 4.8] },
-    ])
+  it('splits long segments while keeping the segment anchors', () => {
+    const lines = splitTranscriptSegments([
+      { text: 'The city sleeps. Again now', timestamp: [1, 5] },
+      { text: 'Next line', timestamp: [8, null] },
+    ], 10)
+    expect(lines.map(line => line.text)).toEqual(['The city sleeps.', 'Again now', 'Next line'])
+    expect(lines[0].timestamp[0]).toBe(1)
+    expect(lines[1].timestamp[0]).toBeGreaterThan(1)
+    expect(lines[2].timestamp).toEqual([8, 10])
   })
   it('requires ordered, nonempty lines within the song', () => {
     expect(validTranscript([{ text: 'a', start: 2 }, { text: 'b', start: 2 }], 10)).toBe(false)
