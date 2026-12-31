@@ -37,6 +37,8 @@ export interface VocalChain {
   driveType?: DriveType
   /** Octave-down layer for screams and gutturals, 0–1. */
   octaveDown: number
+  /** Parallel octave-up layer, 0–1. Optional for older projects. */
+  octaveUp?: number
   /** Automatic double-tracking, 0–1. */
   doubler: number
   /** Chorus, 0–1. */
@@ -106,6 +108,7 @@ export const NATURAL: VocalChain = {
   drive: 0,
   driveMix: 0,
   octaveDown: 0,
+  octaveUp: 0,
   doubler: 0,
   chorus: 0,
   delayTime: '8n',

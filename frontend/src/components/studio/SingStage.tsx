@@ -53,6 +53,8 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   onLines: () => void
   exported: boolean
   onFinish: (amount: FinishAmount) => void
+  onPolish: () => void
+  onSound: (changes: Partial<VocalChain>) => void
   onCompare: (which: Compare) => void
   getPosition: () => number
   getPitch: () => number | undefined
@@ -357,7 +359,7 @@ export function SingStage(props: SingStageProps) {
           </div>
         )}
           {panel === 'lyrics' && <FullLyrics text={project.lyrics?.text?.trim() ? project.lyrics.text : lines.map(line => line.text).join('\n')} />}
-          {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onCompare={props.onCompare} />}
+          {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onPolish={props.onPolish} onSound={props.onSound} onCompare={props.onCompare} />}
           {panel === 'lines' && lines.length > 0 && (
         <LineBoard project={project} lines={lines} times={times} duration={duration} current={focus?.from ?? shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
           only={focus} onShowAll={() => setFocus(undefined)}
