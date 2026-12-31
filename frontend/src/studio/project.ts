@@ -9,6 +9,7 @@ import type { BeatMap, KeyScale, Voice } from '../lyrics/guide'
 import { tuneSignature, type TuneSettings } from './tune/tune'
 import type { AutoPoint } from './automation'
 import type { KnownWords, VoiceNote } from './voiceNotes'
+import type { LyricBackup } from './vocalTranscript'
 
 export interface Take {
   id: string
@@ -155,7 +156,7 @@ export interface StudioProject {
   /** Preset copied from the original singer when a song's vocals were split off. */
   referencePresetId?: string
   /** Set when this session is for singing over a finished song (sing mode). */
-  sing?: { guideId?: string; backingId?: string; songId?: string; /** The same song on Learn (rehearse/store). */ rehearsalId?: string; timesEstimated?: boolean; /** The ready-made song (sample/). It isn't in anyone's Suno account. */ sample?: boolean; /** Semitones from the key it came in. The recordings' `original` is the untouched audio. */ key?: number; /** Measured word starts, line by line. */ words?: KnownWords[]; notes?: VoiceNote[]; /** The song's own words for lines you changed. The AI singer still sings these. */ was?: Record<number, string> }
+  sing?: { guideId?: string; backingId?: string; songId?: string; /** The same song on Learn (rehearse/store). */ rehearsalId?: string; timesEstimated?: boolean; /** The ready-made song (sample/). It isn't in anyone's Suno account. */ sample?: boolean; /** Semitones from the key it came in. The recordings' `original` is the untouched audio. */ key?: number; /** Measured word starts, line by line. */ words?: KnownWords[]; notes?: VoiceNote[]; /** The song's own words for lines you changed. The AI singer still sings these. */ was?: Record<number, string>; /** Previous guide before applying a reviewed vocal transcript. */ lyricBackup?: LyricBackup }
   updatedAt: number
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { VisualSelect } from './VisualSelect'
 
 describe('VisualSelect', () => {
@@ -13,7 +13,7 @@ describe('VisualSelect', () => {
     fireEvent.click(select)
     expect(screen.getByRole('listbox')).toBeTruthy()
     expect(screen.getByText('Metal')).toBeTruthy()
-    fireEvent.click(screen.getByRole('option', { name: 'Scream / Fry' }))
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Scream / Fry' }))
     expect((select as HTMLSelectElement).value).toBe('fry')
     expect(change).toHaveBeenCalledOnce()
   })
