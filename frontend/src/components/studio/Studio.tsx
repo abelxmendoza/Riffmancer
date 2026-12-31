@@ -52,7 +52,8 @@ import { linesToTime } from '../../practice/voiceTiming'
 import { alignLinesToMyTakes, alignLyricsToVoice } from '../../practice/alignLyrics'
 import { applyVocalTranscript, restoreVocalTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
 import { denoise } from '../../studio/denoise'
-import { applyChorus, type ChorusPreview, type ChorusRegion, type ChorusSource } from '../../studio/chorusClone'
+import { chorusRegions, applyChorus, type ChorusPreview, type ChorusRegion, type ChorusSource } from '../../studio/chorusClone'
+import { balanceChoruses, chorusLevels, smoothChorusJoins } from '../../studio/chorusPolish'
 import type { FxSuggestion } from '../../studio/analysis/autoFx'
 import type { QualityReport } from '../../studio/analysis/sectionQuality'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
@@ -154,7 +155,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const viewRef = useRef(view)
   viewRef.current = view
   const [settingUp, setSettingUp] = useState(false)
-  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks' | 'lineShortlist'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId' | 'sectionFx'> })[]>([])
+  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks' | 'lineShortlist'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; automation?: Track['automation']; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId' | 'sectionFx'> })[]>([])
   /** The line being sung again, so only it is replaced. */
   const onlyLine = useRef<number | undefined>(undefined)
   /** A punch from a chosen spot: records from there even if a loop was left on. */
@@ -1016,7 +1017,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
     if (!last) return
-    update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...('lineShortlist' in last ? { lineShortlist: last.lineShortlist } : {}), ...last.sound }))
+    update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...('lineShortlist' in last ? { lineShortlist: last.lineShortlist } : {}), ...('automation' in last ? { automation: last.automation } : {}), ...last.sound }))
     setUndoTakes((list) => list.slice(0, -1))
     setNotice(last.sound || last.picked ? 'Put your voice back how it was.' : 'Took back your last recording.')
   }, [undoTakes, update])
@@ -1387,6 +1388,37 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       setError(reason instanceof Error ? reason.message : 'Could not preview this take.')
     }
   }, [ensureEngine, restorePreview, seek, songLines])
+  const polishMyChoruses = useCallback(async () => {
+    const current = projectRef.current, track = voiceTrack(current)
+    if (!track?.clips.length || engineRef.current?.isRecording) return
+    const song = songLines()
+    const regions = chorusRegions(current.lyrics?.text ?? '', lyricsViewRef.current.times, projectDuration(current), current.sing?.notes)
+    if (!regions.length) { setError('Label your chorus or hook in Full Lyrics first.'); return }
+    await stopRef.current()
+    try {
+      setBusy('Finding your best chorus takes…')
+      await scoreTakes(track.id)
+      if (projectRef.current.id !== current.id) return
+      const latest = projectRef.current.tracks.find(t => t.id === track.id)
+      if (!latest) return
+      const lines = regions.flatMap(r => r.lines.map(l => l.index))
+      const comp = pickLines(latest, song, lines)
+      const clips = smoothChorusJoins(comp.clips, regions)
+      const levels = chorusLevels(clips, regions, clip => {
+        const take = activeTake(clip)
+        const buffer = buffers.current.get(playableAudioId(latest, take)) ?? buffers.current.get(take.audioId)
+        return buffer ? { samples: buffer.getChannelData(0), rate: buffer.sampleRate } : undefined
+      }, latest.automation)
+      const balance = balanceChoruses(latest.automation, levels)
+      setUndoTakes(list => [...list, { ...takesNow(track), automation: track.automation, picked: true }].slice(-20))
+      projectRef.current = updateTrack(projectRef.current, track.id, { clips, passes: comp.passes, picks: comp.picks, automation: balance.points })
+      setProject(projectRef.current)
+      setNotice('Built your choruses from your takes, with short crossfades and level matching. Listen back or undo.')
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not build your choruses.')
+    } finally { setBusy(undefined) }
+  }, [scoreTakes, songLines])
+
   const canTrimChorus = useCallback((clip: import('../../studio/project').Clip, from: number, to: number) => {
     const track = voiceTrack(projectRef.current)
     if (!track || to <= from) return false
@@ -1741,6 +1773,11 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     }
     const track = voiceTrack(projectRef.current)
     if (!track?.chain) { say('I need a vocal track first.'); return }
+    if (ask.kind === 'polish-choruses') {
+      setLineAsk({ id: Date.now(), chorus: true })
+      await polishMyChoruses()
+      return
+    }
     if (ask.kind === 'clone-chorus') { setLineAsk({ id: Date.now(), chorus: true }); say('Choose a source version and destination choruses in Clone chorus.'); return }
     if (ask.kind === 'suggest-fx') {
       try {
@@ -1835,7 +1872,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       setBusy(undefined)
     }
     say(`Done: ${did.join(', ')}. Your original recording is safe.`, true)
-  }, [analyzeSectionSound, suggestSound, changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
+  }, [analyzeSectionSound, suggestSound, polishMyChoruses, changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
   /** A vocal recorded somewhere else, lined up with the song when it's about as long, else at the playhead. */
   const addMyVocal = useCallback(async (audio: Blob, name: string) => {
     const track = voiceTrack(projectRef.current)
@@ -2264,6 +2301,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onRecordRange={recordRange}
             onPlayLine={playLine}
             onLineWords={changeWords}
+            onPolishChoruses={() => void polishMyChoruses()}
             canTrimChorus={canTrimChorus}
             onCloneChorus={cloneChorus}
             onAuditionChorus={(region, source) => void auditionChorus(region, source)}
