@@ -22,18 +22,19 @@ interface TakeSpotProps {
   /** Punch in at `from`; punch out at `to` (stops by itself), or keep going when it's missing. */
   onRecord: (from: number, to?: number) => void
   onRedoLine: (line: number) => void
-  onPreviewTake: (line: number, takeId: string) => void
+  /** Not used here any more: tapping a take plays it and uses it. */
+  onPreviewTake?: (line: number, takeId: string) => void
   onChooseTake: (line: number, takeId: string) => void
   onAllTakes: (part: number) => void
   onClose: () => void
 }
 
 const row = 'flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-foreground hover:bg-foreground/10 focus:bg-foreground/10 focus:outline-none disabled:opacity-40'
-const chip = 'rounded-full px-2.5 py-1 text-xs font-bold text-foreground/75 hover:bg-foreground/15 hover:text-foreground disabled:opacity-40'
 
 /** Click a spot on your take in the song map: redo from there, or pick another take for that line. */
-export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecord, onRedoLine, onPreviewTake, onChooseTake, onAllTakes, onClose }: TakeSpotProps) {
+export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecord, onRedoLine, onChooseTake, onAllTakes, onClose }: TakeSpotProps) {
   const box = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
   const [place, setPlace] = useState({ left: spot.x, top: spot.y })
   useLayoutEffect(() => {
     const rect = box.current?.getBoundingClientRect()
@@ -56,55 +57,60 @@ export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecord, on
   const takes = line >= 0 ? takesOfLine(passes, line, windows[line]) : []
   const playingId = voice && line >= 0 ? playingTake(voice.clips, windows[line]) : undefined
   const best = takes.length > 1 ? bestTake(takes) : undefined
-  const playingNumber = passes.findIndex((pass) => pass.take.id === playingId)
   const go = (run: () => void) => { onClose(); run() }
 
   return (
     <div ref={box} role="dialog" aria-label={`Your take at ${clock(spot.at)}`} className="fixed z-[70] w-80 max-w-[calc(100vw-16px)] rounded-2xl border border-foreground/15 bg-surface p-2 shadow-2xl" style={place}>
-      <div className="flex items-center gap-2 px-3 pb-2 pt-1">
-        {playingNumber >= 0 && <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: takeColor(playingNumber) }} />}
-        <p className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">{clock(spot.at)}{part ? ` · ${part.name}` : ''}{playingNumber >= 0 ? ` · Take ${playingNumber + 1}` : ''}</p>
+      <div className="flex items-start gap-2 px-3 pb-2 pt-1">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-foreground">{line >= 0 && lines[line] ? `“${lines[line].text}”` : clock(spot.at)}</p>
+          <p className="text-xs text-foreground/55">{clock(spot.at)}{part ? ` · ${part.name}` : ''}</p>
+        </div>
         <button type="button" onClick={onClose} aria-label="Close" className="grid h-7 w-7 place-items-center rounded-full text-foreground/50 hover:bg-foreground/10 hover:text-foreground">✕</button>
       </div>
-      {part && spot.at < part.end - 0.5 && (
-        <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(spot.at, part.end))}>
-          <span aria-hidden className="h-3 w-3 rounded-full bg-red-500" /><span className="min-w-0 flex-1">Redo from here to the end of {part.name}<span className="block text-xs font-normal text-foreground/55">Stops by itself at {clock(part.end)}. What comes after stays.</span></span>
-        </button>
-      )}
-      {part && Math.abs(part.time - spot.at) > 0.5 && (
-        <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(part.time, part.end))}>
-          <span aria-hidden className="h-3 w-3 rounded-full border-2 border-red-500" />Redo all of {part.name}
-        </button>
-      )}
       {line >= 0 && (
-        <button type="button" disabled={busy} className={row} onClick={() => go(() => onRedoLine(line))}>
-          <span aria-hidden className="h-3 w-3 rounded-sm border-2 border-red-400" /><span className="min-w-0 flex-1 truncate">Redo just “{lines[line]?.text}”</span>
+        <button type="button" disabled={busy} className="mx-1 flex w-[calc(100%-8px)] items-center justify-center gap-2 rounded-full bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-500 disabled:opacity-40" onClick={() => go(() => onRedoLine(line))}>
+          🎤 Sing this line again
         </button>
       )}
       {takes.length > 0 && (
-        <div className="mt-1 border-t border-foreground/10 pt-2">
-          <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wider text-foreground/50">Takes of this line</p>
-          <ul>
+        <div className="px-3 pt-3">
+          <p className="pb-2 text-xs text-foreground/55">{takes.length > 1 ? 'Tap a take to hear it here and use it.' : 'Your take of this line.'}</p>
+          <div className="flex flex-wrap gap-2">
             {takes.map((take) => {
-              const number = passes.indexOf(take.pass)
+              // Counted per line, like the takes list.
+              const number = takes.indexOf(take)
               const id = take.pass.take.id
               const on = id === playingId
               return (
-                <li key={id} className={`flex items-center gap-2 rounded-xl px-3 py-1.5 ${on ? 'bg-foreground/[0.07]' : ''}`}>
-                  <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: takeColor(number) }} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-bold" title={take.old ? 'old words' : describeScore(take.score)}>Take {number + 1}{!take.old && best?.pass === take.pass ? ' ★' : ''}</span>
-                  <button type="button" disabled={busy} className={chip} aria-label={`Listen to take ${number + 1}`} onClick={() => go(() => onPreviewTake(line, id))}>▶ Listen</button>
-                  <button type="button" disabled={busy || on} className={chip} aria-label={`Use take ${number + 1}`} onClick={() => go(() => onChooseTake(line, id))}>{on ? '✓ Playing' : 'Use'}</button>
-                </li>
+                <button key={id} type="button" disabled={busy} aria-pressed={on} aria-label={`Use take ${number + 1}`} title={take.old ? 'old words' : describeScore(take.score)}
+                  onClick={() => onChooseTake(line, id)}
+                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-bold disabled:opacity-40 ${on ? 'border-foreground bg-foreground/10 text-foreground' : 'border-foreground/15 text-foreground/75 hover:border-foreground/40 hover:text-foreground'}`}>
+                  <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: takeColor(number) }} />
+                  {number + 1}{!take.old && best?.pass === take.pass ? ' ★' : ''}{on ? ' ✓' : ''}
+                </button>
               )
             })}
-          </ul>
+          </div>
         </div>
       )}
-      <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(spot.at))}>
-        <span aria-hidden className="h-3 w-3 rounded-full bg-red-500/40" /><span className="min-w-0 flex-1">Keep recording from here<span className="block text-xs font-normal text-foreground/55">Until you press Stop. Only the lines you sing change.</span></span>
-      </button>
-      {part && <button type="button" className={`${row} mt-1 text-primary`} onClick={() => go(() => onAllTakes(part.index))}>All takes for {part.name} →</button>}
+      <button type="button" aria-expanded={more} className={`${row} mt-2 text-foreground/70`} onClick={() => setMore(!more)}>{more ? 'Fewer options ▴' : 'More options ▾'}</button>
+      {more && (
+        <div className="border-t border-foreground/10 pt-1">
+          {part && spot.at < part.end - 0.5 && (
+            <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(spot.at, part.end))}>
+              <span className="min-w-0 flex-1">Redo from here to the end of {part.name}<span className="block text-xs font-normal text-foreground/55">Stops by itself at {clock(part.end)}. What comes after stays.</span></span>
+            </button>
+          )}
+          {part && Math.abs(part.time - spot.at) > 0.5 && (
+            <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(part.time, part.end))}>Redo all of {part.name}</button>
+          )}
+          <button type="button" disabled={busy} className={row} onClick={() => go(() => onRecord(spot.at))}>
+            <span className="min-w-0 flex-1">Keep recording from here<span className="block text-xs font-normal text-foreground/55">Until you press Stop. Only the lines you sing change.</span></span>
+          </button>
+          {part && <button type="button" className={`${row} text-primary`} onClick={() => go(() => onAllTakes(part.index))}>All takes for {part.name} →</button>}
+        </div>
+      )}
     </div>
   )
 }

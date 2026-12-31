@@ -10,7 +10,7 @@ import { publishStudioStatus, registerStudioHandler, registerStudioView, type St
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, addInstrumentalTrack, emptyLyrics, addTakes, addVocalTrack, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
+  activeTake, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
@@ -49,12 +49,13 @@ import { mixStems, removeVocalsQuick } from '../../studio/analysis/vocalRemoval'
 import { analyzeVoice, type VoiceTraits } from '../../studio/analysis/voice'
 import { getVocalPreset } from '../../studio/presets'
 import { linesToTime } from '../../practice/voiceTiming'
-import { alignLyricsToVoice } from '../../practice/alignLyrics'
+import { alignLinesToMyTakes, alignLyricsToVoice } from '../../practice/alignLyrics'
 import { applyVocalTranscript, restoreVocalTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
 import { denoise } from '../../studio/denoise'
 import type { FxSuggestion } from '../../studio/analysis/autoFx'
 import type { QualityReport } from '../../studio/analysis/sectionQuality'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
+import { likeSingerChain, singerWidth } from '../../studio/finish/singerSound'
 import { addPass, dropTake, dropTakeFromLine, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
 import { describeFinish, type FinishAmount } from '../../studio/finish/finish'
 import { runFinish } from '../../studio/finish/run'
@@ -199,6 +200,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const [arrangementUndo, setArrangementUndo] = useState<{ projectId: string; after: string; before: { id: string; clips: Track['clips']; automation: Track['automation'] }[] }[]>([])
   const [coach, setCoach] = useState<{ takeId: string; report?: VocalTakeReport; applied?: string }>()
   const [zoom, setZoom] = useState(28)
+  const [timelineFocus, setTimelineFocus] = useState<{ time: number; key: number }>()
   const [levels, setLevels] = useState({ master: -Infinity, mic: -Infinity })
   const [showSettings, setShowSettings] = useState(false)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
@@ -1465,11 +1467,26 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     setBusy('Finishing your vocal…')
     try {
       const said: string[] = []
-      // The original singer's sound first, unless you've matched it already.
-      if (projectRef.current.sing?.guideId && !track.chain?.match) {
-        const match = await matchOriginal(track).catch(() => undefined)
-        if (match && match.after <= match.before - 0.3) {
+      // Like the AI singer: the polish a tone match can't copy goes on first, so the match hears it.
+      if (amount === 'singer' && track.chain) {
+        const guide = projectRef.current.tracks.find((other) => other.id === projectRef.current.sing?.guideId)?.clips[0]
+        const theirs = guide && buffers.current.get(activeTake(guide).audioId)
+        const width = theirs ? singerWidth(Array.from({ length: Math.min(2, theirs.numberOfChannels) }, (_, i) => theirs.getChannelData(i)), theirs.sampleRate) : 0
+        const chain = likeSingerChain(track.chain, width)
+        if (chain.deess !== track.chain.deess || chain.doubler !== track.chain.doubler) {
           setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+          projectRef.current = updateChain(projectRef.current, track.id, chain)
+          setProject(projectRef.current)
+          said.push(`Polish: softer S sounds, and a double under you${width > 0.2 ? ', as wide as the AI singer’s stacked voices' : ''}.`)
+        }
+      }
+      // The original singer's sound first, unless you've matched it already.
+      const polished = voiceTrack(projectRef.current) ?? track
+      if (projectRef.current.sing?.guideId && !polished.chain?.match) {
+        const match = await matchOriginal(polished).catch(() => undefined)
+        if (match && match.after <= match.before - 0.3) {
+          // One undo puts back the sound you had before the finish, polish and match together.
+          if (polished === track) setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
           projectRef.current = updateTrack(updateChain(projectRef.current, track.id, match.chain), track.id, { volume: 0 })
           setProject(projectRef.current)
           said.push(`Sound: matched to the original singer (${match.before.toFixed(1)} dB apart before, ${match.after.toFixed(1)} now).`)
@@ -1687,7 +1704,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       const result = await finishMyVocal(ask.amount ?? track.finish?.amount ?? 'medium')
       if (typeof result === 'string') { if (result) say(result); return }
       setLineAsk({ id: Date.now(), finish: true })
-      addBot('Your vocal’s finished. Compare it with how you sang it, and with the AI singer. These numbers are estimates, so go by ear.', { peek: true, list: result, actions: [{ kind: 'vocal', label: 'Tighter', ask: { kind: 'finish', amount: 'tight' } }, { kind: 'vocal', label: 'Lighter', ask: { kind: 'finish', amount: 'light' } }] })
+      addBot('Your vocal’s finished. Compare it with how you sang it, and with the AI singer. These numbers are estimates, so go by ear.', { peek: true, list: result, actions: ask.amount === 'singer' ? [{ kind: 'vocal', label: 'More natural', ask: { kind: 'finish', amount: 'medium' } }] : [{ kind: 'vocal', label: 'Like the AI singer', ask: { kind: 'finish', amount: 'singer' } }, { kind: 'vocal', label: 'Lighter', ask: { kind: 'finish', amount: 'light' } }] })
       return
     }
     if (ask.kind === 'best') {
@@ -1698,7 +1715,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       const song = songLines()
       const counts = new Map<string, number>()
       for (const window of song.windows) { const take = playingTake(now?.clips ?? [], window); if (take) counts.set(take, (counts.get(take) ?? 0) + 1) }
-      addBot('Done. Every line now plays its best take, by my ears (an estimate, so trust yours).', { peek: true, list: passes.flatMap((pass, index) => (counts.has(pass.take.id) ? [`Take ${index + 1}: ${counts.get(pass.take.id)} ${counts.get(pass.take.id) === 1 ? 'line' : 'lines'}`] : [])), actions: [{ kind: 'vocal', label: 'Choose lines myself', ask: { kind: 'lines' } }, { kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] })
+      addBot(`Done. ${counts.size ? 'Every line' : 'Each line'} now plays its best take, by my ears (an estimate, so trust yours).`, { peek: true, actions: [{ kind: 'vocal', label: 'Choose lines myself', ask: { kind: 'lines' } }, { kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] })
       return
     }
     const before = { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }
@@ -1960,6 +1977,49 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     setError(undefined)
     return result
   }, [lyricsDict])
+  /** Line starts from your own recorded takes, for the lines you've sung. */
+  const alignMyVoice = useCallback(async (): Promise<number[] | undefined> => {
+    if (engineRef.current?.isRecording) { setError('Stop recording before lining up the words.'); return undefined }
+    const current = projectRef.current
+    // Every main vocal track counts: lines sung on a second lead still show where they go.
+    const takes = (mainVocals(current).length ? mainVocals(current) : [voiceTrack(current)]).flatMap((track) => passesOf(track)).flatMap((pass) => {
+      const buffer = buffers.current.get(pass.take.audioId)
+      return buffer ? [{ start: pass.start, channel: buffer.getChannelData(0), rate: buffer.sampleRate, only: pass.only }] : []
+    })
+    if (!takes.some((take) => take.only === undefined)) { setError('Sing along with the song first, then line the words up with your singing.'); return undefined }
+    const view = lyricsViewRef.current
+    const result = alignLinesToMyTakes(linesToTime(current.lyrics?.text ?? '', lyricsDict), view.times, takes)
+    if (!result || result.times.length !== view.lines.length) { setError('Your takes did not have enough clear singing to line up the words. Try Tap along.'); return undefined }
+    update((now) => (now.sing?.words && !now.sing.sample ? { ...now, sing: { ...now.sing, words: undefined } } : now))
+    setError(undefined)
+    return result.times
+  }, [lyricsDict])
+  /** Which main vocal track the next take goes on. */
+  const singOn = useCallback((trackId: string) => {
+    if (engineRef.current?.isRecording) return
+    update((current) => armOnly(current, trackId))
+    setSelectedTrackId(trackId)
+  }, [update])
+  const addLead = useCallback(() => {
+    if (engineRef.current?.isRecording) return
+    const before = projectRef.current
+    const next = addLeadTrack(before)
+    if (next === before) { setError('No room for another track. Delete one you don’t use first.'); return }
+    update(() => next)
+    setSelectedTrackId(next.tracks[next.tracks.length - 1].id)
+  }, [update])
+  /** Full Studio, zoomed in on where the song is now, with your take there selected, ready to split. */
+  const openFullHere = useCallback(() => {
+    if (engineRef.current?.isRecording) return
+    const time = getPosition()
+    const voice = voiceTrack(projectRef.current)
+    const clip = voice?.clips.find((item) => time >= item.start && time < clipEnd(item))
+    if (voice) setSelectedTrackId(voice.id)
+    setSelectedClip(voice && clip ? { trackId: voice.id, clipId: clip.id } : undefined)
+    setZoom((now) => Math.max(now, 80))
+    setTimelineFocus({ time, key: Date.now() })
+    setView('full')
+  }, [getPosition])
   lyricsViewRef.current = lyricsView
   const tappedLines = lyricsView.lines.filter((_, index) => typeof lyrics.times[index] === 'number').length
   const lyricsTiming = project.sing?.timesEstimated || !tappedLines ? 'estimated' : tappedLines === lyricsView.lines.length ? 'tapped' : 'partly'
@@ -2119,6 +2179,10 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onWords={addWords}
             onTimes={(times, estimated) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times }, sing: current.sing && { ...current.sing, ...(estimated === undefined ? {} : { timesEstimated: estimated }) } }))}
             onAlign={alignCurrentVoice}
+            onAlignMine={alignMyVoice}
+            onFullStudio={openFullHere}
+            onSingOn={singOn}
+            onAddLead={addLead}
             onPreviewGuide={(time) => void previewGuide(time)}
             onTranscribe={transcribeCurrentVoice}
             onApplyTranscript={applyTranscript}
@@ -2303,6 +2367,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         onTrack={onTrack}
         onRemoveTrack={onRemoveTrack}
         onClipAction={recording ? undefined : onClipAction}
+        focus={timelineFocus}
       />
       <div className="flex flex-wrap items-center gap-2">
         <VisualSelect art="vocal" value={addRole} onChange={(event) => setAddRole(event.target.value as VocalRole)} aria-label="New track type" className="rounded-full border border-foreground/15 bg-background px-3 py-2 text-xs font-bold text-foreground">

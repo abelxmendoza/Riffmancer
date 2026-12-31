@@ -264,7 +264,7 @@ export type VocalAsk =
   | { kind: 'sections' }
   | { kind: 'suggest-fx' }
   /** One finished vocal made from the picked lines. */
-  | { kind: 'finish'; amount?: 'light' | 'medium' | 'tight' }
+  | { kind: 'finish'; amount?: 'light' | 'medium' | 'tight' | 'singer' }
   | { kind: 'undo' }
   /** Sing one line again: the one you're on when none is named. */
   | { kind: 'redo'; line?: number }

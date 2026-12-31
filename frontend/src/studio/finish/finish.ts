@@ -14,12 +14,13 @@ import { stretchVoice } from './wsola'
  * takes are never touched. Pure: samples in, samples out.
  */
 
-export type FinishAmount = 'light' | 'medium' | 'tight'
+export type FinishAmount = 'light' | 'medium' | 'tight' | 'singer'
 
 export const FINISH: Record<FinishAmount, { label: string; about: string; timing: number; pitch: number; /** Semitones: further off than this was sung on purpose. */ limit: number; level: number }> = {
   light: { label: 'Light', about: 'A touch-up. Sounds like a really good take.', timing: 0.5, pitch: 0.45, limit: 1.2, level: 0.45 },
   medium: { label: 'Medium', about: 'Clearly tighter, still natural.', timing: 0.85, pitch: 0.75, limit: 1.6, level: 0.75 },
   tight: { label: 'Tight', about: 'As close to the original as it gets.', timing: 1, pitch: 0.95, limit: 2.4, level: 0.95 },
+  singer: { label: 'Like the AI singer', about: 'Your pitch and timing follow the AI singer note for note, breaths and room sound between lines go quiet, S sounds get softer, and a tight double sits under you.', timing: 1, pitch: 1, limit: 3, level: 1 },
 }
 
 /** A stretch of one take, placed in the song. */
@@ -49,6 +50,8 @@ export interface FinishReport {
   matched: number
   /** Lines that sounded better left alone, by index. */
   kept: number[]
+  /** Seconds between lines turned down because the AI singer was silent there (breaths, room, headphones). */
+  quieted?: number
 }
 
 const rms = (db: number) => 10 ** (db / 20)
@@ -194,6 +197,70 @@ function evenOut(samples: Float32Array, sampleRate: number, windows: readonly Li
   return { samples: out, most }
 }
 
+/**
+ * Fills in pitch correction where the melody notes don't reach, from the AI singer's own pitch at each
+ * moment: in your octave, never further than `limit` semitones. Changes `curve` in place and returns how
+ * many moments it filled.
+ */
+export function followSinger(curve: Float32Array, sung: Float32Array, singer: Float32Array, strength: number, limit: number): number {
+  const add = new Float32Array(curve.length)
+  let filled = 0
+  for (let i = 0; i < curve.length; i++) {
+    if (curve[i] !== 0) continue
+    const gaps: number[] = []
+    for (let j = Math.max(0, i - 3); j <= Math.min(curve.length - 1, i + 3); j++) {
+      const mine = sung[j], theirs = singer[j]
+      if (mine === undefined || theirs === undefined || Number.isNaN(mine) || Number.isNaN(theirs)) continue
+      const gap = theirs - mine
+      gaps.push(gap - 12 * Math.round(gap / 12))
+    }
+    if (gaps.length < 3) continue
+    const middle = median(gaps)
+    if (Math.abs(middle) > limit) continue
+    add[i] = strength * middle
+    filled++
+  }
+  for (let i = 0; i < curve.length; i++) {
+    if (curve[i] !== 0) continue
+    curve[i] = ((add[i - 2] ?? 0) + 2 * (add[i - 1] ?? 0) + 3 * add[i] + 2 * (add[i + 1] ?? 0) + (add[i + 2] ?? 0)) / 9
+  }
+  return filled
+}
+
+/**
+ * Turns down what's between your lines (breaths, the room, headphone spill) wherever the AI singer is
+ * silent and you're quiet too. Loud singing there is kept: you may have meant it. Returns the new samples
+ * and how many seconds were turned down.
+ */
+export function quietBetween(voice: Float32Array, sampleRate: number, mine: Float32Array, singer: Float32Array, cut = -18): { samples: Float32Array<ArrayBuffer>; seconds: number } {
+  const frames = Math.min(mine.length, singer.length)
+  const top = (levels: Float32Array) => [...levels.subarray(0, frames)].sort((a, b) => a - b)[Math.floor(frames * 0.95)] ?? 0
+  const myTop = top(mine), theirTop = top(singer)
+  const quiet = new Uint8Array(frames)
+  for (let f = 0; f < frames; f++) quiet[f] = singer[f] < theirTop * 0.03 && mine[f] < myTop * 0.1 ? 1 : 0
+  // Only stretches of at least 0.16 s, and not their edges, so the ends of words aren't clipped.
+  const down = new Uint8Array(frames)
+  let seconds = 0
+  for (let f = 0; f < frames;) {
+    if (!quiet[f]) { f++; continue }
+    let end = f
+    while (end < frames && quiet[end]) end++
+    if (end - f >= 8) { down.fill(1, f + 1, end - 1); seconds += (end - f - 2) * STEP }
+    f = end
+  }
+  const out = new Float32Array(voice.length)
+  const low = 10 ** (cut / 20)
+  const ease = 1 - Math.exp(-1 / (0.01 * sampleRate))
+  const size = STEP * sampleRate
+  let gain = 1
+  for (let i = 0; i < voice.length; i++) {
+    const want = down[Math.floor(i / size)] ? low : 1
+    gain += (want - gain) * ease
+    out[i] = voice[i] * gain
+  }
+  return { samples: out, seconds }
+}
+
 /** Runs the whole finish. `onStage` says what's happening and gives the page a moment to draw. */
 export async function finishVocal(input: FinishInput, onStage: (text: string) => Promise<void> = async () => undefined): Promise<{ samples: Float32Array<ArrayBuffer>; report: FinishReport }> {
   const { sampleRate, amount, notes = [], windows = [] } = input
@@ -250,14 +317,17 @@ export async function finishVocal(input: FinishInput, onStage: (text: string) =>
   }
   let before: Heard | undefined
   let ratio: ((seconds: number) => number) | undefined
-  if (notes.length) {
-    await onStage('Tuning to the melody…')
+  const singer = amount === 'singer' && input.guide ? hearVoice(input.guide, input.guideRate ?? sampleRate) : undefined
+  if (notes.length || singer) {
+    await onStage(singer ? 'Tuning to the AI singer…' : 'Tuning to the melody…')
     before = hearVoice(raw, sampleRate)
     const sung = sharpenPitch(raw, sampleRate, before.midi, STEP)
     // Read your pitch where the new timing will put it, so each note meets its own note.
     const moved = sung.map((_, i) => sung[Math.round(warped(points, i * STEP) / STEP)] ?? NaN)
-    const { curve, judged } = melodyCurve(moved, notes, style.pitch, style.limit)
-    if (judged) ratio = speedAt(curve)
+    const { curve, judged } = notes.length ? melodyCurve(moved, notes, style.pitch, style.limit) : { curve: new Float32Array(moved.length), judged: 0 }
+    // Like the AI singer: where the notes don't reach, follow the singer's own pitch.
+    const filled = singer ? followSinger(curve, moved, singer.midi, style.pitch, style.limit) : 0
+    if (judged || filled) ratio = speedAt(curve)
   }
   // Timing and pitch in one pass over the real recording, so it's only cut up once.
   if (points.length > 1 || ratio) voice = stretchVoice(raw, sampleRate, points, length, ratio)
@@ -266,6 +336,12 @@ export async function finishVocal(input: FinishInput, onStage: (text: string) =>
     const even = evenOut(voice, sampleRate, windows, guide, style.level)
     voice = even.samples as Float32Array<ArrayBuffer>
     report.level = even.most
+  }
+  if (singer) {
+    await onStage('Quieting breaths between lines…')
+    const quiet = quietBetween(voice, sampleRate, hearVoice(voice, sampleRate).level, singer.level)
+    voice = quiet.samples
+    if (quiet.seconds >= 0.5) report.quieted = quiet.seconds
   }
 
   if (windows.length && notes.length) {
@@ -305,6 +381,7 @@ export function describeFinish(report: FinishReport, lines: readonly string[] = 
   if (pitch) said.push(pitch.after - pitch.before < 0.02 ? `Pitch: about ${Math.round(pitch.before * 100)}% on the melody already, so I left most of it.` : `Pitch: from about ${Math.round(pitch.before * 100)}% on the melody to ${Math.round(pitch.after * 100)}%.`)
   if (report.level >= 1) said.push(`Loudness: evened out, by up to ${Math.round(report.level)} dB on a line.`)
   if (report.cleaned) said.push('Noise: taken out.')
+  if (report.quieted) said.push(`Between lines: ${Math.round(report.quieted)} s of breaths and room sound turned down where the AI singer is silent.`)
   if (report.matched) said.push(`Takes: ${report.matched === 1 ? 'one was' : `${report.matched} were`} matched to your main one, so they sound like one performance.`)
   if (report.kept.length) said.push(report.kept.length === 1 && lines[report.kept[0]] ? `“${lines[report.kept[0]]}” sounded better as you sang it, so I left it.` : `${report.kept.length} lines sounded better as you sang them, so I left those.`)
   return said

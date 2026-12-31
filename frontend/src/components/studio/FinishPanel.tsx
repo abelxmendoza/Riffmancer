@@ -44,8 +44,8 @@ export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPoli
       <div>
         <h2 className="text-xl font-black text-foreground">Finish my vocal</h2>
         <p className="mt-1 max-w-xl text-sm leading-6 text-foreground/70">Takes the noise out, makes your takes sound like one, and moves your timing, pitch and loudness toward the original singer. It’s still your voice, and your takes aren’t changed.</p>
-        <div role="radiogroup" aria-label="How much" className="mt-4 inline-flex rounded-full bg-foreground/[0.06] p-1">
-          {AMOUNTS.map((id) => <button key={id} type="button" role="radio" aria-checked={amount === id} disabled={locked} onClick={() => setAmount(id)} className={choice(amount === id)}>{FINISH[id].label}</button>)}
+        <div role="radiogroup" aria-label="How much" className="mt-4 inline-flex flex-wrap rounded-3xl bg-foreground/[0.06] p-1">
+          {AMOUNTS.filter((id) => hasGuide || id !== 'singer').map((id) => <button key={id} type="button" role="radio" aria-checked={amount === id} disabled={locked} onClick={() => setAmount(id)} className={choice(amount === id)}>{FINISH[id].label}</button>)}
         </div>
         <p className="mt-2 text-sm text-foreground/70">{FINISH[amount].about}</p>
         <button type="button" disabled={locked || !voice.clips.length} onClick={onPolish} className="mt-3 rounded-xl border border-primary/50 bg-primary/10 px-4 py-2 text-sm font-bold text-primary disabled:opacity-40">
