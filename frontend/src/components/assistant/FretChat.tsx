@@ -31,6 +31,9 @@ import { MicButton } from './MicButton'
 import { dispatchLyrics, LYRICS_REQUEST } from '../../lyrics/bus'
 import { MUTE_VOCALS, PICK_PRESETS } from '../../assistant/studioBrain'
 import { FretBot } from './FretBot'
+import { ChatCopy, ChatText } from './ChatText'
+import { conversationCopyText, messageCopyText } from '../../assistant/chatText'
+import { parseProductionAsk } from '../../studio/vocalCheck'
 import { attachmentKind, fetchLinkAudio, findLinks, labelFor, LINK_NAMES, linkKind, looksLikeLyrics, readDocText, RIGHTS_NOTE } from '../../assistant/attachments'
 import { goalFrom, wantsPilot, wantsPilotStop } from '../../assistant/pilot/intent'
 import { runPilot } from '../../assistant/pilot/run'
@@ -171,7 +174,10 @@ function runAction(id: number, action: MessageAction, ask: (text: string) => voi
 
 function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMessage[]; emptyHint: string; listRef: React.RefObject<HTMLDivElement | null>; onAction: (id: number, action: MessageAction) => void }) {
   return (
-    <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
+    <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4 select-text" aria-live="polite">
+      {messages.length > 0 && <div className="sticky top-0 z-10 flex justify-end bg-background/95 py-1">
+        <ChatCopy text={conversationCopyText(messages)} label="Copy conversation" />
+      </div>}
       {messages.length === 0 && (
         <div className="flex gap-3">
           <FretBot mood="ready" size={28} still />
@@ -179,15 +185,16 @@ function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMe
         </div>
       )}
       {messages.map((message) => message.from === 'user' ? (
-        <div key={message.id} className="flex justify-end">
-          <p className="max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-primary px-3 py-2 text-sm font-semibold leading-6 text-background">{message.text}</p>
+        <div key={message.id} className="flex flex-col items-end gap-1">
+          <p className="max-w-[85%] select-text whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary px-3 py-2 text-sm font-semibold leading-6 text-background">{message.text}</p>
+          <ChatCopy text={messageCopyText(message)} label="Copy your message" />
         </div>
       ) : (
         <div key={message.id} className="flex gap-3">
           <FretBot mood={message.pending ? 'thinking' : 'idle'} size={28} still />
           <div className={`max-w-[85%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 ${message.pending ? 'text-foreground/45' : 'text-foreground/85'}`}>
             {message.live && <span className="mb-1 inline-block rounded-full border border-secondary/40 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-secondary">Live AI</span>}
-            <p className="whitespace-pre-wrap">{message.text}</p>
+            <ChatText text={message.text} />
             {message.list && message.list.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs leading-5 text-foreground/70">{message.list.map((item) => <li key={item}>{item}</li>)}</ul>}
             {message.lyrics && message.lyrics.length > 0 && (
               <blockquote data-testid="fret-lyrics" className="mt-2 border-l-2 border-secondary/60 pl-3 font-serif text-[15px] leading-7 text-foreground">{message.lyrics.map((line, index) => <p key={index}>{line}</p>)}</blockquote>
@@ -201,6 +208,7 @@ function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMe
                   ))}
                 </div>
               )}
+            {!message.pending && <div className="mt-2"><ChatCopy text={messageCopyText(message)} label="Copy response" /></div>}
           </div>
         </div>
       ))}
@@ -330,6 +338,13 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     setDraft('')
     if (inputRef.current) inputRef.current.style.height = 'auto'
     addUser(text)
+    const production = parseProductionAsk(text)
+    if (production) {
+      addBot(route === 'studio' ? 'I’ll prepare a finished version from your takes and match the guide’s vocal effects.' : 'Opening Studio to prepare your vocal finish.')
+      dispatchStudio({ type: 'vocal', ask: production })
+      if (route !== 'studio') window.location.hash = hrefFor('studio')
+      return
+    }
     const links = findLinks(text)
     if (links.length) { await attachLinks(links); return }
     if (live !== 'live' && asksAboutAi(text)) { addBot(ABOUT_AI); return }
