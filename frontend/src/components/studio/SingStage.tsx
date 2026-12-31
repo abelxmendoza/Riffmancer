@@ -7,6 +7,7 @@ import { activeTake, finishFits, projectDuration, type StudioProject, type Track
 import { lineWindows, passesOf, playingTake, takesOfLine } from '../../studio/bestLines'
 import { TakeSpot, type Spot } from './TakeSpot'
 import { micAdvice, nudgeAll, nudgeLine, voiceTrack } from '../../studio/singMode'
+import { HARMONY_NAMES, harmonyFor, type HarmonyKind } from '../../studio/harmony'
 import { clock } from '../../studio/timing'
 import { Slider } from '../beatmaker/Slider'
 import { Menu } from '../ui/Menu'
@@ -34,7 +35,7 @@ import type { TranscriptLine } from '../../studio/vocalTranscript'
 
 export interface SingLine { text: string; section: string }
 
-interface SingStageProps extends Pick<LineBoardProps, 'onSingOn' | 'onAddLead' | 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords' | 'onPreviewTake' | 'onShortlist' | 'onUseShortlist' | 'onDeleteTake'> {
+interface SingStageProps extends Pick<LineBoardProps, 'onSingOn' | 'onAddLead' | 'onAddHarmony' | 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords' | 'onPreviewTake' | 'onShortlist' | 'onUseShortlist' | 'onDeleteTake'> {
   /** The switch between sing mode and the full Studio. */
   switcher: ReactNode
   project: StudioProject
@@ -71,6 +72,10 @@ interface SingStageProps extends Pick<LineBoardProps, 'onSingOn' | 'onAddLead' |
   getPosition: () => number
   getPitch: () => number | undefined
   onTogglePlay: () => void
+  /** Loop one line to practise it, or stop with undefined. Recording while it loops keeps one take per pass. */
+  onPracticeLine?: (line: number | undefined) => void
+  /** The line on repeat, if any. */
+  practicing?: number
   onToggleRecord: () => void
   /** Records from `from`, stopping by itself at `to` when given. */
   onRecordRange: (from: number, to?: number) => void
@@ -184,6 +189,8 @@ export function SingStage(props: SingStageProps) {
   // Leaving the sing screen ends it too.
   useEffect(() => () => compareRef.current(), [])
   const voice = voiceTrack(project)
+  /** On a harmony track the lane shows the harmony, worked out from the AI singer's melody in the song's key. */
+  const laneNotes = useMemo(() => (voice?.role === 'harmony' && project.sing?.notes?.length ? harmonyFor(project.sing.notes, voice.harmony ?? 'third-above') : undefined), [voice?.role, voice?.harmony, project.sing?.notes])
   const guide = project.tracks.find((track) => track.id === project.sing?.guideId)
   const backing = project.tracks.find((track) => track.id === project.sing?.backingId)
   const band = project.tracks.filter((track) => track.kind !== 'vocal' && track.id !== guide?.id && track.id !== backing?.id)
@@ -386,7 +393,7 @@ export function SingStage(props: SingStageProps) {
           {panel === 'lines' && lines.length > 0 && (
         <LineBoard project={project} lines={lines} times={times} duration={duration} current={focus?.from ?? shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
           only={focus} onShowAll={() => setFocus(undefined)}
-          onSingOn={props.onSingOn} onAddLead={props.onAddLead} onChooseTake={props.onChooseTake} onPreviewTake={props.onPreviewTake} onShortlist={props.onShortlist} onDeleteTake={props.onDeleteTake} onUseShortlist={props.onUseShortlist} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
+          onSingOn={props.onSingOn} onAddLead={props.onAddLead} onAddHarmony={props.onAddHarmony} onChooseTake={props.onChooseTake} onPreviewTake={props.onPreviewTake} onShortlist={props.onShortlist} onDeleteTake={props.onDeleteTake} onUseShortlist={props.onUseShortlist} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
       )}
         </>
   )
@@ -426,7 +433,16 @@ export function SingStage(props: SingStageProps) {
       <div ref={stage} className={`relative mt-3 grid grow scroll-mb-56 scroll-mt-24 content-center overflow-hidden rounded-3xl px-5 py-5 text-center transition-colors duration-500 sm:px-10 ${recording ? 'bg-red-500/10 ring-2 ring-red-500/60' : 'bg-foreground/[0.04]'}`}>
         {lines.length ? (
           <>
-            {notes && <SingHighway words={words} notes={notes} playing={playing} micOpen={micOpen} latencyMs={project.latencyMs} getPosition={getPosition} getPitch={props.getPitch} />}
+            {notes && voice?.role === 'harmony' && (
+              <div role="group" aria-label="Harmony to sing" className="mb-1 flex flex-wrap items-center justify-center gap-2 text-sm">
+                <span className="font-bold text-foreground/55">Harmony:</span>
+                {(Object.keys(HARMONY_NAMES) as HarmonyKind[]).map((kind) => (
+                  <button key={kind} type="button" aria-pressed={(voice.harmony ?? 'third-above') === kind} onClick={() => props.onTrack(voice.id, { harmony: kind })}
+                    className={`rounded-full border px-3 py-1 font-bold ${(voice.harmony ?? 'third-above') === kind ? 'border-primary bg-primary/15 text-foreground' : 'border-foreground/20 text-foreground/70 hover:border-foreground/50'}`}>{HARMONY_NAMES[kind]}</button>
+                ))}
+              </div>
+            )}
+            {notes && <SingHighway words={words} notes={laneNotes ?? notes} playing={playing} micOpen={micOpen} latencyMs={project.latencyMs} getPosition={getPosition} getPitch={props.getPitch} />}
             {!notes && <p className="min-h-7 text-lg text-foreground/30 sm:text-xl">{shown > 0 ? lines[shown - 1].text : ''}</p>}
             <p data-testid="sing-line" className={`relative mx-auto my-4 max-w-5xl text-balance font-black leading-[1.12] text-4xl sm:text-6xl`}>
               <span className={resting ? 'text-foreground/45' : 'text-foreground/35'}>{lines[shown]?.text ?? ''}</span>
@@ -442,6 +458,7 @@ export function SingStage(props: SingStageProps) {
           <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
             {takes.length > 0 && <button type="button" onClick={() => props.onRedoLine(shown)} disabled={Boolean(busy)} className={small}>Sing this line again</button>}
             {takes.length > 0 && <button type="button" onClick={() => openLine(shown)} className={small}>Takes of this line</button>}
+            {props.onPracticeLine && <button type="button" data-testid="practice-line" aria-pressed={props.practicing === shown} onClick={() => props.onPracticeLine!(props.practicing === shown ? undefined : shown)} disabled={Boolean(busy)} className={small}>{props.practicing === shown ? 'Stop repeating' : 'Practice this line on repeat'}</button>}
             <button type="button" onClick={() => { if (playing) props.onTogglePlay(); setFocus(undefined); setPanel('lines'); setEditing(shown) }} className={small}>Change the words</button>
             {project.sing?.timesEstimated && props.onAlign && guide && <button type="button" onClick={() => { setPanel('timing'); alignNow() }} disabled={Boolean(busy) || aligning} className={small}>{aligning ? 'Lining up…' : 'Words out of step? Line them up with the AI singer'}</button>}
             {project.sing?.timesEstimated && !guide && props.onAlignMine && takes.length > 0 && <button type="button" onClick={() => { setPanel('timing'); alignNow(true) }} disabled={Boolean(busy) || aligning} className={small}>{aligning ? 'Lining up…' : 'Words out of step? Line them up with your singing'}</button>}

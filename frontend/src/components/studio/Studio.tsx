@@ -10,7 +10,7 @@ import { publishStudioStatus, registerStudioHandler, registerStudioView, type St
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
+  activeTake, sameSession, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
@@ -722,7 +722,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   // ---- Track editing ----
   const selectedTrack = project.tracks.find((track) => track.id === selectedTrackId) ?? project.tracks[0]
   const onTrack = useCallback((id: string, changes: Partial<Track>) => {
-    update((current) => updateTrack(current, id, changes))
+    // One armed vocal track at a time, so a take always lands on the track you armed last.
+    update((current) => (changes.armed ? armOnly(updateTrack(current, id, changes), id) : updateTrack(current, id, changes)))
     // Monitoring needs live audio and the mic, so start both when it's switched on.
     if (changes.monitor) {
       void (async () => {
@@ -741,7 +742,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     if (track?.clips.length && !window.confirm(`Delete "${track.name}" and its recordings?`)) return
     const next = removeTrack(projectRef.current, id)
     setProject(next)
-    void saveProject(next).then(() => pruneAudio(next)).catch(() => undefined)
+    // Its audio stays until the next clean-up, so Undo can bring the track back.
+    void saveProject(next).catch(() => undefined)
   }, [])
 
   const addTrack = useCallback((role: VocalRole) => {
@@ -1359,6 +1361,25 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     stopAt.current = { at: window.to + 0.4, armed: false }
     void play()
   }, [play, seek, songLines])
+  /** Loops one line with a run-up, so it can be sung over and over. Recording meanwhile keeps a take per pass. */
+  const [practicing, setPracticing] = useState<number>()
+  const practiceLine = useCallback((line: number | undefined) => {
+    const window = line === undefined ? undefined : songLines().windows[line]
+    if (engineRef.current?.isRecording) return
+    if (!window) {
+      setPracticing(undefined)
+      update((current) => ({ ...current, loop: { ...current.loop, on: false } }))
+      if (engineRef.current?.playing) void stop()
+      return
+    }
+    const start = Math.max(0, window.from - 1.5)
+    setPracticing(line)
+    update((current) => ({ ...current, loop: { on: true, start, end: window.to + 0.5 } }))
+    stopAt.current = undefined
+    seek(start)
+    setNotice('Looping this line. Press record to keep a take on every pass.')
+    if (!engineRef.current?.playing) setTimeout(() => void play(), 50)
+  }, [play, seek, songLines, stop, update])
   /** Audition a take over the backing without changing the saved comp. */
   const previewTake = useCallback(async (line: number, takeId: string) => {
     if (engineRef.current?.isRecording) return
@@ -2066,6 +2087,15 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     update(() => next)
     setSelectedTrackId(next.tracks[next.tracks.length - 1].id)
   }, [update])
+  const addHarmony = useCallback(() => {
+    if (engineRef.current?.isRecording) return
+    const before = projectRef.current
+    const next = addHarmonyTrack(before)
+    if (next === before) { setError('No room for another track. Delete one you don’t use first.'); return }
+    update(() => next)
+    setSelectedTrackId(next.tracks[next.tracks.length - 1].id)
+    setNotice('Harmony track added. The pitch lane now shows the harmony notes.')
+  }, [update])
   /** Full Studio, zoomed in on where the song is now, with your take there selected, ready to split. */
   const openFullHere = useCallback(() => {
     if (engineRef.current?.isRecording) return
@@ -2144,6 +2174,47 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
   }
   useEffect(() => registerOpenSong(() => openSongRef.current()), [])
 
+  // ---- Undo / redo for the whole session: every change to tracks, clips, takes and sound. ----
+  const history = useRef<{ past: StudioProject[]; future: StudioProject[]; last?: StudioProject; quiet: boolean; at: number }>({ past: [], future: [], quiet: false, at: 0 })
+  const [historySize, setHistorySize] = useState({ past: 0, future: 0 })
+  useEffect(() => {
+    const h = history.current
+    const last = h.last
+    h.last = project
+    if (h.quiet) { h.quiet = false; return }
+    if (!last || last.id !== project.id) { h.past = []; h.future = []; setHistorySize({ past: 0, future: 0 }); return }
+    if (sameSession(last, project)) return
+    // Quick changes in a row (a slider drag, typing a name) undo together.
+    const now = Date.now()
+    if (now - h.at > 700 || !h.past.length) h.past = [...h.past, last].slice(-60)
+    h.at = now
+    h.future = []
+    setHistorySize({ past: h.past.length, future: 0 })
+  }, [project])
+  const stepHistory = useCallback((back: boolean) => {
+    const h = history.current
+    if (engineRef.current?.isRecording) return
+    const from = back ? h.past : h.future
+    const target = from.at(-1)
+    if (!target) return
+    const current = projectRef.current
+    if (back) { h.past = h.past.slice(0, -1); h.future = [...h.future, current] } else { h.future = h.future.slice(0, -1); h.past = [...h.past, current] }
+    h.quiet = true
+    h.at = 0
+    projectRef.current = target
+    setProject(target)
+    setHistorySize({ past: h.past.length, future: h.future.length })
+    setNotice(back ? 'Undone.' : 'Redone.')
+  }, [])
+  const undoAll = useCallback(() => stepHistory(true), [stepHistory])
+  const redoAll = useCallback(() => stepHistory(false), [stepHistory])
+  const undoBar = (
+    <div role="group" aria-label="Undo" className="flex gap-1.5">
+      <button type="button" onClick={undoAll} disabled={!historySize.past || recording} title="Undo (Cmd/Ctrl+Z)" className="btn-outline btn-sm disabled:opacity-40" data-testid="undo">↶ Undo</button>
+      <button type="button" onClick={redoAll} disabled={!historySize.future || recording} title="Redo (Shift+Cmd/Ctrl+Z)" className="btn-outline btn-sm disabled:opacity-40" data-testid="redo">↷ Redo</button>
+    </div>
+  )
+
   // Keyboard: Space plays/stops, R records.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -2151,12 +2222,15 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       // A dialog over the page has the keyboard: R must never start a recording behind it.
       if (document.querySelector('dialog[open]')) return
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+      if ((event.metaKey || event.ctrlKey) && (event.key === 'z' || event.key === 'Z')) { event.preventDefault(); stepHistory(!event.shiftKey); return }
+      if ((event.metaKey || event.ctrlKey) && (event.key === 'y' || event.key === 'Y')) { event.preventDefault(); stepHistory(false); return }
+      if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.code === 'Space') { event.preventDefault(); togglePlay() }
       else if (event.key === 'r' || event.key === 'R') { event.preventDefault(); toggleRecord() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, toggleRecord])
+  }, [stepHistory, togglePlay, toggleRecord])
 
   useEffect(() => {
     if (!notice) return
@@ -2184,12 +2258,13 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
           <button type="button" onClick={() => setNeedStems(false)} className="min-h-11 text-sm font-bold text-foreground/70 hover:text-foreground">Not now</button>
         </div>
       )}
-      {backToSuno && view === 'sing' && project.sing && !settingUp && <BackToSuno file={backToSuno.file} onClosed={() => setBackToSuno(undefined)} />}
+      {backToSuno && view === 'sing' && project.sing && !settingUp && <BackToSuno file={backToSuno.file} seconds={songSeconds(project)} reference={() => { const band = project.tracks.find((track) => track.kind === 'instrumental' && track.id !== project.sing?.guideId && track.id !== project.sing?.backingId)?.clips[0]; return band ? engineRef.current?.buffers.get(activeTake(band).audioId)?.get() : undefined }} onClosed={() => setBackToSuno(undefined)} />}
       {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
       {(busy || notice) && <div role="status" className={view === 'sing' && project.sing && !settingUp ? 'pointer-events-none fixed inset-x-4 top-3 z-[60] mx-auto w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-background shadow-2xl' : 'rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary'}>{busy ?? notice}</div>}
     </>
   )
   const viewSwitch = (
+    <div className="flex flex-wrap items-center gap-3">
     <div role="group" aria-label="Studio view" className="flex w-fit gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/[0.06] p-1.5">
       {([['sing', '🎤', 'Sing', 'Words, record, takes by line'], ['full', '🎚️', 'Full Studio', 'Every track, clip and take']] as const).map(([id, icon, label, hint]) => (
         <button key={id} type="button" aria-pressed={view === id} aria-label={label} disabled={recording} onClick={() => setView(id)} title={hint}
@@ -2198,6 +2273,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
           <span><span className="block text-sm font-black sm:text-base">{label}</span><span className={`hidden text-[11px] font-semibold sm:block ${view === id ? 'text-background/70' : 'opacity-70'}`}>{hint}</span></span>
         </button>
       ))}
+    </div>
+    {undoBar}
     </div>
   )
 
@@ -2241,6 +2318,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onFullStudio={openFullHere}
             onSingOn={singOn}
             onAddLead={addLead}
+            onAddHarmony={addHarmony}
             onPreviewGuide={(time) => void previewGuide(time)}
             onTranscribe={transcribeCurrentVoice}
             onApplyTranscript={applyTranscript}
@@ -2263,6 +2341,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onRedoLine={redoLine}
             onRecordRange={recordRange}
             onPlayLine={playLine}
+            onPracticeLine={practiceLine}
+            practicing={project.loop.on ? practicing : undefined}
             onLineWords={changeWords}
             canTrimChorus={canTrimChorus}
             onCloneChorus={cloneChorus}
@@ -2418,7 +2498,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         selectedClipId={selectedClip?.clipId}
         playheadRef={playheadLine}
         onSeek={seek}
-        onSelectTrack={(id) => { setSelectedTrackId(id); setSelectedClip(undefined) }}
+        onSelectTrack={(id) => { setSelectedTrackId(id); setSelectedClip(undefined); if (!engineRef.current?.isRecording && projectRef.current.tracks.find((track) => track.id === id)?.kind === 'vocal') update((current) => armOnly(current, id)) }}
         onSelectClip={(trackId, clipId) => { setSelectedTrackId(trackId); setSelectedClip({ trackId, clipId }) }}
         songDuration={projectDuration(project)}
         onArrangementEdit={applyArrangement}
