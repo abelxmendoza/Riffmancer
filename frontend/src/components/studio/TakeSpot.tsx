@@ -78,7 +78,8 @@ export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecord, on
           <p className="pb-2 text-xs text-foreground/55">{takes.length > 1 ? 'Tap a take to hear it here and use it.' : 'Your take of this line.'}</p>
           <div className="flex flex-wrap gap-2">
             {takes.map((take) => {
-              const number = passes.indexOf(take.pass)
+              // Counted per line, like the takes list.
+              const number = takes.indexOf(take)
               const id = take.pass.take.id
               const on = id === playingId
               return (

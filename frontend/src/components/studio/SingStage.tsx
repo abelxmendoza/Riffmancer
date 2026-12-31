@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MACROS, macroValue, setMacro } from '../../studio/macros'
 import type { VocalChain } from '../../studio/presets'
 import { activeTake, finishFits, projectDuration, type StudioProject, type Track } from '../../studio/project'
-import { lineWindows, passesOf } from '../../studio/bestLines'
+import { lineWindows, passesOf, playingTake, takesOfLine } from '../../studio/bestLines'
 import { TakeSpot, type Spot } from './TakeSpot'
 import { micAdvice, nudgeAll, nudgeLine, voiceTrack } from '../../studio/singMode'
 import { clock } from '../../studio/timing'
@@ -446,12 +446,15 @@ export function SingStage(props: SingStageProps) {
       {/* Transport */}
       <Dock label="Song controls" sheet={open}>
         <SongMap seconds={seconds} duration={duration} sections={parts} shape={props.shape} disabled={recording} onSection={lines.length ? openPart : undefined} onSeek={(time) => onSeek(parts.some((part) => part.time === time) ? Math.max(0, time - LEAD_IN) : time)}>
-          {duration > 0 && takes.map((clip) => {
-            const length = Math.min(clip.length ?? Infinity, activeTake(clip).duration - clip.offset)
-            const number = passes.findIndex((pass) => pass.take.id === activeTake(clip).id)
+          {/* One bar per line you've sung, in the colour of that line's take that plays. */}
+          {duration > 0 && voice && windows.map((window, line) => {
+            const own = takesOfLine(passes, line, window)
+            const playingId = own.length ? playingTake(voice.clips, window) : undefined
+            const number = own.findIndex((take) => take.pass.take.id === playingId)
+            if (number < 0) return null
             return (
-              <button key={clip.id} type="button" disabled={recording} aria-label={`Take ${number + 1} from ${clock(clip.start)}: redo from a spot or pick another take`}
-                title={`Take ${number + 1}. Click a spot to redo from there or pick another take`}
+              <button key={line} type="button" disabled={recording} aria-label={`“${lines[line]?.text ?? ''}”, take ${number + 1} of ${own.length}: redo it or pick another take`}
+                title={`Take ${number + 1} of ${own.length}. Click to redo this line or pick another take`}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={(event) => {
                   const rect = (event.currentTarget.parentElement as HTMLElement).getBoundingClientRect()
@@ -459,7 +462,7 @@ export function SingStage(props: SingStageProps) {
                   setSpot({ at: Math.max(0, Math.min(duration, ((x - rect.left) / rect.width) * duration)), x, y: rect.top })
                 }}
                 className="absolute -top-2 z-10 h-3.5 cursor-pointer rounded-full ring-1 ring-black/40 transition-[height,top] hover:-top-2.5 hover:h-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default"
-                style={{ backgroundColor: takeColor(number), left: `${(clip.start / duration) * 100}%`, width: `${Math.max(0.6, Math.min(100, (length / duration) * 100))}%` }} />
+                style={{ backgroundColor: takeColor(number), left: `${(window.from / duration) * 100}%`, width: `${Math.max(0.6, ((window.to - window.from) / duration) * 100)}%` }} />
             )
           })}
           {punch && duration > 0 && (

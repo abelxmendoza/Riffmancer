@@ -82,7 +82,7 @@ export function LineBoard(props: LineBoardProps) {
           <h2 className="text-lg font-black text-foreground">{only ? `Takes for ${only.name}` : 'My takes'}</h2>
           <p className="mt-0.5 text-sm text-foreground/65">
             {!passes.length ? 'Every take you sing is kept here, line by line.'
-              : `${sung} of ${lines.length} lines sung, ${passes.length} ${passes.length === 1 ? 'take' : 'takes'}. Tap a take to hear it, use it or delete it.`}
+              : `${sung} of ${lines.length} lines sung. Each line keeps its own takes: tap one to hear it, use it or delete it.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -101,13 +101,13 @@ export function LineBoard(props: LineBoardProps) {
           let end = start
           while (end + 1 < lines.length && lines[end + 1].section === line.section) end++
           const header = first && (() => {
-            const partTakes = new Set(Array.from({ length: end - start + 1 }, (_, at) => takesOfLine(passes, start + at, windows[start + at]).map(({ pass }) => pass.take.id)).flat())
+            const partSung = Array.from({ length: end - start + 1 }, (_, at) => takesOfLine(passes, start + at, windows[start + at]).length > 0).filter(Boolean).length
             return (
               <button type="button" aria-expanded={!folded} onClick={() => togglePart(start)} disabled={Boolean(only)}
                 className="flex w-full items-center gap-2 rounded-xl px-2 pb-1 pt-3 text-left text-sm font-bold text-primary hover:bg-foreground/5 disabled:hover:bg-transparent">
                 {!only && <span aria-hidden className={`inline-block transition-transform ${folded ? '' : 'rotate-90'}`}>▸</span>}
                 <span className="min-w-0 truncate">{line.section}</span>
-                <span className="ml-auto shrink-0 text-xs font-semibold text-foreground/50">{end - start + 1} {end === start ? 'line' : 'lines'}{partTakes.size ? ` · ${partTakes.size} ${partTakes.size === 1 ? 'take' : 'takes'}` : ''}</span>
+                <span className="ml-auto shrink-0 text-xs font-semibold text-foreground/50">{partSung ? `${partSung} of ${end - start + 1} sung` : `${end - start + 1} ${end === start ? 'line' : 'lines'}`}</span>
               </button>
             )
           })()
@@ -140,7 +140,8 @@ export function LineBoard(props: LineBoardProps) {
                 {takes.length > 0 && (
                   <div role="group" aria-label={`Takes of line ${index + 1}`} className="mt-2 flex flex-wrap items-center gap-1.5">
                     {takes.map((take) => {
-                      const number = passes.indexOf(take.pass) + 1
+                      // Counted per line: this line's first take is Take 1, however many lines other takes covered.
+                      const number = takes.indexOf(take) + 1
                       const id = take.pass.take.id
                       const key = `${index}|${id}`
                       const on = id === playingId
@@ -163,16 +164,12 @@ export function LineBoard(props: LineBoardProps) {
                               {props.onDeleteTake && <button type="button" disabled={busy} className={`${quiet} hover:text-red-300`} aria-label={`Delete take ${number} of line ${index + 1}`} title="Delete" onClick={() => setDeleting(key)}>🗑</button>}
                             </>
                           )}
-                          {open && deleting === key && props.onDeleteTake && (() => {
-                            const sings = windows.filter((window, at) => takesOfLine([take.pass], at, window).length).length
-                            return (
-                              <span role="group" aria-label={`Delete take ${number}`} className="flex flex-wrap items-center gap-1 pr-1">
-                                <button type="button" disabled={busy} className={`${quiet} text-red-300`} onClick={() => { setDeleting(undefined); setChosen(undefined); props.onDeleteTake!(index, id, false) }}>Delete from this line</button>
-                                {sings > 1 && <button type="button" disabled={busy} className={`${quiet} text-red-300`} onClick={() => { setDeleting(undefined); setChosen(undefined); props.onDeleteTake!(index, id, true) }}>Delete everywhere ({sings} lines)</button>}
-                                <button type="button" className={quiet} onClick={() => setDeleting(undefined)}>Cancel</button>
-                              </span>
-                            )
-                          })()}
+                          {open && deleting === key && props.onDeleteTake && (
+                            <span role="group" aria-label={`Delete take ${number}`} className="flex flex-wrap items-center gap-1 pr-1">
+                              <button type="button" disabled={busy} className={`${quiet} text-red-300`} onClick={() => { setDeleting(undefined); setChosen(undefined); props.onDeleteTake!(index, id, false) }}>Delete take {number}</button>
+                              <button type="button" className={quiet} onClick={() => setDeleting(undefined)}>Cancel</button>
+                            </span>
+                          )}
                         </div>
                       )
                     })}

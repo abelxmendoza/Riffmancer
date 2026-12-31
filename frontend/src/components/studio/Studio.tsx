@@ -1595,7 +1595,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       const song = songLines()
       const counts = new Map<string, number>()
       for (const window of song.windows) { const take = playingTake(now?.clips ?? [], window); if (take) counts.set(take, (counts.get(take) ?? 0) + 1) }
-      addBot('Done. Every line now plays its best take, by my ears (an estimate, so trust yours).', { peek: true, list: passes.flatMap((pass, index) => (counts.has(pass.take.id) ? [`Take ${index + 1}: ${counts.get(pass.take.id)} ${counts.get(pass.take.id) === 1 ? 'line' : 'lines'}`] : [])), actions: [{ kind: 'vocal', label: 'Choose lines myself', ask: { kind: 'lines' } }, { kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] })
+      addBot(`Done. ${counts.size ? 'Every line' : 'Each line'} now plays its best take, by my ears (an estimate, so trust yours).`, { peek: true, actions: [{ kind: 'vocal', label: 'Choose lines myself', ask: { kind: 'lines' } }, { kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] })
       return
     }
     const before = { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }
