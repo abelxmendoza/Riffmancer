@@ -21,6 +21,7 @@ import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/t
 import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { SongBar } from './SongBar'
+import { bandStems, mixedBand, stemName, swapInStems } from '../../studio/splitBand'
 import { FxPanel, MasterPanel } from './FxPanel'
 import { Timeline } from './Timeline'
 import type { ClipAction } from './ClipMenu'
@@ -219,7 +220,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const playheadLine = useRef<HTMLDivElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
   // How loud you hear the song. A listening setting kept on this computer, not part of the mix.
-  const [listenVolume, setListenVolume] = useState(() => { const saved = Number(globalThis.localStorage?.getItem('riffmancer-listen-volume')); return Number.isFinite(saved) && saved <= 6 && saved >= -60 ? saved : 0 })
+  const [listenVolume, setListenVolume] = useState(() => { try { const saved = Number(globalThis.localStorage?.getItem('riffmancer-listen-volume') ?? 0); return Number.isFinite(saved) && saved <= 6 && saved >= -60 ? saved : 0 } catch { return 0 } })
   const listenRef = useRef(listenVolume)
   listenRef.current = listenVolume
   useEffect(() => { engineRef.current?.setListenVolume(listenVolume); try { localStorage.setItem('riffmancer-listen-volume', String(listenVolume)) } catch { /* private mode */ } }, [listenVolume])
@@ -573,6 +574,40 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     return addedIds
   }, [addBuffer, loadEngineModule])
 
+  /** Swaps the Sing setup's one mixed band track for a track per stem, from the stems kept with the song. */
+  const splitBand = useCallback(async (added?: File[], auto?: { ready: string }) => {
+    const current = projectRef.current, band = mixedBand(current)
+    if (!band || engineRef.current?.isRecording) return
+    setError(undefined)
+    setBusy('Finding the stems from Suno…')
+    try {
+      if (added?.length) await saveSources(current.id, added)
+      const sources = added?.length ? added : await findSources(current)
+      const { openSources } = await import('../../studio/pack')
+      const opened = await openSources(sources)
+      const key = current.sing?.key
+      const stems = bandStems(key ? (await import('../../studio/keyAudio')).movedEntries(opened, key) : opened)
+      if (!stems.length) { setBusy(undefined); if (!auto) setSplitNeedsFiles(true); return }
+      if (current.tracks.length + stems.length > MAX_TRACKS) { setBusy(undefined); if (!auto) setError(`That's ${stems.length} stems, and the Studio holds ${MAX_TRACKS} tracks. Delete a track or two first.`); return }
+      const files: { name: string; blob: Blob }[] = []
+      for (const stem of stems) files.push({ name: `${stemName(stem.name)}.wav`, blob: await stem.read() })
+      const ids = await importFiles(files)
+      if (ids.length !== stems.length) return
+      const next = swapInStems(projectRef.current, band.id, ids)
+      projectRef.current = next
+      setProject(next)
+      void saveProject(next).catch(() => undefined)
+      setSplitNeedsFiles(false)
+      setNotice(auto ? `${auto.ready} Each instrument has its own track in Full Studio.` : `Split the band into ${ids.length} stems: ${ids.map((id) => next.tracks.find((track) => track.id === id)?.name).filter(Boolean).join(', ')}. Each has its own track now.`)
+    } catch {
+      if (!auto) setError('Couldn’t open the stems. Add the zip Suno gave you and try again.')
+    } finally {
+      setBusy(undefined)
+    }
+  }, [importFiles])
+  const splitBandRef = useRef(splitBand)
+  splitBandRef.current = splitBand
+
   // ---- Karaoke: mute a song's vocals ----
   const muteVocals = useCallback(async (trackId?: string): Promise<boolean> => {
     const current = projectRef.current
@@ -683,6 +718,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const mixModule = useRef<Promise<MixModule> | undefined>(undefined)
   // A song set up before its files were kept: ask for them once.
   const [needStems, setNeedStems] = useState(false)
+  const [splitNeedsFiles, setSplitNeedsFiles] = useState(false)
   // The steps for Suno Studio, with the name of the vocal that was just saved.
   const [backToSuno, setBackToSuno] = useState<{ file?: string }>()
   const exportAudio = useCallback(async (what: 'mix' | 'stems' | 'dawPack' | 'vocal' | 'dryVocal' | 'sunoPack' | 'songFile') => {
@@ -873,12 +909,15 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       setSettingUp(false)
       setView('sing')
       followStudio(true)
-      void saveProject(next).then(() => saveSources(next.id, request.files.filter((file) => /\.(zip|wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/i.test(file.name)))).then(() => pruneAudio(next)).catch(() => undefined)
+      const ready = parts.singerInBand ? 'Ready, but the AI singer is still in the music. Add the stems zip from Suno to take it out.' : text ? 'Ready to sing.' : 'Almost ready. Add the words below.'
+      // Every instrument gets its own track, so a band can learn each part (the Band fader in Sing still moves them all).
+      void saveProject(next).then(() => saveSources(next.id, request.files.filter((file) => /\.(zip|wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/i.test(file.name)))).then(() => pruneAudio(next))
+        .then(() => { if (projectRef.current.id === next.id && !parts.singerInBand) return splitBandRef.current(undefined, { ready }) }).catch(() => undefined)
       // The same stems teach the band their parts on Learn.
       if (!parts.singerInBand) void rehearse(request.files, text, next.name, { bpm, root: next.lyrics?.guide?.root, scale: next.lyrics?.guide?.scale, times: (next.lyrics?.times ?? []).map((time) => time ?? NaN) })
         .then(async (song) => { if (known) await (await import('../../sample/open')).keepSampleParts(known); return song })
         .then((song) => { if (projectRef.current.id === next.id) update((current) => ({ ...current, sing: current.sing && { ...current.sing, rehearsalId: song.id } })) }).catch(() => undefined)
-      setNotice(parts.singerInBand ? 'Ready, but the AI singer is still in the music. Add the stems zip from Suno to take it out.' : text ? 'Ready to sing.' : 'Almost ready. Add the words below.')
+      setNotice(ready)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not set up that song.')
     } finally {
@@ -2386,7 +2425,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
           <button type="button" onClick={() => setNeedStems(false)} className="min-h-11 text-sm font-bold text-foreground/70 hover:text-foreground">Not now</button>
         </div>
       )}
-      {backToSuno && view === 'sing' && project.sing && !settingUp && <BackToSuno file={backToSuno.file} seconds={songSeconds(project)} reference={() => { const band = project.tracks.find((track) => track.kind === 'instrumental' && track.id !== project.sing?.guideId && track.id !== project.sing?.backingId)?.clips[0]; return band ? engineRef.current?.buffers.get(activeTake(band).audioId)?.get() : undefined }} onClosed={() => setBackToSuno(undefined)} />}
+      {backToSuno && view === 'sing' && project.sing && !settingUp && <BackToSuno file={backToSuno.file} seconds={songSeconds(project)} reference={() => { const bands = project.tracks.filter((track) => track.kind === 'instrumental' && track.id !== project.sing?.guideId && track.id !== project.sing?.backingId), band = (bands.find((track) => /^drums?$/i.test(track.name)) ?? bands[0])?.clips[0]; return band ? engineRef.current?.buffers.get(activeTake(band).audioId)?.get() : undefined }} onClosed={() => setBackToSuno(undefined)} />}
       {error && <div role="alert" className="alert-error flex items-start justify-between gap-3"><span>{error}</span><button type="button" onClick={() => setError(undefined)} aria-label="Dismiss" className="text-red-200/70 hover:text-red-100">✕</button></div>}
       {(busy || notice) && <div role="status" className={view === 'sing' && project.sing && !settingUp ? 'pointer-events-none fixed inset-x-4 top-3 z-[60] mx-auto w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-background shadow-2xl' : 'rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary'}>{busy ?? notice}</div>}
     </>
@@ -2651,6 +2690,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
           {(Object.keys(ROLE_NAMES) as VocalRole[]).map((role) => <option key={role} value={role}>{ROLE_NAMES[role]}</option>)}
         </VisualSelect>
         <button type="button" onClick={() => addTrack(addRole)} disabled={project.tracks.length >= MAX_TRACKS} className="btn-outline">+ Add vocal track</button>
+        {project.sing && mixedBand(project) && (splitNeedsFiles
+          ? <label className="btn-outline cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2" title="The stems from Suno weren't kept with this song. Add the zip once.">Add the stems zip to split the band<input type="file" multiple accept=".zip,audio/*" className="sr-only" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; if (files.length) void splitBand(files) }} /></label>
+          : <button type="button" onClick={() => void splitBand()} disabled={recording || Boolean(busy)} className="btn-outline" title="Swap the one Band track for a track per instrument (drums, bass, guitar…), from Suno's stems. It sounds the same; you can edit each one.">Split the band into stems</button>)}
         <span className="text-xs text-foreground/40">Select clips or whole bars above. Click a clip to choose its take.</span>
         <span className="ml-auto flex gap-2">
           <Menu label="Export" items={[
