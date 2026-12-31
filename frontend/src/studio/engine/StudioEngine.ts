@@ -128,6 +128,8 @@ export class StudioEngine {
   private readonly micGain = new Tone.Gain(1)
   private readonly monitor = new Tone.Gain(0)
   private readonly sink = new Tone.Gain(0).toDestination()
+  /** How loud you hear the whole song. Only for listening: exports skip it. */
+  private readonly listen = new Tone.Volume(0).toDestination()
   private capture?: CaptureNode
   private monitorTarget?: string
   private recording?: ActiveRecording
@@ -139,7 +141,7 @@ export class StudioEngine {
   private constructor(project: StudioProject) {
     this.master = new MasterBus(project.master, project.masterVolume)
     this.master.output.connect(this.masterMeter)
-    this.master.output.toDestination()
+    this.master.output.connect(this.listen)
     this.micGain.connect(this.micMeter)
     this.micGain.connect(this.monitor)
     // Automation follows the song position, so it's right after seeks and loop jumps too.
@@ -194,6 +196,12 @@ export class StudioEngine {
   levels() {
     const db = (value: number | number[]) => (Array.isArray(value) ? Math.max(...value) : value)
     return { master: db(this.masterMeter.getValue()), mic: this.micStream ? db(this.micMeter.getValue()) : -Infinity }
+  }
+
+  /** Sets how loud you hear the song, in dB. -60 or lower is silent. */
+  setListenVolume(db: number) {
+    this.listen.mute = db <= -60
+    if (db > -60) this.listen.volume.rampTo(db, 0.05)
   }
 
   addBuffer(audioId: string, buffer: AudioBuffer) {
@@ -368,6 +376,6 @@ export class StudioEngine {
     for (const graph of this.graphs.values()) graph.dispose()
     this.players.clear()
     this.graphs.clear()
-    for (const node of [this.master, this.masterMeter, this.micMeter, this.click, this.micGain, this.monitor, this.sink]) node.dispose()
+    for (const node of [this.master, this.masterMeter, this.micMeter, this.click, this.micGain, this.monitor, this.sink, this.listen]) node.dispose()
   }
 }

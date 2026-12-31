@@ -20,6 +20,7 @@ import { listSnapshots, loadAudio, loadProject, openSong, pruneAudio, saveAudio,
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
 import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
+import { SongBar } from './SongBar'
 import { FxPanel, MasterPanel } from './FxPanel'
 import { Timeline } from './Timeline'
 import type { ClipAction } from './ClipMenu'
@@ -217,6 +218,11 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const playheadLine = useRef<HTMLDivElement>(null)
   const clockRef = useRef<HTMLSpanElement>(null)
+  // How loud you hear the song. A listening setting kept on this computer, not part of the mix.
+  const [listenVolume, setListenVolume] = useState(() => { const saved = Number(globalThis.localStorage?.getItem('riffmancer-listen-volume')); return Number.isFinite(saved) && saved <= 6 && saved >= -60 ? saved : 0 })
+  const listenRef = useRef(listenVolume)
+  listenRef.current = listenVolume
+  useEffect(() => { engineRef.current?.setListenVolume(listenVolume); try { localStorage.setItem('riffmancer-listen-volume', String(listenVolume)) } catch { /* private mode */ } }, [listenVolume])
 
   const loadEngineModule = useCallback(() => {
     engineModule.current ??= import('../../studio/engine/StudioEngine').catch((reason) => { engineModule.current = undefined; throw reason })
@@ -296,6 +302,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       const { StudioEngine } = await loadEngineModule()
       const engine = await StudioEngine.create(projectRef.current)
       for (const [id, buffer] of buffers.current) engine.addBuffer(id, buffer)
+      engine.setListenVolume(listenRef.current)
       engineRef.current = engine
       if (projectRef.current.latencyMs === 0) {
         const raw = engine.context.rawContext as unknown as { baseLatency?: number; outputLatency?: number }
@@ -322,7 +329,15 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     const loop = (time: number) => {
       const engine = engineRef.current
       const seconds = engine && (engine.playing || engine.isRecording) ? engine.position : playheadRef.current
-      if (playheadLine.current) playheadLine.current.style.transform = `translateX(${seconds * zoom}px)`
+      if (playheadLine.current) {
+        playheadLine.current.style.transform = `translateX(${seconds * zoom}px)`
+        // While playing, the timeline turns the page when the playhead runs off it, so it stays with the song bar.
+        const box = engine?.playing ? playheadLine.current.closest<HTMLElement>('[aria-label="Timeline"]') : null
+        if (box) {
+          const header = parseFloat(playheadLine.current.style.left) || 0, x = seconds * zoom, view = box.clientWidth - header
+          if (view > 80 && (x < box.scrollLeft || x > box.scrollLeft + view - 24)) box.scrollLeft = Math.max(0, x - 40)
+        }
+      }
       if (clockRef.current) clockRef.current.textContent = `${clock(seconds)} · bar ${barBeat(seconds, projectRef.current.bpm, projectRef.current.beatsPerBar)}`
       const until = stopAt.current
       if (until && engine && (engine.playing || engine.isRecording)) {
@@ -2330,6 +2345,28 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
   }, [notice])
 
   const length = useMemo(() => Math.max(60, projectDuration(project) + 20, project.loop.on ? project.loop.end + 8 : 0), [project])
+  const songLength = useMemo(() => projectDuration(project), [project])
+  // The song bar's parts come from the lyrics, like in Sing.
+  const songParts = useMemo(() => {
+    const lines = lyricsView.report.lines, times = lyricsView.times
+    const starts = lines.flatMap((line, index) => (times[index] !== undefined && (index === 0 || line.section !== lines[index - 1].section) ? [{ name: line.section.split(/\s[–-]\s/)[0], index }] : []))
+    const parts = starts.map((start, index) => ({ name: start.name, time: times[start.index], end: Math.min(songLength, times[starts[index + 1]?.index] ?? songLength) })).filter((part) => part.name && part.time < songLength)
+    if (parts.length && parts[0].time > 4) parts.unshift({ name: 'Intro', time: 0, end: parts[0].time })
+    return parts
+  }, [lyricsView, songLength])
+  // Without the Sing band, the bar's outline comes from the first instrumental.
+  const barShape = useMemo(() => {
+    if (shape.length) return shape
+    const take = project.tracks.filter((track) => track.kind === 'instrumental').flatMap((track) => track.clips).sort((a, b) => a.start - b.start).map(activeTake)[0]
+    const buffer = take && buffers.current.get(take.audioId)
+    return buffer ? shapeOf(loudnessOf(buffer.getChannelData(0), buffer.sampleRate), 260) : []
+  }, [shape, project.tracks, bufferVersion]) // eslint-disable-line react-hooks/exhaustive-deps -- buffers change with bufferVersion
+  /** Seek from the song bar, and bring the timeline to the same spot. */
+  const seekFromBar = useCallback((seconds: number) => {
+    seek(seconds)
+    const line = playheadLine.current, box = line?.closest<HTMLElement>('[aria-label="Timeline"]')
+    if (line && box) { const view = box.clientWidth - (parseFloat(line.style.left) || 0); box.scrollLeft = Math.max(0, seconds * zoom - view / 3) }
+  }, [seek, zoom])
   const clipInfo = useMemo(() => {
     if (!selectedClip) return undefined
     const track = project.tracks.find((candidate) => candidate.id === selectedClip.trackId)
@@ -2552,6 +2589,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             <p className="text-xs leading-5 text-foreground/45 sm:col-span-3">Wear wired headphones: speakers bleed into the mic and Bluetooth adds a lot of delay. Monitoring (🎧) lets you hear your voice with effects; turn it off if the delay bothers you. Space plays and stops, R records.</p>
           </div>
         )}
+        <SongBar getPosition={getPosition} duration={songLength} sections={songParts} shape={barShape} loop={project.loop.on ? { start: project.loop.start, end: project.loop.end } : undefined} onSeek={seekFromBar} disabled={recording} volume={listenVolume} onVolume={setListenVolume} />
         {karaoke && <KaraokeStrip lines={karaoke.lines} times={karaoke.times} getPosition={getPosition} guides={karaoke.guides} />}
       </section>
 
