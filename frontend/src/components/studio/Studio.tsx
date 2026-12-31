@@ -150,7 +150,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const viewRef = useRef(view)
   viewRef.current = view
   const [settingUp, setSettingUp] = useState(false)
-  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks' | 'lineShortlist'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId'> })[]>([])
+  const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks' | 'lineShortlist'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId' | 'sectionFx'> })[]>([])
   /** The line being sung again, so only it is replaced. */
   const onlyLine = useRef<number | undefined>(undefined)
   /** A punch from a chosen spot: records from there even if a loop was left on. */
@@ -1529,6 +1529,35 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     if (track?.mute && track.clips.length) compare(track.finish?.on ? 'finished' : 'before')
   }
 
+  const analyzeSectionSound = useCallback(async () => {
+    const session = projectRef.current
+    const track = voiceTrack(session)
+    const guide = session.tracks.find(t => t.id === session.sing?.guideId)?.clips[0]
+    const buffer = guide && buffers.current.get(activeTake(guide).audioId)
+    if (!track?.chain || !guide || !buffer || guide.start !== 0 || guide.offset || engineRef.current?.isRecording) return false
+    setBusy('Reading the guide by section…')
+    try {
+      const { analyzeSections, sectionRanges } = await import('../../studio/analysis/sectionFx')
+      const ranges = sectionRanges(session.lyrics?.text ?? '', session.lyrics?.times ?? [], buffer.duration, session.bpm, session.beatsPerBar)
+      const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c))
+      const plan = []
+      for (const [i, range] of ranges.entries()) {
+        if (projectRef.current.id !== session.id) return false
+        setBusy(`Reading section ${i + 1} of ${ranges.length}…`)
+        await new Promise(resolve => setTimeout(resolve, 0))
+        plan.push(...analyzeSections({ sampleRate: buffer.sampleRate, channels }, [range]))
+      }
+      if (projectRef.current.id !== session.id) return false
+      setUndoTakes(list => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } }].slice(-20))
+      projectRef.current = updateTrack(projectRef.current, track.id, { sectionFx: plan })
+      setProject(projectRef.current)
+      return true
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not analyze the guide.')
+      return false
+    } finally { setBusy(undefined) }
+  }, [])
+
   const handleVocal = useCallback(async (ask: VocalAsk) => {
     const say = (text: string, undo = false) => addBot(text, { peek: true, actions: undo ? [{ kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] : undefined })
     if (ask.kind === 'listen') { hearTake(undefined, true); return }
@@ -1564,6 +1593,13 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     }
     const track = voiceTrack(projectRef.current)
     if (!track?.chain) { say('I need a vocal track first.'); return }
+    if (ask.kind === 'sections') {
+      if (await analyzeSectionSound()) {
+        setLineAsk({ id: Date.now(), finish: true })
+        say('Section FX are matched to the guide. Review each estimate under Finish and adjust the effects by ear.', true)
+      } else say('I need an aligned AI vocal guide to match effects by section.')
+      return
+    }
     if (ask.kind === 'finish') {
       const result = await finishMyVocal(ask.amount ?? track.finish?.amount ?? 'medium')
       if (typeof result === 'string') { if (result) say(result); return }
@@ -1641,7 +1677,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       setBusy(undefined)
     }
     say(`Done: ${did.join(', ')}. Your original recording is safe.`, true)
-  }, [changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
+  }, [analyzeSectionSound, changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
   /** A vocal recorded somewhere else, lined up with the song when it's about as long, else at the playhead. */
   const addMyVocal = useCallback(async (audio: Blob, name: string) => {
     const track = voiceTrack(projectRef.current)
@@ -2024,6 +2060,14 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onPlayLine={playLine}
             onLineWords={changeWords}
             onFinish={(amount) => void handleVocal({ kind: 'finish', amount })}
+            onAnalyzeSections={() => void analyzeSectionSound()}
+            onSections={(sectionFx) => {
+              const track = voiceTrack(projectRef.current)
+              if (!track || busy || engineRef.current?.isRecording) return
+              setUndoTakes(list => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } }].slice(-20))
+              projectRef.current = updateTrack(projectRef.current, track.id, { sectionFx })
+              setProject(projectRef.current)
+            }}
             onSound={(changes) => {
               const track = voiceTrack(projectRef.current)
               if (!track?.chain || engineRef.current?.isRecording || busy) return

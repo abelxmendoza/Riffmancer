@@ -33,6 +33,7 @@ export class DriveStage {
   private readonly fizz = new Tone.Filter({ type: 'peaking', frequency: 3600, Q: 1.1, gain: 0 })
   private readonly wet = new Tone.Gain(0)
   private key = ''
+  private makeup = 1
 
   constructor(settings: DriveSettings = { amount: 0 }) {
     this.shaper.oversample = '2x'
@@ -48,6 +49,7 @@ export class DriveStage {
     const key = `${type}:${amount.toFixed(3)}`
     if (on && key !== this.key) { this.shaper.curve = driveCurve(type, amount); this.key = key }
     const blend = on ? Math.max(0, Math.min(1, mix)) : 0
+    this.makeup = driveMakeup(type, amount)
     this.clean.gain.value = 1 - blend
     this.wet.gain.value = blend * driveMakeup(type, amount)
     this.tone.frequency.value = driveToneHz(tone)
@@ -57,6 +59,15 @@ export class DriveStage {
     // A mic'd 4x12: more chest, less fizz. Only for guitar amps (cab on), so bass and drums keep their shape.
     this.body.gain.value = cab ? 5 : 0
     this.fizz.gain.value = cab ? -6 * Math.min(1, amount * 1.2) : 0
+  }
+
+  /** Smooth the clean/drive blend without replacing the waveshaper during playback. */
+  blendAt(mix: number, time: number) {
+    const blend = Math.max(0, Math.min(1, mix))
+    this.clean.gain.cancelScheduledValues(time)
+    this.wet.gain.cancelScheduledValues(time)
+    this.clean.gain.setTargetAtTime(1 - blend, time, 0.025)
+    this.wet.gain.setTargetAtTime(blend * this.makeup, time, 0.025)
   }
 
   dispose() {

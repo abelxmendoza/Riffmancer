@@ -43,6 +43,7 @@ export class TrackGraph {
   /** Volume automation rides this gain, after the fader. */
   private readonly ride = new Tone.Gain(1)
   private automation: AutoPoint[] | undefined
+  private sections?: Track['sectionFx']
 
   constructor(track: Track, bpm: number, destination: Tone.InputNode) {
     if (track.chain) {
@@ -60,18 +61,22 @@ export class TrackGraph {
     this.panner.pan.value = track.pan
     this.fader.volume.value = track.volume
     this.fader.mute = !audible
+    this.sections = track.sectionFx
+    this.chain?.configureSections(Boolean(this.sections?.length))
     this.automation = track.automation?.length ? track.automation : undefined
     if (!this.automation) { this.ride.gain.cancelScheduledValues(0); this.ride.gain.value = 1 }
   }
 
   /** Follows the automation at a song position (called a few times a second while playing). */
   rideAt(songSeconds: number, time: number) {
+    this.chain?.sectionAt(this.sections, songSeconds, time)
     if (!this.automation) return
     this.ride.gain.setTargetAtTime(dbToGain(autoValueAt(this.automation, songSeconds)), time, 0.012)
   }
 
   /** Writes the whole automation into an offline render, which starts at song time 0. */
   renderAutomation(duration: number) {
+    this.chain?.renderSections(this.sections, duration)
     const steps = autoSteps(this.automation, duration)
     if (!steps.length) return
     this.ride.gain.setValueAtTime(steps[0].gain, 0)
