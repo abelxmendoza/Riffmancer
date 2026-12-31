@@ -67,7 +67,7 @@ export function alignLyricsToVoice(lines: readonly LineToTime[], channels: reado
   const unit = total / weights.reduce((sum, weight) => sum + weight, 0)
   const expected = weights.map(weight => weight * unit)
   const distance = (actual: number, goal: number) => 4 * Math.log(Math.max(actual, 0.05) / goal) ** 2
-  const reward = (i: number, line: number) => candidates[i].onset * 0.8 + Math.min(candidates[i].rest, 2) * [0.15, 0.45, 0.8][lines[line].breakBefore]
+  const reward = (i: number, line: number) => candidates[i].onset * 0.8 + Math.min(candidates[i].rest, 4) * [0.15, 0.45, 1.5][lines[line].breakBefore]
   let cost = candidates.map((c, i) => c.at * 3 - reward(i, 0))
   const back: Int32Array[] = []
   for (let line = 1; line < lines.length; line++) {

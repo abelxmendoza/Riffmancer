@@ -107,29 +107,3 @@ export function alignLinesToNotes(lines: readonly LineSyllables[], notes: readon
   return { times, words }
 }
 
-/**
- * Word starts for lines whose start times are already known: each word starts on the note its first
- * syllable lands on, counting the notes sung between this line's start and the next one's. Lines
- * with no notes of their own get an empty entry, so the karaoke spreads them by length instead.
- */
-export function wordsOnNotes(lines: readonly LineSyllables[], times: readonly (number | null | undefined)[], notes: readonly VoiceNote[], end = Infinity): KnownWords[] {
-  const none = { text: '', at: [] }
-  return lines.map((line, index) => {
-    const from = times[index]
-    if (typeof from !== 'number' || !Number.isFinite(from) || !line.words.length) return none
-    const next = times.slice(index + 1).find((time): time is number => typeof time === 'number' && Number.isFinite(time)) ?? end
-    const until = Math.min(next, from + 9)
-    const mine = notes.filter((note) => note[0] >= from - 0.15 && note[0] < until - 0.1)
-    if (!mine.length) return none
-    const total = line.words.reduce((sum, n) => sum + Math.max(1, n), 0)
-    let before = 0
-    const at = line.words.map((count) => {
-      const note = mine[Math.min(mine.length - 1, Math.floor((before * mine.length) / total))]
-      before += Math.max(1, count)
-      return Math.round(Math.max(0, note[0] - from) * 100) / 100
-    })
-    at[0] = 0
-    for (let i = 1; i < at.length; i++) if (at[i] <= at[i - 1]) at[i] = Math.round((at[i - 1] + 0.12) * 100) / 100
-    return { text: line.text, at }
-  })
-}

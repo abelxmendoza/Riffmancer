@@ -35,8 +35,8 @@ import { registerAudioHandler, type AudioHandOff } from '../audio/addAudioBus'
 import { allLines, analyzeLyrics, parseLyrics } from '../../lyrics/analyze'
 import { registerLyricsHandler } from '../../lyrics/bus'
 import { loadDict, syllables, type Dict } from '../../lyrics/words'
-import { alignLinesToNotes, wordsOnNotes } from '../../studio/singAlong'
-import type { KnownWords, VoiceNote } from '../../studio/voiceNotes'
+import { alignLinesToNotes } from '../../studio/singAlong'
+import type { VoiceNote } from '../../studio/voiceNotes'
 import { KaraokeStrip, LyricsPanel, lineTimes } from './LyricsPanel'
 import { guideSong } from '../../lyrics/guide'
 import { useGuideNotes } from './useGuideNotes'
@@ -123,15 +123,14 @@ const STUDIO_PANELS: [StudioPanel, string][] = [['voice', '🎚️ Vocal sound']
 
 /** The Studio, started afresh for each song so nothing from the last one lingers. */
 /**
- * Lines the words up with the AI singer. Line starts come from the voice itself (`found`, from its
- * attacks and pauses); the notes only place the words inside each line. When the voice gave no line
- * starts, the notes place the lines too.
+ * Line starts for the words when the voice itself gave none (`found`, from its attacks and pauses):
+ * the AI singer's notes place the lines instead. Words inside a line are left to the karaoke, which
+ * spreads them over the singing by length; that followed real songs better than note counting.
  */
-function lineUpWithSinger(text: string, notes: readonly VoiceNote[] | undefined, found: readonly number[] | undefined, dict?: Dict): { times: number[]; words: KnownWords[] } | undefined {
+function lineUpWithSinger(text: string, notes: readonly VoiceNote[] | undefined, found: readonly number[] | undefined, dict?: Dict): number[] | undefined {
   if (!notes?.length || !text.trim()) return undefined
   const lines = allLines(parseLyrics(text)).map((line) => ({ text: line.text, words: line.text.split(/\s+/).filter(Boolean).map((word) => Math.max(1, syllables(word, dict))) }))
-  const times = found?.length === lines.length ? [...found] : alignLinesToNotes(lines, notes)?.times
-  return times && { times, words: wordsOnNotes(lines, times, notes) }
+  return found?.length === lines.length ? [...found] : alignLinesToNotes(lines, notes)?.times
 }
 
 export function Studio() {
@@ -818,11 +817,11 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
         lead: parts.lead && await keep(parts.lead.buffer, parts.lead.blob, parts.lead.name),
         backing: parts.backing && await keep(parts.backing.buffer, parts.backing.blob, parts.backing.name),
         text,
-        times: timed?.times ?? sung?.times ?? found ?? [],
+        times: timed?.times ?? sung ?? found ?? [],
         timesEstimated: !timed || timed.times.some((time) => time === null),
         songId: parts.songId,
         sample: Boolean(known),
-        words: known ? sampleWords(known) : sung?.words,
+        words: known && sampleWords(known),
         notes: notes?.length ? notes : undefined,
       })
       const voice = voiceTrack(next)
@@ -872,8 +871,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     const lead = leadId ? buffers.current.get(leadId) : undefined
     const found = !timed && lead ? alignLyricsToVoice(linesToTime(text, dict), Array.from({ length: Math.min(2, lead.numberOfChannels) }, (_, i) => lead.getChannelData(i)), lead.sampleRate) : undefined
     const sung = !timed ? lineUpWithSinger(text, projectRef.current.sing?.notes, found, dict) : undefined
-    const times = timed?.times ?? sung?.times ?? found ?? []
-    update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text, times }, sing: current.sing && { ...current.sing, timesEstimated: !timed || timed.times.some((time) => time === null), words: sung?.words, was: undefined }, tracks: current.tracks.map((track) => (track.passes ? { ...track, picks: undefined, passes: track.passes.map(({ start, take }) => ({ start, take })) } : track)) }))
+    const times = timed?.times ?? sung ?? found ?? []
+    update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), text, times }, sing: current.sing && { ...current.sing, timesEstimated: !timed || timed.times.some((time) => time === null), words: undefined, was: undefined }, tracks: current.tracks.map((track) => (track.passes ? { ...track, picks: undefined, passes: track.passes.map(({ start, take }) => ({ start, take })) } : track)) }))
     setNotice(words.from === 'Suno' ? 'Got the lyrics from Suno. Ready to sing.' : 'Ready to sing.')
     const song = await sameSong(projectRef.current)
     if (song && !song.lines.length) void rehearse(song.files, text, song.title, { ...song, times: times.map((time) => time ?? NaN) }).catch(() => undefined)
@@ -1833,13 +1832,10 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     const to = Math.min(buffer.length, from + Math.round(clipLength(clip) * rate))
     const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i).subarray(from, to))
     const result = alignLyricsToVoice(linesToTime(current.lyrics?.text ?? '', lyricsDict), channels, rate)?.map(time => Math.round((time + clip.start) * 100) / 100)
-    // Then onto the singer's own notes, word by word, so the words keep its pace.
+    // Words timed by an earlier version are dropped, so the karaoke spreads them over the singing again.
+    update((now) => (now.sing?.words && !now.sing.sample ? { ...now, sing: { ...now.sing, words: undefined } } : now))
     const sung = lineUpWithSinger(current.lyrics?.text ?? '', current.sing?.notes, result, lyricsDict)
-    if (sung && sung.times.length === lyricsViewRef.current.lines.length) {
-      setError(undefined)
-      update((now) => (now.sing ? { ...now, sing: { ...now.sing, words: sung.words } } : now))
-      return sung.times
-    }
+    if (sung && sung.length === lyricsViewRef.current.lines.length) { setError(undefined); return sung }
     if (!result) { setError('The AI vocal did not have enough clear singing to align these lines. Use Tap along to set them.'); return undefined }
     setError(undefined)
     return result
