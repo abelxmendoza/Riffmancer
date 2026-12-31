@@ -30,7 +30,7 @@ import type { TranscriptLine } from '../../studio/vocalTranscript'
 
 export interface SingLine { text: string; section: string }
 
-interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords' | 'onPreviewTake' | 'onShortlist' | 'onUseShortlist'> {
+interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' | 'onDropTakes' | 'onRedoLine' | 'onPlayLine' | 'onLineWords' | 'onPreviewTake' | 'onShortlist' | 'onUseShortlist' | 'onDeleteTake'> {
   /** The switch between sing mode and the full Studio. */
   switcher: ReactNode
   project: StudioProject
@@ -57,6 +57,8 @@ interface SingStageProps extends Pick<LineBoardProps, 'onChooseTake' | 'onBest' 
   getPitch: () => number | undefined
   onTogglePlay: () => void
   onToggleRecord: () => void
+  /** Records from `from`, stopping by itself at `to` when given. */
+  onRecordRange: (from: number, to?: number) => void
   onRestartRecord: () => void
   onSeek: (seconds: number) => void
   onPlayFrom: (seconds: number) => void
@@ -137,6 +139,9 @@ export function SingStage(props: SingStageProps) {
   /** A spot clicked on your take in the song map. */
   const [spot, setSpot] = useState<Spot>()
   const closeSpot = useCallback(() => setSpot(undefined), [])
+  /** Where a redo punches in and out, shown on the song map while it records. */
+  const [punch, setPunch] = useState<{ from: number; to?: number }>()
+  useEffect(() => { if (!recording) setPunch(undefined) }, [recording])
   const lineAsk = props.lineAsk
   useEffect(() => {
     if (!lineAsk) return
@@ -252,6 +257,15 @@ export function SingStage(props: SingStageProps) {
   const takes = voice?.clips ?? []
   const passes = passesOf(voice)
   const toggle = (id: typeof panel) => { setFocus(undefined); setPanel((open) => (open === id ? undefined : id)) }
+  const SETTINGS = ['mic', 'key', 'timing', 'transcript', 'sound'] as const
+  type Setting = (typeof SETTINGS)[number]
+  const inSettings = (SETTINGS as readonly string[]).includes(panel ?? '')
+  const lastSetting = useRef<Setting>('mic')
+  const openSetting = (id: Setting) => {
+    lastSetting.current = id
+    if (id === 'mic' && !micOpen) props.onMicCheck()
+    setFocus(undefined); setPanel(id)
+  }
   /** Clicking a part of the song opens every take of its lines. */
   const openPart = (index: number) => {
     const part = parts[index]
@@ -267,11 +281,33 @@ export function SingStage(props: SingStageProps) {
     setFocus({ from: index, to: index + 1, name: `“${lines[index].text}”` })
     setPanel('lines')
   }
-  const tabClass = (id: typeof panel) => `rounded-full px-4 py-2 text-sm font-bold transition-colors ${panel === id ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`
+  const tabClass = (on: boolean) => `rounded-full px-4 py-2 text-sm font-bold transition-colors ${on ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`
   const small = 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
 
+  /** Lines the words up with the AI singer's voice, word by word. */
+  const alignNow = () => {
+    setAligning(true); setAlignNote('')
+    const previous = { times: [...times], estimated: Boolean(project.sing?.timesEstimated) }
+    void props.onAlign!().then(result => {
+      if (!result || result.length !== lines.length) { setAlignNote('Could not align the AI vocal. Try Tap along.'); return }
+      setBeforeAlign(previous); onTimes(result, false)
+      setAlignNote('Lined up with the AI singer, word by word. Play it with the AI singer up to check, and nudge any line that still drifts.')
+    }).catch(() => setAlignNote('Alignment failed. Try Tap along.')).finally(() => setAligning(false))
+  }
+  const settingNames: Record<Setting, string> = { mic: 'Mic', key: project.sing?.key ? `Key: ${keyWords(project.sing.key)}` : 'Key', timing: 'Lyric timing', transcript: 'Correct the words', sound: 'Voice sound' }
   const open = panel && !(recording && panel === 'key') && (
         <>
+          <div className="sticky top-0 z-10 -mt-2 flex flex-wrap items-center gap-2 bg-surface pb-2 pt-2">
+            {inSettings ? (
+              <div role="tablist" aria-label="Settings" className="flex flex-wrap gap-1">
+                {SETTINGS.filter((id) => (id !== 'key' || project.sing) && (id !== 'transcript' || guide)).map((id) => (
+                  <button key={id} type="button" role="tab" aria-selected={panel === id} disabled={(id === 'key' || id === 'transcript') && recording} onClick={() => openSetting(id)}
+                    className={`rounded-full px-3 py-1.5 text-sm font-bold disabled:opacity-40 ${panel === id ? 'bg-foreground/15 text-foreground' : 'text-foreground/60 hover:text-foreground'}`}>{settingNames[id]}</button>
+                ))}
+              </div>
+            ) : null}
+            <button type="button" onClick={() => setPanel(undefined)} aria-label="Hide this panel" className="ml-auto rounded-full px-3 py-1.5 text-sm font-bold text-foreground/60 hover:bg-foreground/10 hover:text-foreground">Hide ▾</button>
+          </div>
           {panel === 'mic' && (
           <div className="grid gap-5 pt-4 sm:grid-cols-2">
             <div>
@@ -303,15 +339,7 @@ export function SingStage(props: SingStageProps) {
                   <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, -0.2))}>Earlier</button>
                   <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, 0.2))}>Later</button></div>
                 {project.sing?.timesEstimated && <span className="text-sm text-foreground/65">These times are estimated.</span>}
-                {props.onAlign && guide && <button type="button" className="btn-outline" disabled={recording || Boolean(busy) || aligning || !lines.length} onClick={() => {
-                  setAligning(true); setAlignNote('')
-                  const previous = { times: [...times], estimated: Boolean(project.sing?.timesEstimated) }
-                  void props.onAlign!().then(result => {
-                    if (!result || result.length !== lines.length) { setAlignNote('Could not align the AI vocal. Try Tap along.'); return }
-                    setBeforeAlign(previous); onTimes(result, true)
-                    setAlignNote('Estimated from the AI vocal. Listen back and adjust any lines that still drift.')
-                  }).catch(() => setAlignNote('Alignment failed. Try Tap along.')).finally(() => setAligning(false))
-                }}>{aligning ? 'Aligning…' : 'Align to AI singer'}</button>}
+                {props.onAlign && guide && <button type="button" className="btn-outline" disabled={recording || Boolean(busy) || aligning || !lines.length} onClick={alignNow}>{aligning ? 'Lining up…' : 'Line up with the AI singer'}</button>}
                 {beforeAlign && <button type="button" className={small} disabled={recording || Boolean(busy)} onClick={() => {
                   onTimes(beforeAlign.times, beforeAlign.estimated); setBeforeAlign(undefined); setAlignNote('Previous timing restored.')
                 }}>Undo alignment</button>}
@@ -331,7 +359,7 @@ export function SingStage(props: SingStageProps) {
           {panel === 'lines' && lines.length > 0 && (
         <LineBoard project={project} lines={lines} times={times} duration={duration} current={focus?.from ?? shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
           only={focus} onShowAll={() => setFocus(undefined)}
-          onChooseTake={props.onChooseTake} onPreviewTake={props.onPreviewTake} onShortlist={props.onShortlist} onUseShortlist={props.onUseShortlist} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
+          onChooseTake={props.onChooseTake} onPreviewTake={props.onPreviewTake} onShortlist={props.onShortlist} onDeleteTake={props.onDeleteTake} onUseShortlist={props.onUseShortlist} onBest={props.onBest} onDropTakes={props.onDropTakes} onRedoLine={props.onRedoLine} onPlayLine={props.onPlayLine} onLineWords={props.onLineWords} />
       )}
         </>
   )
@@ -388,6 +416,7 @@ export function SingStage(props: SingStageProps) {
             {takes.length > 0 && <button type="button" onClick={() => props.onRedoLine(shown)} disabled={Boolean(busy)} className={small}>Sing this line again</button>}
             {takes.length > 0 && <button type="button" onClick={() => openLine(shown)} className={small}>Takes of this line</button>}
             <button type="button" onClick={() => { if (playing) props.onTogglePlay(); setFocus(undefined); setPanel('lines'); setEditing(shown) }} className={small}>Change the words</button>
+            {project.sing?.timesEstimated && props.onAlign && guide && <button type="button" onClick={() => { setPanel('timing'); alignNow() }} disabled={Boolean(busy) || aligning} className={small}>{aligning ? 'Lining up…' : 'Words out of step? Line them up with the AI singer'}</button>}
           </div>
         )}
       </div>
@@ -396,8 +425,8 @@ export function SingStage(props: SingStageProps) {
         const index = parts.findIndex((part) => spot.at >= part.time - 0.05 && spot.at < part.end - 0.05)
         return (
           <TakeSpot spot={spot} voice={voice} lines={lines} windows={windows} busy={Boolean(busy)} onClose={closeSpot}
-            part={index >= 0 ? { name: parts[index].name, time: parts[index].time, index } : undefined}
-            onRecordFrom={(at) => { setPanel(undefined); onSeek(at); props.onToggleRecord() }}
+            part={index >= 0 ? { name: parts[index].name, time: parts[index].time, end: parts[index].end, index } : undefined}
+            onRecord={(from, to) => { setPanel(undefined); setPunch({ from, to }); props.onRecordRange(from, to) }}
             onRedoLine={(line) => props.onRedoLine(line)} onPreviewTake={props.onPreviewTake} onChooseTake={props.onChooseTake} onAllTakes={openPart} />
         )
       })()}
@@ -420,6 +449,9 @@ export function SingStage(props: SingStageProps) {
                 style={{ backgroundColor: takeColor(number), left: `${(clip.start / duration) * 100}%`, width: `${Math.max(0.6, Math.min(100, (length / duration) * 100))}%` }} />
             )
           })}
+          {punch && duration > 0 && (
+            <span aria-hidden className="pointer-events-none absolute -inset-y-1 z-20 rounded-md border-2 border-red-500 bg-red-500/20" style={{ left: `${(punch.from / duration) * 100}%`, width: `${(((punch.to ?? duration) - punch.from) / duration) * 100}%` }} />
+          )}
           {spot && duration > 0 && <span aria-hidden className="pointer-events-none absolute -inset-y-2 z-20 w-0.5 -translate-x-1/2 bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.9)]" style={{ left: `${(spot.at / duration) * 100}%` }} />}
         </SongMap>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 pr-14">
@@ -436,13 +468,9 @@ export function SingStage(props: SingStageProps) {
           <div className="min-w-36 max-w-64 flex-1"><LevelFader label="My voice" hint="Your takes, louder or softer" tracks={voice ? [voice] : []} top={12} onTrack={props.onTrack} /></div>
           {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>{props.undoIsPick ? 'Undo' : props.undoIsFix ? 'Undo last fix' : 'Undo last take'}</button>}
           <div className="-mx-1 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap px-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
-            {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass('lines')}>My lines</button>}
-            {takes.length > 0 && <button type="button" aria-expanded={panel === 'finish'} onClick={() => toggle('finish')} className={tabClass('finish')}>Finish</button>}
-            <button type="button" aria-expanded={panel === 'mic'} onClick={() => { if (panel !== 'mic' && !micOpen) props.onMicCheck(); toggle('mic') }} className={tabClass('mic')}>Check my mic</button>
-            {project.sing && <button type="button" aria-expanded={panel === 'key'} disabled={recording} onClick={() => toggle('key')} className={tabClass('key')}>{project.sing.key ? `Key: ${keyWords(project.sing.key)}` : 'Change the key'}</button>}
-            {guide && <button type="button" aria-expanded={panel === 'transcript'} disabled={recording} onClick={() => toggle('transcript')} className={tabClass('transcript')}>Correct vocal words</button>}
-            <button type="button" aria-expanded={panel === 'timing'} onClick={() => toggle('timing')} className={tabClass('timing')}>Fix the timing</button>
-            <button type="button" aria-expanded={panel === 'sound'} onClick={() => toggle('sound')} className={tabClass('sound')}>My sound</button>
+            {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass(panel === 'lines')}>🎙️ My takes</button>}
+            {takes.length > 0 && <button type="button" aria-expanded={panel === 'finish'} onClick={() => toggle('finish')} className={tabClass(panel === 'finish')}>✨ Finish</button>}
+            <button type="button" aria-expanded={inSettings} onClick={() => { if (inSettings) { setPanel(undefined); return } openSetting(lastSetting.current) }} className={tabClass(inSettings)}>⚙️ Settings</button>
           </div>
         </div>
 

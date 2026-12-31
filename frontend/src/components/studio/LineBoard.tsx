@@ -29,6 +29,8 @@ export interface LineBoardProps {
   onRedoLine: (line: number, start?: number) => void
   onPreviewTake: (line: number, takeId: string) => void
   onShortlist: (line: number, takeId: string) => void
+  /** Deletes a take from one line, or everywhere when `everywhere`. */
+  onDeleteTake?: (line: number, takeId: string, everywhere: boolean) => void
   onUseShortlist: () => void
   onPlayLine: (line: number) => void
   /** Returns how many lines changed; 0 when the words can't be a sung line. */
@@ -50,7 +52,17 @@ export function LineBoard(props: LineBoardProps) {
   const box = useRef<HTMLElement>(null)
   const list = useRef<HTMLOListElement>(null)
   const [startLine, setStartLine] = useState<number>()
+  /** The take whose buttons are showing, as `line|takeId`. */
+  const [chosen, setChosen] = useState<string>()
+  /** The take whose delete choices are open, as `line|takeId`. */
+  const [deleting, setDeleting] = useState<string>()
+  /** The line whose extra choices are open. */
+  const [more, setMore] = useState<number>()
   const target = editing ?? current
+  // Each part of the song folds away; the one you're at starts open.
+  const sectionOf = (index: number) => { let at = Math.max(0, Math.min(index, lines.length - 1)); while (at > 0 && lines[at - 1]?.section === lines[at]?.section) at--; return at }
+  const [openParts, setOpenParts] = useState<Set<number>>(() => new Set([sectionOf(only?.from ?? target)]))
+  useEffect(() => { setOpenParts((open) => (open.has(sectionOf(only?.from ?? targetRef.current)) ? open : new Set([...open, sectionOf(only?.from ?? targetRef.current)]))) }, [props.ask, editing, only?.from]) // eslint-disable-line react-hooks/exhaustive-deps
   // Opens on the line you're at. Only the list scrolls after that, never the page.
   const targetRef = useRef(target)
   targetRef.current = target
@@ -61,28 +73,45 @@ export function LineBoard(props: LineBoardProps) {
   }, [props.ask, editing, only?.from])
   const sung = windows.filter((window, line) => takesOfLine(passes, line, window).length).length
   const shortlisted = Object.values(voice?.lineShortlist ?? {}).reduce((sum, ids) => sum + ids.length, 0)
+  const togglePart = (start: number) => setOpenParts((open) => { const next = new Set(open); if (next.has(start)) next.delete(start); else next.add(start); return next })
 
   return (
-    <section ref={box} aria-label="My lines" className="mt-4 scroll-mb-40 scroll-mt-24 rounded-3xl bg-foreground/[0.04] p-4 sm:p-6">
+    <section ref={box} aria-label="My lines" className="scroll-mb-40 scroll-mt-24">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-foreground">{only ? `Takes for ${only.name}` : 'My lines'}</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-foreground/70">
-            {!passes.length ? 'Every take you sing is kept here, line by line. You can change the words of any line too.'
-              : passes.length === 1 ? `You’ve sung ${sung} of ${lines.length} lines. Sing it again and the best take of each line is picked for you.`
-                : `You’ve sung ${sung} of ${lines.length} lines in ${passes.length} takes. The best take of each line plays (an estimate). Preview any take, shortlist your favorites, or choose one for the comp.`}
+          <h2 className="text-lg font-black text-foreground">{only ? `Takes for ${only.name}` : 'My takes'}</h2>
+          <p className="mt-0.5 text-sm text-foreground/65">
+            {!passes.length ? 'Every take you sing is kept here, line by line.'
+              : `${sung} of ${lines.length} lines sung, ${passes.length} ${passes.length === 1 ? 'take' : 'takes'}. Tap a take to hear it, use it or delete it.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {only && props.onShowAll && <button type="button" onClick={props.onShowAll} className={small}>Show every line</button>}
-          {shortlisted > 0 && <button type="button" onClick={props.onUseShortlist} disabled={busy} className={small}>Build comp from shortlist ({shortlisted})</button>}
-          {passes.length > 1 && <button type="button" onClick={props.onBest} disabled={busy} className={small}>Pick the best take of each line</button>}
-          {unused > 0 && <button type="button" onClick={props.onDropTakes} disabled={busy} className={quiet}>Delete {unused} unused {unused === 1 ? 'take' : 'takes'}</button>}
+          {only && props.onShowAll && <button type="button" onClick={props.onShowAll} className={small}>Show every part</button>}
+          {shortlisted > 0 && <button type="button" onClick={props.onUseShortlist} disabled={busy} className={small}>Use my ♥ takes ({shortlisted})</button>}
+          {passes.length > 1 && <button type="button" onClick={props.onBest} disabled={busy} className={small} title="Picks the best take of each line for you">Auto-pick the best</button>}
+          {unused > 0 && <button type="button" onClick={props.onDropTakes} disabled={busy} className={quiet} title="Deletes takes no line uses">Clear {unused} unused</button>}
         </div>
       </div>
-      <ol ref={list} className="relative mt-4 max-h-[60vh] overflow-y-auto overscroll-contain">
+      <ol ref={list} className="relative mt-3 max-h-[60vh] overflow-y-auto overscroll-contain">
         {lines.map((line, index) => {
           if (!shownLine(index)) return null
+          const start = sectionOf(index)
+          const first = index === start || index === only?.from
+          const folded = !only && !openParts.has(start)
+          let end = start
+          while (end + 1 < lines.length && lines[end + 1].section === line.section) end++
+          const header = first && (() => {
+            const partTakes = new Set(Array.from({ length: end - start + 1 }, (_, at) => takesOfLine(passes, start + at, windows[start + at]).map(({ pass }) => pass.take.id)).flat())
+            return (
+              <button type="button" aria-expanded={!folded} onClick={() => togglePart(start)} disabled={Boolean(only)}
+                className="flex w-full items-center gap-2 rounded-xl px-2 pb-1 pt-3 text-left text-sm font-bold text-primary hover:bg-foreground/5 disabled:hover:bg-transparent">
+                {!only && <span aria-hidden className={`inline-block transition-transform ${folded ? '' : 'rotate-90'}`}>▸</span>}
+                <span className="min-w-0 truncate">{line.section}</span>
+                <span className="ml-auto shrink-0 text-xs font-semibold text-foreground/50">{end - start + 1} {end === start ? 'line' : 'lines'}{partTakes.size ? ` · ${partTakes.size} ${partTakes.size === 1 ? 'take' : 'takes'}` : ''}</span>
+              </button>
+            )
+          })()
+          if (folded) return header ? <li key={index} data-line={index}>{header}</li> : null
           const takes = takesOfLine(passes, index, windows[index], texts, project.sing?.was)
           const playingId = voice && playingTake(voice.clips, windows[index])
           const playing = takes.find((take) => take.pass.take.id === playingId)
@@ -90,40 +119,65 @@ export function LineBoard(props: LineBoardProps) {
           const was = project.sing?.was?.[index]
           const note = playing?.old ? 'This take sings the old words. Sing it again.' : playing ? describeScore(playing.score) : ''
           return (
-            <li key={index} data-line={index} aria-current={index === current || undefined} className={`rounded-2xl px-3 py-2 ${index === current ? 'bg-primary/10' : ''}`}>
-              {(index === 0 || index === only?.from || line.section !== lines[index - 1].section) && <p className="pb-1 pt-2 text-sm font-bold text-primary">{line.section}</p>}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <button type="button" onClick={() => props.onPlayLine(index)} disabled={busy} title="Play this line" className="min-w-0 flex-1 basis-64 text-left disabled:cursor-default">
-                  <span className="mr-3 font-mono text-xs text-foreground/55">{clock(times[index] ?? 0)}</span>
-                  <span className="text-base font-semibold text-foreground">{line.text}</span>
-                  {(note || was) && <span className={`block text-sm ${playing?.old ? 'text-amber-400' : 'text-foreground/60'}`}>{[note, was ? `AI singer: “${was}”` : ''].filter(Boolean).join(' · ')}</span>}
-                </button>
+            <li key={index} data-line={index} aria-current={index === current || undefined}>
+              {header}
+              <div className={`rounded-2xl px-3 py-2 ${index === current ? 'bg-primary/10' : ''}`}>
+                <div className="flex items-start gap-2">
+                  <button type="button" onClick={() => props.onPlayLine(index)} disabled={busy} title="Play this line" className="min-w-0 flex-1 text-left disabled:cursor-default">
+                    <span className="mr-3 font-mono text-xs text-foreground/50">{clock(times[index] ?? 0)}</span>
+                    <span className="text-base font-semibold text-foreground">{line.text}</span>
+                    {(note || was) && <span className={`block text-xs ${playing?.old ? 'text-amber-400' : 'text-foreground/55'}`}>{[note, was ? `AI singer: “${was}”` : ''].filter(Boolean).join(' · ')}</span>}
+                  </button>
+                  <button type="button" onClick={() => props.onRedoLine(index)} disabled={busy} className={quiet}>{takes.length ? '🎤 Sing again' : '🎤 Sing it'}</button>
+                  <button type="button" onClick={() => setMore(more === index ? undefined : index)} aria-expanded={more === index} aria-label={`More for line ${index + 1}`} title="More" disabled={busy} className={quiet}>⋯</button>
+                </div>
+                {more === index && (
+                  <div className="mt-1 flex flex-wrap gap-1 pl-1">
+                    <button type="button" onClick={() => { setMore(undefined); setStartLine(startLine === index ? undefined : index) }} disabled={busy} className={quiet}>Start recording earlier</button>
+                    <button type="button" onClick={() => { setMore(undefined); props.onEdit(editing === index ? undefined : index) }} disabled={busy} className={quiet}>Change the words</button>
+                  </div>
+                )}
                 {takes.length > 0 && (
-                  <div role="group" aria-label={`Takes of line ${index + 1}`} className="flex w-full flex-wrap gap-2">
+                  <div role="group" aria-label={`Takes of line ${index + 1}`} className="mt-2 flex flex-wrap items-center gap-1.5">
                     {takes.map((take) => {
                       const number = passes.indexOf(take.pass) + 1
                       const id = take.pass.take.id
+                      const key = `${index}|${id}`
                       const on = id === playingId
+                      const open = chosen === key
                       const picked = !take.old && best?.pass === take.pass
                       const saved = voice?.lineShortlist?.[index]?.includes(id) ?? false
-                      const about = [take.old ? 'old words' : describeScore(take.score), picked ? 'best by estimate' : ''].filter(Boolean).join(', ')
+                      const about = [on ? 'playing in your vocal' : '', take.old ? 'old words' : describeScore(take.score), picked ? 'best by estimate' : ''].filter(Boolean).join(', ')
                       return (
-                        <div key={id} className="flex flex-wrap items-center gap-1 rounded-2xl border border-foreground/15 p-1" style={{ boxShadow: `inset 3px 0 0 ${takeColor(number - 1)}` }}>
-                          <span className="px-2 text-sm font-bold">Take {number}{picked ? ' ★' : ''}</span>
-                          <button type="button" disabled={busy} className={quiet} aria-label={`Preview take ${number} of line ${index + 1}`} title={about || 'Listen without changing the comp'} onClick={() => props.onPreviewTake(index, id)}>▶ Listen</button>
-                          <button type="button" disabled={busy} className={quiet} aria-pressed={saved} aria-label={`Shortlist take ${number} of line ${index + 1}`} onClick={() => props.onShortlist(index, id)}>{saved ? '♥ Saved' : '♡ Save'}</button>
-                          <button type="button" disabled={busy} className={quiet} aria-pressed={on} aria-label={`Use take ${number} for line ${index + 1}`} onClick={() => props.onChooseTake(index, id)}>{on ? '✓ In comp' : 'Use'}</button>
-                          {about && <span className="px-2 text-xs text-foreground/55">{about}</span>}
+                        <div key={id} className={`flex flex-wrap items-center rounded-full border ${open ? 'border-foreground/40 bg-foreground/5' : on ? 'border-primary/60' : 'border-foreground/15'}`}>
+                          <button type="button" aria-expanded={open} aria-label={`Take ${number}${on ? ', playing' : ''}`} title={about} onClick={() => { setDeleting(undefined); setChosen(open ? undefined : key) }}
+                            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold text-foreground">
+                            <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: takeColor(number - 1) }} />
+                            Take {number}{picked ? ' ★' : ''}{saved ? ' ♥' : ''}{on && <span className="text-primary">✓</span>}
+                          </button>
+                          {open && deleting !== key && (
+                            <>
+                              <button type="button" disabled={busy} className={quiet} aria-label={`Listen to take ${number} of line ${index + 1}`} onClick={() => props.onPreviewTake(index, id)}>▶ Listen</button>
+                              {!on && <button type="button" disabled={busy} className={quiet} aria-label={`Use take ${number} for line ${index + 1}`} onClick={() => props.onChooseTake(index, id)}>Use this</button>}
+                              <button type="button" disabled={busy} className={quiet} aria-pressed={saved} aria-label={`Shortlist take ${number} of line ${index + 1}`} onClick={() => props.onShortlist(index, id)}>{saved ? '♥' : '♡'}</button>
+                              {props.onDeleteTake && <button type="button" disabled={busy} className={`${quiet} hover:text-red-300`} aria-label={`Delete take ${number} of line ${index + 1}`} title="Delete" onClick={() => setDeleting(key)}>🗑</button>}
+                            </>
+                          )}
+                          {open && deleting === key && props.onDeleteTake && (() => {
+                            const sings = windows.filter((window, at) => takesOfLine([take.pass], at, window).length).length
+                            return (
+                              <span role="group" aria-label={`Delete take ${number}`} className="flex flex-wrap items-center gap-1 pr-1">
+                                <button type="button" disabled={busy} className={`${quiet} text-red-300`} onClick={() => { setDeleting(undefined); setChosen(undefined); props.onDeleteTake!(index, id, false) }}>Delete from this line</button>
+                                {sings > 1 && <button type="button" disabled={busy} className={`${quiet} text-red-300`} onClick={() => { setDeleting(undefined); setChosen(undefined); props.onDeleteTake!(index, id, true) }}>Delete everywhere ({sings} lines)</button>}
+                                <button type="button" className={quiet} onClick={() => setDeleting(undefined)}>Cancel</button>
+                              </span>
+                            )
+                          })()}
                         </div>
                       )
                     })}
                   </div>
                 )}
-                <div className="flex">
-                  <button type="button" onClick={() => props.onRedoLine(index)} disabled={busy} className={quiet}>{takes.length ? 'Sing again' : 'Sing it'}</button>
-                  <button type="button" onClick={() => setStartLine(startLine === index ? undefined : index)} aria-expanded={startLine === index} disabled={busy} className={quiet}>Set record start</button>
-                  <button type="button" onClick={() => props.onEdit(editing === index ? undefined : index)} aria-expanded={editing === index} disabled={busy} className={quiet}>Change words</button>
-                </div>
               </div>
               {startLine === index && <LineStart key={index} initial={Math.max(0, windows[index].from - 1.5)} end={windows[index].to} busy={busy} onRecord={(at) => { setStartLine(undefined); props.onRedoLine(index, at) }} />}
               {editing === index && <LineEditor key={index} project={project} lines={texts} index={index} onClose={() => props.onEdit(undefined)} onLineWords={props.onLineWords} />}

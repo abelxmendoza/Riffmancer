@@ -38,3 +38,25 @@ describe('Timeline right-click', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 })
+
+describe('Timeline redo', () => {
+  afterEach(cleanup)
+
+  it('offers to redo a vocal clip from its start to its end', () => {
+    const { onClipAction, vocal } = setup()
+    fireEvent.contextMenu(screen.getByRole('button', { name: /clip at 2.0 seconds/ }), { clientX: 100, clientY: 100 })
+    fireEvent.click(screen.getByRole('menuitem', { name: /Redo this clip/ }))
+    expect(onClipAction).toHaveBeenCalledWith(vocal.id, expect.any(String), { type: 'redo', from: 2, to: 10 })
+  })
+  it('splits a clip where you right-click it', () => {
+    const { onClipAction, vocal } = setup()
+    fireEvent.contextMenu(screen.getByRole('button', { name: /clip at 2.0 seconds/ }), { clientX: 100, clientY: 100 })
+    const items = screen.getAllByRole('menuitem')
+    expect(items[0]).toHaveTextContent(/Split here/)
+    fireEvent.click(items[0])
+    const action = onClipAction.mock.calls[0][2]
+    expect(action.type).toBe('split')
+    expect(action.at).toBeGreaterThan(2)
+    expect(action.at).toBeLessThan(10)
+  })
+})
