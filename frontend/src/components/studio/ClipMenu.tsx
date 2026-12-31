@@ -11,6 +11,9 @@ export type ClipAction =
   | { type: 'fadeIn' | 'fadeOut' | 'noFades' }
   | { type: 'deleteTake'; takeId: string }
   | { type: 'deleteClip' }
+  | { type: 'copy' }
+  /** Paste the copied clip on this track at `at`. */
+  | { type: 'paste'; at: number }
   /** Record a new take from `from`, stopping by itself at `to` when given. Earlier takes stay in the clip. */
   | { type: 'redo'; from: number; to?: number }
 
@@ -23,12 +26,14 @@ interface ClipMenuProps {
   y: number
   onAction: (action: ClipAction) => void
   onClose: () => void
+  /** What Copy last copied, to offer Paste. */
+  copied?: string
 }
 
 const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-foreground/10 focus:bg-foreground/10 focus:outline-none disabled:opacity-40'
 
 /** The menu that opens when you right-click a clip in the Full Studio. */
-export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuProps) {
+export function ClipMenu({ track, clip, at, x, y, onAction, onClose, copied }: ClipMenuProps) {
   const box = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState({ left: x, top: y })
   const active = activeTake(clip)
@@ -101,6 +106,8 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuP
         </>
       )}
       <div className="my-1 h-px bg-foreground/10" />
+      <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'copy' })}>⧉ Copy clip<span className="ml-auto text-xs text-foreground/40">⌘C</span></button>
+      {copied && <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'paste', at })}><span aria-hidden>📋</span><span>Paste here<span className="block text-xs text-foreground/55">{copied} at {clock(at)}, replacing what’s under it</span></span></button>}
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'play', at: inside ? at : clip.start })}>▶ Play from {inside ? 'here' : 'the start of the clip'}</button>
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'fadeIn' })}>Fade in</button>
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'fadeOut' })}>Fade out</button>
@@ -108,6 +115,34 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose }: ClipMenuP
       <div className="my-1 h-px bg-foreground/10" />
       {clip.takes.length > 1 && <button type="button" role="menuitem" className={`${item} text-red-300`} onClick={() => run({ type: 'deleteTake', takeId: active.id })}>Delete {active.name}</button>}
       <button type="button" role="menuitem" className={`${item} text-red-300`} onClick={() => run({ type: 'deleteClip' })}>Delete clip</button>
+    </div>
+  )
+}
+
+/** The menu that opens when you right-click an empty spot on a track: paste the copied clip there. */
+export function LaneMenu({ track, at, x, y, copied, onPaste, onClose }: { track: Track; at: number; x: number; y: number; copied?: string; onPaste: () => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState({ left: x, top: y })
+  useLayoutEffect(() => {
+    const rect = box.current?.getBoundingClientRect()
+    if (!rect) return
+    setPlace({ left: Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)) })
+  }, [x, y])
+  useEffect(() => {
+    box.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    const away = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) onClose() }
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }
+    window.addEventListener('pointerdown', away, true)
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('blur', onClose)
+    return () => { window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', onClose) }
+  }, [onClose])
+  return (
+    <div ref={box} role="menu" aria-label={`${track.name} lane`} onContextMenu={(event) => event.preventDefault()}
+      className="fixed z-[70] w-64 rounded-2xl border border-foreground/15 bg-surface p-1.5 shadow-2xl" style={place}>
+      <button type="button" role="menuitem" disabled={!copied} className={item} onClick={() => { onPaste(); onClose() }}>
+        <span aria-hidden>📋</span><span>Paste here<span className="block text-xs text-foreground/55">{copied ? `${copied} on ${track.name} at ${clock(at)}` : 'Right-click a clip and pick Copy clip first'}</span></span>
+      </button>
     </div>
   )
 }
