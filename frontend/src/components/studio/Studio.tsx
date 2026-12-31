@@ -52,6 +52,7 @@ import { linesToTime } from '../../practice/voiceTiming'
 import { alignLyricsToVoice } from '../../practice/alignLyrics'
 import { applyVocalTranscript, restoreVocalTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
 import { denoise } from '../../studio/denoise'
+import type { FxSuggestion } from '../../studio/analysis/autoFx'
 import type { QualityReport } from '../../studio/analysis/sectionQuality'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
 import { addPass, dropTake, dropTakeFromLine, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
@@ -163,6 +164,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const stopAt = useRef<{ at: number; armed: boolean } | undefined>(undefined)
   const heardAudio = useRef(new Map<string, Heard>())
   /** Opens the list of lines, or the words of one line, on the sing screen. */
+  const [requestedSuggestion, setRequestedSuggestion] = useState<FxSuggestion>()
+  const clearRequestedSuggestion = useCallback(() => setRequestedSuggestion(undefined), [])
   const [lineAsk, setLineAsk] = useState<{ id: number; line?: number; edit?: boolean; finish?: boolean }>()
   /** The AI singer's fader before a comparison turned it up. */
   const guideWas = useRef<{ mute: boolean; volume: number } | undefined>(undefined)
@@ -1597,6 +1600,38 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     } finally { setBusy(undefined) }
   }, [])
 
+  const suggestSound = useCallback(async (): Promise<FxSuggestion> => {
+    const session = projectRef.current
+    const track = voiceTrack(session)
+    const guideClip = session.tracks.find(t => t.id === session.sing?.guideId)?.clips[0]
+    const guideBuffer = guideClip && buffers.current.get(activeTake(guideClip).audioId)
+    if (!track?.chain || !guideClip || !guideBuffer || engineRef.current?.isRecording) throw new Error('Add a guide and record a take first.')
+    await stopRef.current()
+    setBusy('Testing vocal effects locally…')
+    try {
+      const [auto, quality, { sectionRanges }, mix] = await Promise.all([
+        import('../../studio/analysis/autoFx'), import('../../studio/analysis/sectionQuality'), import('../../studio/analysis/sectionFx'),
+        (mixModule.current ??= import('../../studio/engine/mixdown')),
+      ])
+      const source = (buffer: AudioBuffer, start: number, offset: number, length: number) => ({
+        sampleRate: buffer.sampleRate, channels: Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)), start, offset, length,
+      })
+      const guide = source(guideBuffer, guideClip.start, guideClip.offset, clipLength(guideClip))
+      const takes = track.clips.flatMap(clip => {
+        const take = activeTake(clip)
+        const buffer = buffers.current.get(playableAudioId(track, take)) ?? buffers.current.get(take.audioId)
+        return buffer ? [source(buffer, clip.start, clip.offset, clipLength(clip))] : []
+      })
+      const plan = track.sectionFx?.length ? track.sectionFx : sectionRanges(session.lyrics?.text ?? '', session.lyrics?.times ?? [], guide.start + guide.length, session.bpm, session.beatsPerBar).map(s => ({ ...s, changes: {}, notes: [] }))
+      const windows = quality.qualityWindows(guide, takes, plan)
+      if (!windows.length) throw new Error('No overlapping voiced passages were found. Pick takes that line up with the guide.')
+      const result = await auto.suggestSectionFx(windows, guide, track.chain, plan, async (chain, dry, rate) =>
+        (await mix.renderThrough(chain, dry, rate, session.bpm)).samples, (done, total) => setBusy(`Testing effects ${done} of ${total}…`))
+      if (projectRef.current.id !== session.id) throw new Error('The session changed. Run the comparison again.')
+      return result
+    } finally { setBusy(undefined) }
+  }, [])
+
   const handleVocal = useCallback(async (ask: VocalAsk) => {
     const say = (text: string, undo = false) => addBot(text, { peek: true, actions: undo ? [{ kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] : undefined })
     if (ask.kind === 'listen') { hearTake(undefined, true); return }
@@ -1632,6 +1667,15 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     }
     const track = voiceTrack(projectRef.current)
     if (!track?.chain) { say('I need a vocal track first.'); return }
+    if (ask.kind === 'suggest-fx') {
+      try {
+        const result = await suggestSound()
+        setRequestedSuggestion(result)
+        setLineAsk({ id: Date.now(), finish: true })
+        say(`I tested ${result.passages.length} passages. Review the suggested changes in Finish before applying them.`)
+      } catch (error) { say(error instanceof Error ? error.message : 'I couldn’t test the vocal effects.') }
+      return
+    }
     if (ask.kind === 'sections') {
       if (await analyzeSectionSound()) {
         setLineAsk({ id: Date.now(), finish: true })
@@ -1716,7 +1760,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       setBusy(undefined)
     }
     say(`Done: ${did.join(', ')}. Your original recording is safe.`, true)
-  }, [analyzeSectionSound, changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
+  }, [analyzeSectionSound, suggestSound, changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
   /** A vocal recorded somewhere else, lined up with the song when it's about as long, else at the playhead. */
   const addMyVocal = useCallback(async (audio: Blob, name: string) => {
     const track = voiceTrack(projectRef.current)
@@ -2101,6 +2145,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onFinish={(amount) => void handleVocal({ kind: 'finish', amount })}
             onAnalyzeSections={() => void analyzeSectionSound()}
             onCheckSound={checkSectionSound}
+            onSuggestSound={suggestSound}
+            requestedSuggestion={requestedSuggestion}
+            onSuggestionSeen={clearRequestedSuggestion}
             onSections={(sectionFx) => {
               const track = voiceTrack(projectRef.current)
               if (!track || busy || engineRef.current?.isRecording) return

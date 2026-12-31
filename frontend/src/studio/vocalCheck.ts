@@ -262,6 +262,7 @@ export type VocalAsk =
   | { kind: 'sound'; what: 'reverb' | 'echo' | 'grit' | 'width' | 'bright' | 'level'; up: boolean; off?: boolean }
   | { kind: 'match' }
   | { kind: 'sections' }
+  | { kind: 'suggest-fx' }
   /** One finished vocal made from the picked lines. */
   | { kind: 'finish'; amount?: 'light' | 'medium' | 'tight' }
   | { kind: 'undo' }
@@ -317,6 +318,7 @@ export function parseVocalAsk(input: string): VocalAsk | undefined {
     const amount = /\b(light(ly)?|subtle|gentle|a little|natural)\b/.test(text) ? 'light' : /\b(tight(ly)?|perfect|hard|as close)\b/.test(text) ? 'tight' : undefined
     return amount ? { kind: 'finish', amount } : { kind: 'finish' }
   }
+  if (/\b(suggest|recommend|optimi[sz]e|find|try)\b.*\b(fx|effects?|vocal chain|vocal sound)\b/.test(text)) return { kind: 'suggest-fx' }
   if (/\b(match|copy|analy[sz]e|apply)\b.*\b(fx|effects?|sound)\b.*\b(by|per|each|every) (section|verse|chorus)\b/.test(text)) return { kind: 'sections' }
   const line = parseLineAsk(input)
   if (line) return line
