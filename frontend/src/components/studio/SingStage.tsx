@@ -26,6 +26,7 @@ import { LineBoard, type LineBoardProps } from './LineBoard'
 import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
 import { VocalTranscriptPanel } from './VocalTranscriptPanel'
+import { FullLyrics } from './FullLyrics'
 import type { TranscriptLine } from '../../studio/vocalTranscript'
 
 export interface SingLine { text: string; section: string }
@@ -131,7 +132,7 @@ function LevelFader({ label, hint, tracks, top, onTrack }: { label: string; hint
 export function SingStage(props: SingStageProps) {
   const { project, lines, times, playing, recording, busy, micLevel, micOpen, canUndo, getPosition, onTimes, onSeek, onPlayFrom } = props
   const seconds = useSeconds(getPosition)
-  const [panel, setPanel] = useState<'timing' | 'key' | 'sound' | 'mic' | 'lines' | 'finish' | 'transcript'>()
+  const [panel, setPanel] = useState<'timing' | 'key' | 'sound' | 'mic' | 'lines' | 'finish' | 'transcript' | 'lyrics'>()
   /** The line whose words are being changed. */
   const [editing, setEditing] = useState<number>()
   /** The part of the song whose takes are open, after clicking it. */
@@ -355,6 +356,7 @@ export function SingStage(props: SingStageProps) {
             <GuideFader label="AI backing vocals" hint="Keep the harmonies under your voice, or turn them off" track={backing} onTrack={props.onTrack} />
           </div>
         )}
+          {panel === 'lyrics' && <FullLyrics text={project.lyrics?.text?.trim() ? project.lyrics.text : lines.map(line => line.text).join('\n')} />}
           {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onCompare={props.onCompare} />}
           {panel === 'lines' && lines.length > 0 && (
         <LineBoard project={project} lines={lines} times={times} duration={duration} current={focus?.from ?? shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
@@ -468,8 +470,9 @@ export function SingStage(props: SingStageProps) {
           <div className="min-w-36 max-w-64 flex-1"><LevelFader label="My voice" hint="Your takes, louder or softer" tracks={voice ? [voice] : []} top={12} onTrack={props.onTrack} /></div>
           {canUndo && !recording && <button type="button" onClick={props.onUndo} className={small}>{props.undoIsPick ? 'Undo' : props.undoIsFix ? 'Undo last fix' : 'Undo last take'}</button>}
           <div className="-mx-1 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap px-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
-            {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass(panel === 'lines')}>🎙️ My takes</button>}
             {takes.length > 0 && <button type="button" aria-expanded={panel === 'finish'} onClick={() => toggle('finish')} className={tabClass(panel === 'finish')}>✨ Finish</button>}
+            {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass(panel === 'lines')}>🎙️ My takes</button>}
+            <button type="button" aria-expanded={panel === 'lyrics'} onClick={() => toggle('lyrics')} className={tabClass(panel === 'lyrics')}>Full Lyrics</button>
             <button type="button" aria-expanded={inSettings} onClick={() => { if (inSettings) { setPanel(undefined); return } openSetting(lastSetting.current) }} className={tabClass(inSettings)}>⚙️ Settings</button>
           </div>
         </div>
