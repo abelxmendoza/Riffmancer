@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignLinesToNotes } from './singAlong'
+import { alignLinesToNotes, wordsOnNotes } from './singAlong'
 import type { VoiceNote } from './voiceNotes'
 
 /** A singer: each syllable a note, lines separated by breaths, at an uneven pace. */
@@ -47,5 +47,16 @@ describe('alignLinesToNotes', () => {
 
   it('gives up when there are fewer notes than lines', () => {
     expect(alignLinesToNotes(lines, [[1, 2, 60]])).toBeUndefined()
+  })
+})
+
+describe('wordsOnNotes', () => {
+  it('keeps the given line starts and puts each word on its first syllable', () => {
+    const notes: VoiceNote[] = [[10, 10.3, 60], [10.4, 10.7, 62], [11, 11.6, 64], [20, 20.4, 60], [20.5, 21, 59]]
+    const words = wordsOnNotes([{ text: 'hello there', words: [2, 1] }, { text: 'go now', words: [1, 1] }], [10, 20], notes)
+    expect(words).toEqual([{ text: 'hello there', at: [0, 1] }, { text: 'go now', at: [0, 0.5] }])
+  })
+  it('leaves a line with no notes to be spread by length', () => {
+    expect(wordsOnNotes([{ text: 'quiet', words: [2] }], [5], [[20, 21, 60]])).toEqual([{ text: '', at: [] }])
   })
 })
