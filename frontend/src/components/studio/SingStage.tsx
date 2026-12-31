@@ -269,6 +269,16 @@ export function SingStage(props: SingStageProps) {
   const tabClass = (id: typeof panel) => `rounded-full px-4 py-2 text-sm font-bold transition-colors ${panel === id ? 'bg-foreground text-background' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`
   const small = 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-foreground/50 hover:text-foreground disabled:opacity-40'
 
+  /** Lines the words up with the AI singer's voice, word by word. */
+  const alignNow = () => {
+    setAligning(true); setAlignNote('')
+    const previous = { times: [...times], estimated: Boolean(project.sing?.timesEstimated) }
+    void props.onAlign!().then(result => {
+      if (!result || result.length !== lines.length) { setAlignNote('Could not align the AI vocal. Try Tap along.'); return }
+      setBeforeAlign(previous); onTimes(result, false)
+      setAlignNote('Lined up with the AI singer, word by word. Play it with the AI singer up to check, and nudge any line that still drifts.')
+    }).catch(() => setAlignNote('Alignment failed. Try Tap along.')).finally(() => setAligning(false))
+  }
   const open = panel && !(recording && panel === 'key') && (
         <>
           {panel === 'mic' && (
@@ -301,15 +311,7 @@ export function SingStage(props: SingStageProps) {
                   <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, -0.2))}>Earlier</button>
                   <button type="button" className={small} onClick={() => onTimes(nudgeAll(times, 0.2))}>Later</button></div>
                 {project.sing?.timesEstimated && <span className="text-sm text-foreground/65">These times are estimated.</span>}
-                {props.onAlign && guide && <button type="button" className="btn-outline" disabled={recording || Boolean(busy) || aligning || !lines.length} onClick={() => {
-                  setAligning(true); setAlignNote('')
-                  const previous = { times: [...times], estimated: Boolean(project.sing?.timesEstimated) }
-                  void props.onAlign!().then(result => {
-                    if (!result || result.length !== lines.length) { setAlignNote('Could not align the AI vocal. Try Tap along.'); return }
-                    setBeforeAlign(previous); onTimes(result, true)
-                    setAlignNote('Estimated from the AI vocal. Listen back and adjust any lines that still drift.')
-                  }).catch(() => setAlignNote('Alignment failed. Try Tap along.')).finally(() => setAligning(false))
-                }}>{aligning ? 'Aligning…' : 'Align to AI singer'}</button>}
+                {props.onAlign && guide && <button type="button" className="btn-outline" disabled={recording || Boolean(busy) || aligning || !lines.length} onClick={alignNow}>{aligning ? 'Lining up…' : 'Line up with the AI singer'}</button>}
                 {beforeAlign && <button type="button" className={small} disabled={recording || Boolean(busy)} onClick={() => {
                   onTimes(beforeAlign.times, beforeAlign.estimated); setBeforeAlign(undefined); setAlignNote('Previous timing restored.')
                 }}>Undo alignment</button>}
@@ -386,6 +388,7 @@ export function SingStage(props: SingStageProps) {
             {takes.length > 0 && <button type="button" onClick={() => props.onRedoLine(shown)} disabled={Boolean(busy)} className={small}>Sing this line again</button>}
             {takes.length > 0 && <button type="button" onClick={() => openLine(shown)} className={small}>Takes of this line</button>}
             <button type="button" onClick={() => { if (playing) props.onTogglePlay(); setFocus(undefined); setPanel('lines'); setEditing(shown) }} className={small}>Change the words</button>
+            {project.sing?.timesEstimated && props.onAlign && guide && <button type="button" onClick={() => { setPanel('timing'); alignNow() }} disabled={Boolean(busy) || aligning} className={small}>{aligning ? 'Lining up…' : 'Words out of step? Line them up with the AI singer'}</button>}
           </div>
         )}
       </div>
