@@ -1,4 +1,4 @@
-import { groupTranscriptWords, transcriptLines, type SpeechChunk, type TranscriptLine } from './vocalTranscript'
+import { splitTranscriptSegments, transcriptLines, type SpeechChunk, type TranscriptLine } from './vocalTranscript'
 
 /** Resample only the isolated guide clip to the mono 16 kHz input Whisper expects. */
 export async function transcribeVoice(buffer: AudioBuffer, offset: number, length: number, start: number,
@@ -25,7 +25,7 @@ export async function transcribeVoice(buffer: AudioBuffer, offset: number, lengt
       finish()
       if (data.kind === 'error') reject(new Error(data.message ?? 'Transcription failed.'))
       else {
-        const lines = transcriptLines(groupTranscriptWords(data.chunks ?? []), start, start + duration)
+        const lines = transcriptLines(splitTranscriptSegments(data.chunks ?? [], duration), start, start + duration)
         if (!lines.length) reject(new Error('No timed words were detected. Edit the words manually or try a clearer lead stem.'))
         else resolve(lines)
       }

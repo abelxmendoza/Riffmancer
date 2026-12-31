@@ -12,28 +12,32 @@ export interface LyricBackup {
   selections: { id: string; picks?: Record<number, string>; lineShortlist?: Record<number, string[]> }[]
 }
 
-/** Group word timestamps into short, readable karaoke lines. Preserve pauses and repeats. */
-export function groupTranscriptWords(words: readonly SpeechChunk[]): SpeechChunk[] {
-  const groups: SpeechChunk[] = []
-  let group: SpeechChunk | undefined
-  let count = 0
-  const flush = () => { if (group) groups.push(group); group = undefined; count = 0 }
-  for (const word of words) {
-    const text = word.text.trim()
-    const [start, end] = word.timestamp
-    if (!text || start === null || !Number.isFinite(start)) continue
-    if (group && ((group.timestamp[1] !== null && start - group.timestamp[1] > 0.7) ||
-      count >= 8 || start - (group.timestamp[0] ?? start) >= 4.5)) flush()
-    if (!group) group = { text, timestamp: [start, end] }
-    else {
-      group.text += /^[,.;:!?]/.test(text) ? text : ' ' + text
-      group.timestamp[1] = end
+/** Split long ASR segments into readable lines. Interior starts are estimates within the segment. */
+export function splitTranscriptSegments(segments: readonly SpeechChunk[], duration: number): SpeechChunk[] {
+  const lines: SpeechChunk[] = []
+  for (const [index, segment] of segments.entries()) {
+    const start = segment.timestamp[0]
+    const end = segment.timestamp[1] ?? segments[index + 1]?.timestamp[0] ?? duration
+    if (start === null || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue
+    const words = segment.text.trim().split(/\s+/).filter(Boolean)
+    if (!words.length) continue
+    const sizes = words.map(word => word.length + 1)
+    const total = sizes.reduce((a, b) => a + b, 0)
+    let consumed = 0
+    for (let at = 0; at < words.length;) {
+      let stop = at
+      while (stop < words.length && stop - at < 8) {
+        stop++
+        if (stop - at >= 3 && /[.!?][”"']?$/.test(words[stop - 1])) break
+      }
+      const from = start + (end - start) * consumed / total
+      consumed += sizes.slice(at, stop).reduce((a, b) => a + b, 0)
+      const to = start + (end - start) * consumed / total
+      lines.push({ text: words.slice(at, stop).join(' '), timestamp: [from, to] })
+      at = stop
     }
-    count++
-    if (/[.!?][”"']?$/.test(text) && count >= 3) flush()
   }
-  flush()
-  return groups
+  return lines
 }
 
 /** Convert recognizer segments to song time. Reject untimed, empty and out-of-range results. */
