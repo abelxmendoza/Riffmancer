@@ -12,6 +12,7 @@ import {
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
+import { registerUpdateGuard } from '../../lib/appUpdates'
 import { listSnapshots, loadAudio, loadProject, openSong, pruneAudio, saveAudio, saveProject, saveSources, takeInbox, type StoredAudio } from '../../studio/storage'
 import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/timing'
 import { UploadIcon } from '../Icons'
@@ -154,6 +155,13 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const [playing, setPlaying] = useState(false)
   const [recording, setRecording] = useState(false)
   const [busy, setBusy] = useState<string>()
+  useEffect(() => registerUpdateGuard(async () => {
+    if (!loaded || settingUp || busy || engineRef.current?.isRecording) {
+      throw new Error('Finish loading, setup, recording or processing in Studio before updating.')
+    }
+    if (typeof indexedDB === 'undefined') throw new Error('Browser storage is unavailable. Export your work before updating.')
+    await saveProject(projectRef.current)
+  }), [loaded, settingUp, busy])
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const [playhead, setPlayhead] = useState(0)
