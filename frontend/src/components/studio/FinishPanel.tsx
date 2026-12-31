@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { FINISH, type FinishAmount } from '../../studio/finish/finish'
-import { finishFits, type Track } from '../../studio/project'
+import { canGoBack, finishFits, type Track } from '../../studio/project'
 import type { FxSuggestion } from '../../studio/analysis/autoFx'
 import type { QualityReport } from '../../studio/analysis/sectionQuality'
 import type { SectionFx } from '../../studio/analysis/sectionFx'
@@ -12,7 +12,7 @@ const AMOUNTS = Object.keys(FINISH) as FinishAmount[]
 const choice = (on: boolean) => `rounded-full px-5 py-2.5 text-sm font-bold transition-colors disabled:opacity-40 ${on ? 'bg-foreground text-background' : 'text-foreground/75 hover:bg-foreground/10 hover:text-foreground'}`
 
 /** One button to turn your picked lines into a finished vocal, and a fair way to judge it. */
-export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPolish, onAnalyzeSections, onCheckSound, onSuggestSound, requestedSuggestion, onSuggestionSeen, onSeek, onSections, onSound, onCompare }: { voice: Track; busy?: string; recording: boolean; hasGuide: boolean; onFinish: (amount: FinishAmount) => void; onPolish: () => void; onAnalyzeSections: () => void; onCheckSound: () => Promise<QualityReport>; onSuggestSound: () => Promise<FxSuggestion>; requestedSuggestion?: FxSuggestion; onSuggestionSeen: () => void; onSeek: (seconds: number) => void; onSections: (plan: SectionFx[] | undefined) => void; onSound: (changes: Partial<VocalChain>) => void; onCompare: (which: Compare) => void }) {
+export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPolish, onAnalyzeSections, onCheckSound, onSuggestSound, requestedSuggestion, onSuggestionSeen, onSeek, onSections, onSound, onCompare, onOriginal }: { voice: Track; busy?: string; recording: boolean; hasGuide: boolean; onFinish: (amount: FinishAmount) => void; onPolish: () => void; onAnalyzeSections: () => void; onCheckSound: () => Promise<QualityReport>; onSuggestSound: () => Promise<FxSuggestion>; requestedSuggestion?: FxSuggestion; onSuggestionSeen: () => void; onSeek: (seconds: number) => void; onSections: (plan: SectionFx[] | undefined) => void; onSound: (changes: Partial<VocalChain>) => void; onCompare: (which: Compare) => void; onOriginal: () => void }) {
   const { finish } = voice
   const [amount, setAmount] = useState<FinishAmount>(finish?.amount ?? 'medium')
   const [suggestion, setSuggestion] = useState<FxSuggestion>()
@@ -129,6 +129,10 @@ export function FinishPanel({ voice, busy, recording, hasGuide, onFinish, onPoli
         </div>
         {fits && finish ? <ul className="mt-3 grid gap-1 text-sm leading-6 text-foreground/80">{finish.said.map((item) => <li key={item}>{item}</li>)}</ul> : <p className="mt-3 text-sm leading-6 text-foreground/70">Press play and switch between them. They stay in the same spot in the song.</p>}
         {fits && <p className="mt-2 text-sm text-foreground/60">These are estimates. Exports use whichever of your two versions is picked here.</p>}
+        {canGoBack(voice) && <div className="mt-4 rounded-2xl border border-amber-400/40 bg-amber-400/[0.06] p-3">
+          <button type="button" data-testid="back-to-original" disabled={locked} onClick={onOriginal} className="btn-outline disabled:opacity-40">↩ Back to my original</button>
+          <p className="mt-1 text-xs leading-5 text-foreground/65">Don’t like a fix? This plays your takes as you sang them, with the sound you had{voice.original ? ` before the first fix (${new Date(voice.original.savedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}. It works after a reload too, and Undo takes it back.</p>
+        </div>}
       </div>
     </section>
   )

@@ -11,7 +11,7 @@ import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
   activeTake, pasteClip, setClipMuted, sameSession, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
-  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Clip, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
+  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Clip, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits, keepOriginal, soundOf, backToOriginal, canGoBack,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { registerUpdateGuard } from '../../lib/appUpdates'
@@ -354,6 +354,12 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   }, [zoom])
 
   const update = useCallback((change: (current: StudioProject) => StudioProject) => setProject((current) => change(current)), [])
+  /** Before a fix changes your sound: one undo step for it, and your sound from before any fixes kept with the song. */
+  const rememberFix = useCallback((track: Track) => {
+    setUndoTakes((list) => [...list, { ...takesNow(track), sound: soundOf(track) }].slice(-20))
+    projectRef.current = keepOriginal(projectRef.current, track.id)
+    setProject(projectRef.current)
+  }, [])
 
   const applyArrangement = useCallback((edit: ArrangementEdit): boolean => {
     if (engineRef.current?.isRecording) { setError('Stop recording before editing the arrangement.'); return false }
@@ -1096,6 +1102,17 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     update((current) => updateTrack(current, next.trackId, { clips: next.clips, passes: next.passes, picks: next.picks, ...('lineShortlist' in next ? { lineShortlist: next.lineShortlist } : {}), ...('automation' in next ? { automation: next.automation } : {}), ...next.sound }))
     setNotice(next.sound || next.picked ? 'Put it back the way you had it.' : 'Brought your take back.')
   }, [redoTakes, update])
+  /** Your takes as you sang them, with your sound from before any fixes. One undo step, like any fix. */
+  const goBackToOriginal = useCallback((): boolean => {
+    const track = voiceTrack(projectRef.current)
+    if (!track || !canGoBack(track) || engineRef.current?.isRecording) return false
+    setUndoTakes((list) => [...list, { ...takesNow(track), sound: soundOf(track) }].slice(-20))
+    projectRef.current = backToOriginal(projectRef.current, track.id)
+    setProject(projectRef.current)
+    void saveProject(projectRef.current).catch(() => undefined)
+    setNotice('Back to your original: your takes as you sang them, with the sound you had before any fixes. The finished version is still under Compare.')
+    return true
+  }, [])
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
     if (!last) return
@@ -1691,7 +1708,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         const width = theirs ? singerWidth(Array.from({ length: Math.min(2, theirs.numberOfChannels) }, (_, i) => theirs.getChannelData(i)), theirs.sampleRate) : 0
         const chain = likeSingerChain(track.chain, width)
         if (chain.deess !== track.chain.deess || chain.doubler !== track.chain.doubler) {
-          setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+          rememberFix(track)
           projectRef.current = updateChain(projectRef.current, track.id, chain)
           setProject(projectRef.current)
           said.push(`Polish: softer S sounds, and a double under you${width > 0.2 ? ', as wide as the AI singer’s stacked voices' : ''}.`)
@@ -1704,7 +1721,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         if (!match && amount === 'singer') said.push('Guide effects could not be measured. I kept the current vocal chain; use a longer take of the same lines as the guide to retry.')
         if (match && match.after <= match.before - 0.3) {
           // One undo puts back the sound you had before the finish, polish and match together.
-          if (polished === track) setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+          if (polished === track) rememberFix(track)
           projectRef.current = updateTrack(updateChain(projectRef.current, track.id, match.chain), track.id, { volume: 0 })
           setProject(projectRef.current)
           said.push(`Sound: matched to the original singer (${match.before.toFixed(1)} dB apart before, ${match.after.toFixed(1)} now).`)
@@ -1752,7 +1769,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     } finally {
       setBusy(undefined)
     }
-  }, [addBuffer, matchOriginal, songLines])
+  }, [addBuffer, matchOriginal, songLines, rememberFix])
   /** Hear your takes, the finished vocal, or the original singer, from the same spot. */
   const compare = useCallback((which: 'before' | 'finished' | 'ai') => {
     const track = voiceTrack(projectRef.current)
@@ -1788,7 +1805,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         setBusy(`Reading sections ${done} of ${ranges.length}…`)
       })
       if (projectRef.current.id !== session.id) return false
-      setUndoTakes(list => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } }].slice(-20))
+      rememberFix(track)
       projectRef.current = updateTrack(projectRef.current, track.id, { sectionFx: plan })
       setProject(projectRef.current)
       return true
@@ -1872,6 +1889,12 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
   const handleVocal = useCallback(async (ask: VocalAsk) => {
     const say = (text: string, undo = false) => addBot(text, { peek: true, actions: undo ? [{ kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] : undefined })
     if (ask.kind === 'listen') { hearTake(undefined, true); return }
+    if (ask.kind === 'original') {
+      await stopRef.current()
+      if (!goBackToOriginal()) { say('You’re already hearing your takes as you sang them, with your own sound.'); return }
+      say('Done. You’re hearing your takes as you sang them, with the sound you had before any fixes. The finished version is still there under Finish → Compare if you want it back.', true)
+      return
+    }
     if (ask.kind === 'undo') {
       if (!undoTakes.length) { say('There’s nothing to undo.'); return }
       undoTake()
@@ -1951,7 +1974,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       const result = await finishMyVocal(ask.amount ?? track.finish?.amount ?? 'medium')
       if (typeof result === 'string') { if (result) say(result); return }
       setLineAsk({ id: Date.now(), finish: true })
-      addBot('Your vocal’s finished. Compare it with how you sang it, and with the AI singer. These numbers are estimates, so go by ear.', { peek: true, list: result, actions: ask.amount === 'singer' ? [{ kind: 'vocal', label: 'More natural', ask: { kind: 'finish', amount: 'medium' } }] : [{ kind: 'vocal', label: 'Like the AI singer', ask: { kind: 'finish', amount: 'singer' } }, { kind: 'vocal', label: 'Lighter', ask: { kind: 'finish', amount: 'light' } }] })
+      addBot('Your vocal’s finished. Compare it with how you sang it, and with the AI singer. These numbers are estimates, so go by ear.', { peek: true, list: result, actions: [...(ask.amount === 'singer' ? [{ kind: 'vocal' as const, label: 'More natural', ask: { kind: 'finish' as const, amount: 'medium' as const } }] : [{ kind: 'vocal' as const, label: 'Like the AI singer', ask: { kind: 'finish' as const, amount: 'singer' as const } }, { kind: 'vocal' as const, label: 'Lighter', ask: { kind: 'finish' as const, amount: 'light' as const } }]), { kind: 'vocal' as const, label: '↩ Back to my original', ask: { kind: 'original' as const } }] })
       return
     }
     if (ask.kind === 'best') {
@@ -1965,8 +1988,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       addBot(`Done. ${counts.size ? 'Every line' : 'Each line'} now plays its best take, by my ears (an estimate, so trust yours).`, { peek: true, actions: [{ kind: 'vocal', label: 'Choose lines myself', ask: { kind: 'lines' } }, { kind: 'vocal', label: 'Put it back', ask: { kind: 'undo' } }] })
       return
     }
-    const before = { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }
-    const remember = () => setUndoTakes((list) => [...list, before].slice(-20))
+    const remember = () => rememberFix(track)
     if (ask.kind === 'sound') {
       remember()
       if (ask.what === 'level') update((current) => updateTrack(current, track.id, { volume: Math.max(-36, Math.min(12, track.volume + (ask.up ? 3 : -3))) }))
@@ -2024,7 +2046,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       setBusy(undefined)
     }
     say(`Done: ${did.join(', ')}. Your original recording is safe.`, true)
-  }, [analyzeSectionSound, suggestSound, polishMyChoruses, changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest])
+  }, [analyzeSectionSound, suggestSound, polishMyChoruses, changeTrack, changeWords, cleanTake, finishMyVocal, hearTake, listenTo, matchOriginal, redoLine, songNow, scoreTakes, setTune, songLines, undoTake, undoTakes.length, update, pickBest, goBackToOriginal, rememberFix])
   /** A vocal recorded somewhere else, lined up with the song when it's about as long, else at the playhead. */
   const addMyVocal = useCallback(async (audio: Blob, name: string) => {
     const track = voiceTrack(projectRef.current)
@@ -2564,26 +2586,27 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onSections={(sectionFx) => {
               const track = voiceTrack(projectRef.current)
               if (!track || busy || engineRef.current?.isRecording) return
-              setUndoTakes(list => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } }].slice(-20))
+              rememberFix(track)
               projectRef.current = updateTrack(projectRef.current, track.id, { sectionFx })
               setProject(projectRef.current)
             }}
             onSound={(changes) => {
               const track = voiceTrack(projectRef.current)
               if (!track?.chain || engineRef.current?.isRecording || busy) return
-              setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+              rememberFix(track)
               projectRef.current = updateChain(projectRef.current, track.id, changes)
               setProject(projectRef.current)
             }}
             onPolish={() => {
               const track = voiceTrack(projectRef.current)
               if (!track?.chain || !track.clips.length || engineRef.current?.isRecording || busy) return
-              setUndoTakes((list) => [...list, { ...takesNow(track), sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId } }].slice(-20))
+              rememberFix(track)
               projectRef.current = updateChain(projectRef.current, track.id, studioPolish(track.chain))
               setProject(projectRef.current)
               void handleVocal({ kind: 'finish', amount: 'tight' })
             }}
             onCompare={compare}
+            onOriginal={() => { void stop(); goBackToOriginal() }}
             onExport={(what) => void exportAudio(what)}
             onOtherSong={() => { void stop(); setSettingUp(true) }}
             onKey={(semitones) => void moveKey(semitones)}

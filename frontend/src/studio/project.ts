@@ -106,6 +106,8 @@ export interface Track {
   passes?: Pass[]
   /** One finished recording made from the picked lines (studio/finish). It plays while `on` and while the lines it was made from haven't changed. */
   finish?: { audioId: string; duration: number; amount: 'light' | 'medium' | 'tight' | 'singer'; on: boolean; key: string; said: string[] }
+  /** Your sound from before the first Finish or Fret fix, kept with the song so one button can bring it back after a reload. */
+  original?: OriginalSound
   /** Lines where you chose the take yourself (line → take id); the rest are picked for you. */
   picks?: Record<number, string>
   /** User-shortlisted take IDs per lyric line. All recordings remain available. */
@@ -282,6 +284,32 @@ export function updateTrack(project: StudioProject, trackId: string, changes: Pa
   // Only one track records at a time.
   if (changes.armed) tracks = tracks.map((track) => (track.id === trackId ? track : { ...track, armed: false, monitor: false }))
   return touch({ ...project, tracks })
+}
+
+/** The parts of a vocal track that Finish and Fret's fixes change. The takes are never among them. */
+export type SoundSnapshot = Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId' | 'sectionFx'>
+export type OriginalSound = SoundSnapshot & { savedAt: number }
+export const soundOf = (track: Track): SoundSnapshot => ({ chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx })
+
+/** Keeps the track's sound as it is now, unless an older one is kept already: call it just before a fix changes the sound. */
+export function keepOriginal(project: StudioProject, trackId: string, now = Date.now()): StudioProject {
+  const track = project.tracks.find((candidate) => candidate.id === trackId)
+  if (!track || track.original) return project
+  return updateTrack(project, trackId, { original: { ...soundOf(track), savedAt: now } })
+}
+
+const sameSound = (a: SoundSnapshot, b: SoundSnapshot) => JSON.stringify([a.chain, a.tune, a.volume, a.presetId, a.sectionFx]) === JSON.stringify([b.chain, b.tune, b.volume, b.presetId, b.sectionFx])
+
+/** Whether "Back to my original" would change anything: a finished vocal that's playing, or a sound that's moved away from the kept one. */
+export const canGoBack = (track: Track) => Boolean((track.finish?.on && finishFits(track)) || (track.original && !sameSound(track.original, soundOf(track))))
+
+/** Your takes as you sang them, with the sound you had before any fixes. The finished vocal and the kept sound stay, so you can switch back or go back again. */
+export function backToOriginal(project: StudioProject, trackId: string): StudioProject {
+  const track = project.tracks.find((candidate) => candidate.id === trackId)
+  if (!track) return project
+  const { original, finish } = track
+  const sound: Partial<Track> = original ? { chain: original.chain, tune: original.tune, volume: original.volume, presetId: original.presetId, sectionFx: original.sectionFx } : {}
+  return updateTrack(project, trackId, { ...sound, mute: false, ...(finish ? { finish: { ...finish, on: false } } : {}) })
 }
 
 export function removeTrack(project: StudioProject, trackId: string): StudioProject {

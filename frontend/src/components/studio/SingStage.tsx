@@ -77,6 +77,8 @@ interface SingStageProps extends Pick<LineBoardProps, 'onSingOn' | 'onAddLead' |
   onPolish: () => void
   onSound: (changes: Partial<VocalChain>) => void
   onCompare: (which: Compare) => void
+  /** Your takes as you sang them, with the sound from before any fixes. */
+  onOriginal: () => void
   getPosition: () => number
   getPitch: () => number | undefined
   onTogglePlay: () => void
@@ -453,7 +455,7 @@ export function SingStage(props: SingStageProps) {
         )}
           {panel === 'chorus' && <ChorusClonePanel project={project} voice={voice} times={times} duration={duration} locked={recording || Boolean(busy)} onSeek={onSeek} canTrim={props.canTrimChorus} onPolish={props.onPolishChoruses} onAudition={props.onAuditionChorus} onApply={props.onCloneChorus} />}
           {panel === 'lyrics' && <FullLyrics text={project.lyrics?.text?.trim() ? project.lyrics.text : lines.map(line => line.text).join('\n')} />}
-          {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onPolish={props.onPolish} onAnalyzeSections={props.onAnalyzeSections} onCheckSound={props.onCheckSound} onSuggestSound={props.onSuggestSound} requestedSuggestion={props.requestedSuggestion} onSuggestionSeen={props.onSuggestionSeen} onSeek={onSeek} onSections={props.onSections} onSound={props.onSound} onCompare={props.onCompare} />}
+          {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onPolish={props.onPolish} onAnalyzeSections={props.onAnalyzeSections} onCheckSound={props.onCheckSound} onSuggestSound={props.onSuggestSound} requestedSuggestion={props.requestedSuggestion} onSuggestionSeen={props.onSuggestionSeen} onSeek={onSeek} onSections={props.onSections} onSound={props.onSound} onCompare={props.onCompare} onOriginal={props.onOriginal} />}
           {panel === 'lines' && lines.length > 0 && (
         <LineBoard project={project} lines={lines} times={times} duration={duration} current={focus?.from ?? shown} ask={lineAsk?.id} busy={Boolean(busy) || recording} editing={editing} onEdit={setEditing}
           only={focus} onShowAll={() => setFocus(undefined)}

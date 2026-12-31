@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAIN_DELAY, clipTiming, type Track, activeTake, addInstrumentalTrack, clipEnd, addTakes, addVocalTrack, applyPreset, armedTrack, audibleTrackIds, createProject, migrateProject, moveClip, projectDuration, removeTake, setGenre, updateChain, updateTrack, type Take } from './project'
+import { CHAIN_DELAY, clipTiming, type Track, activeTake, addInstrumentalTrack, clipEnd, addTakes, addVocalTrack, applyPreset, armedTrack, audibleTrackIds, createProject, migrateProject, moveClip, projectDuration, removeTake, setGenre, updateChain, updateTrack, type Take, keepOriginal, backToOriginal, canGoBack, clipsKey } from './project'
 
 const take = (id: string, duration = 4): Take => ({ id, audioId: `audio-${id}`, duration, name: id, createdAt: 0 })
 
@@ -68,6 +68,31 @@ describe('studio project', () => {
     expect([...audibleTrackIds(project)]).toEqual([lead.id])
     project = updateTrack(project, double.id, { solo: true })
     expect([...audibleTrackIds(project)]).toEqual([double.id])
+  })
+
+  it('keeps your sound from before the first fix and brings it back', () => {
+    let project = createProject('punk')
+    const id = project.tracks[0].id
+    project = addTakes(project, id, 0, [take('a', 10)])
+    const before = project.tracks[0]
+    expect(canGoBack(before)).toBe(false)
+    project = keepOriginal(project, id, 1)
+    project = updateTrack(updateChain(project, id, { reverbMix: 0.9, deess: 0.8 }), id, { volume: 0 })
+    // A second fix doesn't move what was kept.
+    project = updateChain(keepOriginal(project, id, 2), id, { reverbMix: 0.5 })
+    const key = clipsKey(project.tracks[0].clips)
+    project = updateTrack(project, id, { finish: { audioId: 'f', duration: 10, amount: 'singer', on: true, key, said: [] } })
+    expect(project.tracks[0].original?.savedAt).toBe(1)
+    expect(canGoBack(project.tracks[0])).toBe(true)
+    project = backToOriginal(project, id)
+    const after = project.tracks[0]
+    expect(after.chain).toEqual(before.chain)
+    expect(after.volume).toBe(before.volume)
+    expect(after.presetId).toBe(before.presetId)
+    expect(after.finish?.on).toBe(false)
+    expect(after.finish?.audioId).toBe('f')
+    expect(after.clips).toEqual(before.clips)
+    expect(canGoBack(after)).toBe(false)
   })
 
   it('marks edited chains as custom and keeps them on genre changes', () => {
