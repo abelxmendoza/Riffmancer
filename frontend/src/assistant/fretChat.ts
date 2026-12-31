@@ -53,7 +53,7 @@ export interface FretMessage {
   peek?: boolean
   /** Set once an action was used, so the buttons show what happened. */
   done?: string
-  /** The song or page this was said about (see assistant/screen.ts). Other songs' chats fold away. */
+  /** The chat this belongs to: a song's, or "no song yet" (see assistant/screen.ts). Other chats fold away. */
   scope?: string
 }
 
@@ -94,10 +94,20 @@ export function newMessageId(): number {
   return nextId
 }
 
-/** The song or page on screen now. New messages are stamped with it. */
+/** The chat on screen now (a song's, or "no song yet"). New messages are stamped with it. */
 let activeScope = ''
 export const getChatScope = () => activeScope
-export function setChatScope(scope: string) {
+const NAMES_KEY = 'riffmancer.fret.chats'
+/** Each chat's name, so earlier chats can say which song they were about. */
+let chatNames: Record<string, string> = (() => {
+  try { const parsed: unknown = JSON.parse(window.localStorage.getItem(NAMES_KEY) ?? '{}'); return parsed && typeof parsed === 'object' ? parsed as Record<string, string> : {} } catch { return {} }
+})()
+export const chatName = (scope: string | undefined) => (scope && chatNames[scope]) || 'Older chat'
+export function setChatScope(scope: string, name?: string) {
+  if (name && chatNames[scope] !== name) {
+    chatNames = { ...chatNames, [scope]: name }
+    try { window.localStorage.setItem(NAMES_KEY, JSON.stringify(chatNames)) } catch { /* storage blocked */ }
+  }
   if (scope === activeScope) return
   activeScope = scope
   listeners.forEach((listener) => listener())

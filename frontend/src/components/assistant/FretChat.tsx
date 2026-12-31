@@ -3,12 +3,12 @@ import { createPortal } from 'react-dom'
 import { instrumentTabFor, openInstrument } from '../instruments/instrumentTab'
 import { dispatchJam } from '../../jam/bus'
 import { jamReplyText, parseJamAsk } from '../../jam/words'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { applyThemeRequest } from '../../theme/store'
 import { ASK_FRET_EVENT, startFretRecording, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, dispatchPractice, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT, subscribeStudioStatus, type StudioAction } from '../../assistant/bus'
 import { chipsFor, normalize, respond, type Mood } from '../../assistant/engine'
-import { addBot, addUser, clearMessages, historyForLive, markDone, resolveMessage, setChatScope, splitByScope, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
-import { describeScreen, type Screen } from '../../assistant/screen'
+import { addBot, addUser, chatName, clearMessages, historyForLive, markDone, resolveMessage, setChatScope, splitByScope, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
+import { describeScreen, NO_SONG, type Screen } from '../../assistant/screen'
 import { buttonForStudio, getHands, setHands } from '../../assistant/hands'
 import { fretGoes, getGuest } from '../../agent/guest'
 import { isLyricAsk } from '../../lyrics/fretLyrics'
@@ -210,14 +210,14 @@ function runAction(id: number, action: MessageAction, ask: (text: string, again?
   runLyricAction(id, action, ask)
 }
 
-interface Earlier { count: number; open: boolean; toggle: () => void }
+interface Earlier { count: number; open: boolean; toggle: () => void; scope: string }
 
 function Messages({ messages, emptyHint, listRef, onAction, earlier }: { messages: FretMessage[]; emptyHint: string; listRef: React.RefObject<HTMLDivElement | null>; onAction: (id: number, action: MessageAction) => void; earlier?: Earlier }) {
   return (
     <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4 select-text" aria-live="polite">
       {earlier && earlier.count > 0 && (
         <button type="button" onClick={earlier.toggle} aria-expanded={earlier.open} data-testid="fret-earlier" className="mx-auto block rounded-full border border-foreground/15 px-3 py-1 text-[11px] font-bold text-foreground/55 hover:border-foreground/40 hover:text-foreground">
-          {earlier.open ? 'Hide chats about other songs and pages ▴' : `Earlier chats about other songs and pages (${earlier.count}) ▾`}
+          {earlier.open ? 'Hide other chats ▴' : `Other chats: other songs, or before a song (${earlier.count}) ▾`}
         </button>
       )}
       {messages.length > 0 && <div className="sticky top-0 z-10 flex justify-end bg-background/95 py-1">
@@ -229,7 +229,12 @@ function Messages({ messages, emptyHint, listRef, onAction, earlier }: { message
           <p className="max-w-[85%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 text-foreground/85">{emptyHint}</p>
         </div>
       )}
-      {messages.map((message) => message.from === 'user' ? (
+      {messages.map((message, index) => (
+        <Fragment key={message.id}>
+        {earlier?.open && message.scope !== messages[index - 1]?.scope && (
+          <p data-testid="fret-chat-divider" className="flex items-center gap-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-foreground/45"><span className="h-px flex-1 bg-foreground/10" />{message.scope === earlier.scope ? `Now: ${chatName(message.scope)}` : `Chat: ${chatName(message.scope)}`}<span className="h-px flex-1 bg-foreground/10" /></p>
+        )}
+        {message.from === 'user' ? (
         <div key={message.id} className="flex flex-col items-end gap-1">
           <p className="max-w-[85%] select-text whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary px-3 py-2 text-sm font-semibold leading-6 text-background">{message.text}</p>
           <ChatCopy text={messageCopyText(message)} label="Copy your message" />
@@ -256,6 +261,8 @@ function Messages({ messages, emptyHint, listRef, onAction, earlier }: { message
             {!message.pending && <div className="mt-2"><ChatCopy text={messageCopyText(message)} label="Copy response" /></div>}
           </div>
         </div>
+      )}
+        </Fragment>
       ))}
     </div>
   )
@@ -288,7 +295,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     const timer = window.setInterval(look, 700)
     return () => window.clearInterval(timer)
   }, [route])
-  useLayoutEffect(() => setChatScope(screen.scope), [screen.scope])
+  useLayoutEffect(() => setChatScope(screen.scope, screen.chat), [screen.scope, screen.chat])
   const [showEarlier, setShowEarlier] = useState(false)
   // Whether Fret may press buttons, read again whenever the messages change (the answer is a message button).
   const [handsNow, setHandsNow] = useState(getHands)
@@ -296,7 +303,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   useEffect(() => setShowEarlier(false), [screen.scope])
   const { here, earlier } = splitByScope(messages, screen.scope)
   const shownMessages = showEarlier ? messages : here
-  const earlierRow: Earlier = { count: earlier.length, open: showEarlier, toggle: () => setShowEarlier((value) => !value) }
+  const earlierRow: Earlier = { count: earlier.length, open: showEarlier, toggle: () => setShowEarlier((value) => !value), scope: screen.scope }
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -550,13 +557,14 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         <p className="font-display text-sm font-black uppercase tracking-wider text-foreground">{ASSISTANT_NAME}</p>
         <p className="truncate text-[11px] text-foreground/50">{page?.subtitle ?? (live === 'live' ? 'Live AI on · understands anything you ask' : 'Built-in brain · follows set rules')}</p>
         <p data-testid="fret-sees" title="What Fret can see right now. “This line” and “here” mean this." className="truncate text-[11px] font-semibold text-foreground/70"><span aria-hidden>👁 </span>Sees: {screen.label}</p>
+        <p data-testid="fret-chat-name" className="truncate text-[11px] text-foreground/50">Chat: {screen.chat}</p>
       </div>
       {handsNow && <button type="button" data-testid="fret-hands" onClick={() => { const next = handsNow === 'yes' ? 'show' : undefined; setHands(next); setHandsNow(next) }} title="Whether Fret presses buttons for you. Click to change." className="rounded-full px-3 py-1.5 text-[11px] font-bold text-foreground/55 hover:bg-foreground/5 hover:text-foreground">{handsNow === 'yes' ? '🖐 Uses the app' : '👉 Points only'}</button>}
       {here.length > 0 && <button type="button" onClick={clearMessages} className="rounded-full px-3 py-1.5 text-[11px] font-bold text-foreground/55 hover:bg-foreground/5 hover:text-foreground">New chat</button>}
       {<button type="button" aria-label="Collapse chat" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-foreground/60 hover:bg-foreground/5 hover:text-foreground">▾</button>}
     </header>
   )
-  const emptyHint = (earlier.length && !here.length ? 'New song or page, new chat. I can see what’s on your screen, so “this line” and “here” mean what you’re looking at. ' : '') + (page?.emptyHint ?? (singing ? 'I’m listening. Record a line and I’ll tell you about the level, noise, timing and pitch, then clean up what you want.' : GREETING))
+  const emptyHint = (earlier.length && !here.length ? (screen.scope === NO_SONG ? 'This chat is for before a song is open. Each song gets its own chat once you open it. ' : `This chat is just for ${screen.chat}. I can see your screen, so “this line” and “here” mean what you’re looking at. `) : '') + (page?.emptyHint ?? (singing ? 'I’m listening. Record a line and I’ll tell you about the level, noise, timing and pitch, then clean up what you want.' : GREETING))
   // What Fret just said about your voice, shown over the bar without covering the words.
   const latest = messages.at(-1)
   const peek = singing && !open && !studio.recording && !studio.playing && latest?.peek && latest.id > since.current && latest.id !== hidden ? latest : undefined

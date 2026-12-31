@@ -7,13 +7,18 @@ import { readScreenNote, readStudioView, type ScreenNote, type StudioView } from
  * looking at, and a chat stays with the song it's about.
  */
 export interface Screen {
-  /** Messages are kept per scope: one song, or one page. */
+  /** Messages are kept per chat: one for each song, and one for when no song is open. */
   scope: string
+  /** The chat's name: the song's, or "No song yet". */
+  chat: string
   /** Short, for the line above the chat: "Sing · Night Drive · Finish". */
   label: string
   /** The details, for an AI model. */
   context: Record<string, unknown>
 }
+
+/** The one chat for everything before a song is open, on any page. */
+export const NO_SONG = 'no-song'
 
 const PAGE_NAMES: Partial<Record<Route, string>> = {
   home: 'Home', create: 'Make', riff: 'Riff Lab', studio: 'Studio', player: 'Player', live: 'Live', workstation: 'Keys',
@@ -23,7 +28,7 @@ const PAGE_NAMES: Partial<Record<Route, string>> = {
 export function describeScreen(route: Route, view: StudioView | undefined = readStudioView(), note: ScreenNote = readScreenNote()): Screen {
   const page = PAGE_NAMES[route] ?? route
   if (route !== 'studio' || !view?.song || view.settingUp) {
-    return { scope: route === 'studio' ? 'studio' : `page:${route}`, label: route === 'studio' ? 'Studio · no song open' : page, context: { page } }
+    return { scope: NO_SONG, chat: 'No song yet', label: route === 'studio' ? 'Studio · no song open' : page, context: { page, song: 'none open yet' } }
   }
   const mode = view.mode === 'full' ? 'Full Studio' : 'Sing'
   const at = view.position ?? 0
@@ -47,5 +52,5 @@ export function describeScreen(route: Route, view: StudioView | undefined = read
     ...(groups.size && { track_groups: Object.fromEntries(groups) }),
     ...(view.busy && { working_on: view.busy }),
   }
-  return { scope: `song:${view.projectId ?? view.song}`, label, context }
+  return { scope: `song:${view.projectId ?? view.song}`, chat: view.song, label, context }
 }

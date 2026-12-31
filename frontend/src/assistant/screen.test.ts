@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { describeScreen } from './screen'
-import { addBot, addUser, clearMessages, getMessages, historyForLive, setChatScope, setMessages, splitByScope } from './fretChat'
+import { addBot, addUser, chatName, clearMessages, getMessages, historyForLive, setChatScope, setMessages, splitByScope } from './fretChat'
 import { buttonForStudio, buttonForVocal } from './hands'
 import type { StudioView } from './bus'
 
@@ -23,13 +23,20 @@ describe('what Fret sees', () => {
     expect(full.label).toBe('Full Studio · Test Song')
     expect(full.context).not.toHaveProperty('line_card_open')
   })
-  it('keeps one chat per page when no song is open', () => {
-    expect(describeScreen('create', undefined, {})).toMatchObject({ scope: 'page:create', label: 'Make' })
-    expect(describeScreen('studio', { ...view, settingUp: true }, {}).scope).toBe('studio')
+  it('keeps one "no song yet" chat on every page until a song is open', () => {
+    expect(describeScreen('create', undefined, {})).toMatchObject({ scope: 'no-song', chat: 'No song yet', label: 'Make' })
+    expect(describeScreen('studio', { ...view, settingUp: true }, {})).toMatchObject({ scope: 'no-song', chat: 'No song yet' })
+    expect(describeScreen('studio', view, {})).toMatchObject({ scope: 'song:p1', chat: 'Test Song' })
   })
 })
 
 describe('a chat per song', () => {
+  it('remembers each chat’s name', () => {
+    setChatScope('song:z', 'Night Drive')
+    expect(chatName('song:z')).toBe('Night Drive')
+    expect(chatName(undefined)).toBe('Older chat')
+  })
+
   afterEach(() => { setMessages([]); setChatScope('') })
 
   it('stamps messages with the song on screen, and sends only those to the AI', () => {
