@@ -21,7 +21,8 @@ import { barBeat, clock, estimateLatencyMs, secondsPerBar } from '../../studio/t
 import { UploadIcon } from '../Icons'
 import { Panel, Slider, Toggle } from '../beatmaker/Slider'
 import { SongBar } from './SongBar'
-import { bandStems, mixedBand, stemName, swapInStems } from '../../studio/splitBand'
+import { bandStems, matchLevel, mixedBand, stemFiles, stemName, swapInStems } from '../../studio/splitBand'
+import { partOf } from '../../rehearse/parts'
 import { FxPanel, MasterPanel } from './FxPanel'
 import { Timeline } from './Timeline'
 import type { ClipAction } from './ClipMenu'
@@ -579,21 +580,25 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     const current = projectRef.current, band = mixedBand(current)
     if (!band || engineRef.current?.isRecording) return
     setError(undefined)
+    // The stems come in the song's own key; a moved song would need them moved and their originals kept.
+    if (current.sing?.key) { if (!auto) setError('Put the song back in its original key first (Settings → Key), then split the band.'); return }
     setBusy('Finding the stems from Suno…')
     try {
       if (added?.length) await saveSources(current.id, added)
-      const sources = added?.length ? added : await findSources(current)
+      const sources = stemFiles(added?.length ? added : await findSources(current))
       const { openSources } = await import('../../studio/pack')
-      const opened = await openSources(sources)
-      const key = current.sing?.key
-      const stems = bandStems(key ? (await import('../../studio/keyAudio')).movedEntries(opened, key) : opened)
+      const stems = bandStems(await openSources(sources))
       if (!stems.length) { setBusy(undefined); if (!auto) setSplitNeedsFiles(true); return }
       if (current.tracks.length + stems.length > MAX_TRACKS) { setBusy(undefined); if (!auto) setError(`That's ${stems.length} stems, and the Studio holds ${MAX_TRACKS} tracks. Delete a track or two first.`); return }
       const files: { name: string; blob: Blob }[] = []
       for (const stem of stems) files.push({ name: `${stemName(stem.name)}.wav`, blob: await stem.read() })
       const ids = await importFiles(files)
       if (ids.length !== stems.length) return
-      const next = swapInStems(projectRef.current, band.id, ids)
+      // Setup may have turned the mixed band down to keep it from clipping; the stems match its level.
+      const bandBuffer = buffers.current.get(activeTake(band.clips[0]).audioId)
+      const stemBuffers = ids.map((id) => projectRef.current.tracks.find((track) => track.id === id)?.clips[0]).map((clip) => clip && buffers.current.get(activeTake(clip).audioId)).filter((buffer): buffer is AudioBuffer => Boolean(buffer))
+      const trim = bandBuffer && stemBuffers.length === ids.length ? matchLevel(bandBuffer.getChannelData(0), stemBuffers.map((buffer) => buffer.getChannelData(0))) : 0
+      const next = swapInStems(projectRef.current, band.id, ids, trim)
       projectRef.current = next
       setProject(next)
       void saveProject(next).catch(() => undefined)
@@ -1030,7 +1035,10 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       else {
         const { moveBand, moveBuffer, wavOf } = await import('../../studio/keyAudio')
         const files = await findSources(projectRef.current)
-        for (const [index, { plain, voice }] of takes.entries()) {
+        for (const [index, { plain, voice, trackId }] of takes.entries()) {
+          // A drums track of its own has no key: it stays as it is.
+          const name = projectRef.current.tracks.find((track) => track.id === trackId)?.name ?? ''
+          if (!voice && partOf(`${name}.wav`)?.kind === 'drums') { addBuffer(plain, await plainOf(plain)); made.set(plain, plain); continue }
           const step = (fraction: number) => { if (projectRef.current.id === session) setBusy(`Moving the song to the new key… ${Math.round(((index + fraction) / takes.length) * 100)}%`) }
           step(0)
           const buffer = await plainOf(plain)
@@ -2303,7 +2311,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         } }] : []),
         ...file(project.tracks.find((track) => track.id === sing.guideId), 'Lead Vocals', 'lead'),
         ...file(project.tracks.find((track) => track.id === sing.backingId), 'Backing Vocals', 'backing'),
-        ...file(project.tracks.find((track) => track.kind !== 'vocal' && track.clips.length), 'Band', 'band'),
+        // The band may be one mixed track or a track per stem: the check hears all of it.
+        ...project.tracks.filter((track) => track.kind !== 'vocal' && track.id !== sing.guideId && track.id !== sing.backingId).flatMap((track, index, band) => file(track, band.length === 1 ? 'Band' : track.name, 'band')),
       ],
     }
   }

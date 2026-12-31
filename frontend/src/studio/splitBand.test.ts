@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addInstrumentalTrack, createProject, updateTrack } from './project'
-import { bandStems, mixedBand, stemName, swapInStems } from './splitBand'
+import { bandStems, matchLevel, mixedBand, stemFiles, stemName, swapInStems } from './splitBand'
 
 const entry = (name: string) => ({ name, read: async () => new Blob() })
 
@@ -32,5 +32,17 @@ describe('splitting the band', () => {
     expect(names).toEqual(['Drums', 'Bass', 'AI singer (guide)'])
     expect(next.tracks.filter((track) => ids.includes(track.id)).every((track) => track.volume === -4)).toBe(true)
     expect(mixedBand(next)).toBeUndefined()
+  })
+
+  it('skips a loose finished song but keeps zips and named stems', () => {
+    const files = ['Night Bus.wav', 'Night Bus Stems.zip', 'Night Bus (Drums).wav'].map((name) => new File([], name))
+    expect(stemFiles(files).map((file) => file.name)).toEqual(['Night Bus Stems.zip', 'Night Bus (Drums).wav'])
+  })
+
+  it('matches the stems to a band that setup turned down', () => {
+    const stem = Float32Array.from({ length: 800 }, (_, i) => Math.sin(i / 5) * 0.6)
+    const band = stem.map((value) => value * 2 * 0.5)
+    expect(matchLevel(band, [stem, stem])).toBe(-6)
+    expect(matchLevel(stem.map((value) => value * 2), [stem, stem])).toBe(0)
   })
 })
