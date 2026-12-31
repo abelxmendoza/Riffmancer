@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { accountsOn, supabase } from './client'
 import { forgetInAccount, syncAccount, type SyncResult } from './cloud'
+import { folderAccess, foldersWork, forgetFolder, forgetInFolder, pickFolder, savedFolder, syncFolder } from './folder'
 import { DELETED_EVENT, SAVED_SONGS_EVENT } from '../song/savedSongs'
 import { SONGS_EVENT } from '../studio/storage'
 
@@ -10,18 +11,37 @@ export interface AccountSnapshot {
   session?: Session
   syncing: boolean
   lastSync?: { at: number; result?: SyncResult; error?: string }
+  /** Your songs folder on this computer. */
+  folder: {
+    works: boolean
+    name?: string
+    /** 'prompt': the browser wants a click before Riffmancer can use the folder again. */
+    access?: PermissionState
+    syncing: boolean
+    last?: { at: number; result?: SyncResult; error?: string }
+  }
 }
 
 /** One account state for the whole app, so the nav, the account page and the sync agree. */
-let state: AccountSnapshot = { on: accountsOn(), syncing: false }
+let state: AccountSnapshot = { on: accountsOn(), syncing: false, folder: { works: foldersWork(), syncing: false } }
+const setFolder = (change: Partial<AccountSnapshot['folder']>) => setState({ folder: { ...state.folder, ...change } })
+let folderHandle: FileSystemDirectoryHandle | undefined
 const listeners = new Set<() => void>()
 const setState = (change: Partial<AccountSnapshot>) => { state = { ...state, ...change }; for (const listener of listeners) listener() }
 let started = false
 
 function start() {
-  const db = supabase()
-  if (!db || started) return
+  if (started) return
   started = true
+  void savedFolder().then(async (handle) => {
+    if (!handle) return
+    folderHandle = handle
+    const access = await folderAccess(handle).catch(() => 'prompt' as PermissionState)
+    setFolder({ name: handle.name, access })
+    if (access === 'granted') void syncFolderNow()
+  })
+  const db = supabase()
+  if (!db) return
   void db.auth.getSession().then(({ data }) => setState({ session: data.session ?? undefined }))
   db.auth.onAuthStateChange((event, session) => {
     setState({ session: session ?? undefined, ...(session ? {} : { lastSync: undefined }) })
@@ -51,6 +71,40 @@ export async function syncNow(): Promise<void> {
   }
 }
 
+/** Copies songs between this browser and your songs folder now. */
+export async function syncFolderNow(): Promise<void> {
+  if (!folderHandle || state.folder.syncing || state.folder.access !== 'granted') return
+  setFolder({ syncing: true })
+  try {
+    const result = await syncFolder(folderHandle)
+    setFolder({ syncing: false, last: { at: Date.now(), result } })
+  } catch (reason) {
+    const lost = reason instanceof DOMException && (reason.name === 'NotAllowedError' || reason.name === 'SecurityError')
+    setFolder({ syncing: false, ...(lost ? { access: 'prompt' as PermissionState } : {}), last: { at: Date.now(), error: lost ? 'Riffmancer needs your OK to use the folder again.' : reason instanceof Error ? reason.message : String(reason) } })
+  }
+}
+
+export const folder = {
+  /** Pick (or change) the folder. Needs a click. */
+  choose: async () => {
+    folderHandle = await pickFolder()
+    setFolder({ name: folderHandle.name, access: 'granted', last: undefined })
+    await syncFolderNow()
+  },
+  /** Let the site use the folder again after a restart. Needs a click. */
+  reconnect: async () => {
+    if (!folderHandle) return
+    setFolder({ access: await folderAccess(folderHandle, true) })
+    await syncFolderNow()
+  },
+  /** Stop saving to the folder. The files stay where they are. */
+  stop: async () => {
+    await forgetFolder()
+    folderHandle = undefined
+    setFolder({ name: undefined, access: undefined, last: undefined })
+  },
+}
+
 /** Where a confirmation or sign-in link brings you back to. */
 const returnTo = () => `${window.location.origin}/`
 const need = () => { const db = supabase(); if (!db) throw new Error('Accounts aren’t switched on for this site yet.'); return db }
@@ -71,25 +125,29 @@ export const account = {
 }
 
 /**
- * Runs once in the app shell: while you're signed in, your songs go to your account a few seconds
+ * Runs once in the app shell: while you're signed in (or have a songs folder), your songs go there a few seconds
  * after you save them, every couple of minutes, and when you leave the page. Deleting a song deletes
- * it from your account too.
+ * it there too.
  */
 export function useAccountSync() {
-  const { session } = useAccount()
+  const { session, folder: kept } = useAccount()
   const userId = session?.user.id
+  const folderReady = kept.access === 'granted'
   useEffect(() => {
-    if (!userId) return
-    void syncNow()
+    if (!userId && !folderReady) return
+    const all = () => { if (userId) void syncNow(); if (folderReady) void syncFolderNow() }
+    all()
     let timer: number | undefined
-    const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void syncNow(), 4000) }
+    const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(all, 4000) }
     const onDeleted = (event: Event) => {
-      const db = supabase()
       const detail = (event as CustomEvent<{ kind: 'song' | 'studio'; id: string }>).detail
-      if (db && detail) void forgetInAccount(db, userId, detail.kind, detail.id).catch(() => undefined)
+      if (!detail) return
+      const db = supabase()
+      if (db && userId) void forgetInAccount(db, userId, detail.kind, detail.id).catch(() => undefined)
+      if (folderReady && folderHandle) void forgetInFolder(folderHandle, detail.kind, detail.id).catch(() => undefined)
     }
-    const onHide = () => { if (document.visibilityState === 'hidden') void syncNow() }
-    const every = window.setInterval(() => void syncNow(), 120_000)
+    const onHide = () => { if (document.visibilityState === 'hidden') all() }
+    const every = window.setInterval(all, 120_000)
     window.addEventListener(SAVED_SONGS_EVENT, soon)
     window.addEventListener(SONGS_EVENT, soon)
     window.addEventListener(DELETED_EVENT, onDeleted)
@@ -102,5 +160,5 @@ export function useAccountSync() {
       window.removeEventListener(DELETED_EVENT, onDeleted)
       document.removeEventListener('visibilitychange', onHide)
     }
-  }, [userId])
+  }, [userId, folderReady])
 }

@@ -8,6 +8,7 @@ import { AppUpdates } from './AppUpdates'
 import { openAddAudio } from './audio/addAudioBus'
 import { ThemeChoices, ThemePicker } from './ThemePicker'
 import { AccountButton } from './account/AccountButton'
+import { FolderNudge } from './account/FolderCard'
 
 export function NavBar({ route }: { route: Route }) {
   const [open, setOpen] = useState(false)
@@ -53,6 +54,7 @@ export function NavBar({ route }: { route: Route }) {
           Beta
         </a>
         <AppUpdates />
+        <FolderNudge />
         <div className="hidden items-center gap-1 rounded-full border border-foreground/10 bg-surface p-1 lg:flex">
           {NAV_GROUPS.map((group) => link(group))}
         </div>

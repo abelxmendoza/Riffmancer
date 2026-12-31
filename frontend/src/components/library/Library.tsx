@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { recordingsIn, SFX_PRESETS, type SampleItem, type SfxPreset } from '../../library/catalog'
 import { SongShelf } from './SongShelf'
 import { useAccount } from '../../account/useAccount'
+import { FolderCard } from '../account/FolderCard'
 import { hrefFor } from '../../lib/route'
 import { newId, type StudioProject } from '../../studio/project'
 import { listSavedSongs, mergeSavedSongs, openSavedSong, readSongFile, removeSavedSong, SAVED_SONGS_EVENT, songFile, type SavedSong } from '../../song/savedSongs'
@@ -16,7 +17,7 @@ import {
  * imported samples. Kept in this browser (IndexedDB); songs also go to your account when signed in.
  */
 export function Library() {
-  const { on: accounts, session } = useAccount()
+  const { on: accounts, session, folder: kept } = useAccount()
   const signedIn = Boolean(session)
   const [current, setCurrent] = useState<StudioProject>()
   const [room, setRoom] = useState('')
@@ -127,13 +128,17 @@ export function Library() {
       <header>
         <h1 className="text-3xl font-black">Library</h1>
         <p className="mt-1 max-w-2xl text-sm text-foreground/60">
-          {signedIn
+          {kept.name && !signedIn
+            ? <>Everything you’ve made, saved in this browser and in your songs folder “{kept.name}” on this computer.</>
+            : signedIn
             ? <>Everything you’ve made. Your songs and Studio songs are also saved to your account, so they follow you to other devices. Samples stay in this browser.</>
             : <>Everything you’ve made, saved in this browser only. Clearing this site’s data deletes it, so export what matters{accounts ? <>, or <a href={hrefFor('account')} className="font-bold text-primary underline">sign in</a> to keep your songs in your account</> : null}.</>}
         </p>
       </header>
       {notice && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{notice}</div>}
       {error && <div role="alert" className="rounded-2xl border border-red-500/20 bg-red-500/10 px-5 py-3 text-sm text-red-200">{error}</div>}
+
+      <FolderCard />
 
       <section aria-label="Your songs" className="rounded-3xl border border-foreground/10 bg-surface p-6">
         <h2 className="text-2xl font-black">Your songs</h2>
