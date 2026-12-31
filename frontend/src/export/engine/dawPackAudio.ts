@@ -9,7 +9,7 @@ import { totalBars, type SongSpec } from '../../song/spec'
 import { projectDuration, type StudioProject } from '../../studio/project'
 import { renderProject } from '../../studio/engine/mixdown'
 import {
-  assembleDawPack, buildMidiFile, dawPackReadme, safeFileName, songGenreMeta,
+  addAudacityFiles, assembleDawPack, buildMidiFile, dawPackReadme, safeFileName, songGenreMeta,
   songKeyLabel, songMidiTracks, songSectionsMeta, SONG_PART_LABELS, type SongPart,
 } from '../dawPack'
 
@@ -104,6 +104,8 @@ export async function exportSongDawPack(
   const songLyrics = songLyricsText(song)
   if (songLyrics) files['lyrics.txt'] = `${song.title} — lyrics\n\n${songLyrics}\n`
   const { genreLabel, tuningLabel } = songGenreMeta(song)
+  const sections = songSectionsMeta(song)
+  addAudacityFiles(files, sections, song.bpm, 4)
   files['README.txt'] = dawPackReadme({
     title: song.title,
     bpm: song.bpm,
@@ -111,7 +113,7 @@ export async function exportSongDawPack(
     keyLabel: songKeyLabel(song),
     genreLabel,
     tuningLabel,
-    sections: songSectionsMeta(song),
+    sections,
     files: Object.keys(files).sort(),
     audioNote: `Mix is 44.1 kHz / 16-bit WAV; stems are 44.1 kHz / 32-bit float WAV, all the same length (song + ${TAIL}s tail).`,
     midiNote: 'One combined .mid with every part on its own track, plus one .mid per part. Drums are General MIDI mapped (channel 10). Swing is baked into note timing.',
@@ -156,6 +158,7 @@ export async function exportStudioDawPack(
   if (lyrics) files['lyrics.txt'] = `${project.name} — lyrics\n\n${lyrics}\n`
   let genreLabel = project.genre
   try { genreLabel = getGenre(project.genre).name } catch { /* keep the raw id */ }
+  addAudacityFiles(files, undefined, project.bpm, project.beatsPerBar)
   files['README.txt'] = dawPackReadme({
     title: project.name,
     bpm: project.bpm,
