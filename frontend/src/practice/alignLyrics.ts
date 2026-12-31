@@ -132,37 +132,48 @@ export function alignLinesToMyTakes(lines: readonly LineToTime[], times: readonl
     for (const piece of pieces) if (piece.to - piece.from > 0.05) used.push({ take, ...piece })
   }
   if (!used.length) return undefined
-  const from = Math.min(...used.map(span => span.from))
-  const to = Math.max(...used.map(span => span.to))
-  const mono = new Float32Array(Math.ceil((to - from) * rate))
-  for (const span of used) {
-    const first = Math.floor((span.from - from) * rate)
-    const last = Math.min(mono.length, Math.floor((span.to - from) * rate))
-    for (let i = first; i < last; i++) {
-      const source = Math.floor(((from + i / rate) - span.take.start) * span.take.rate)
-      mono[i] = span.take.channel[source] ?? 0
-    }
-  }
-  // The lines that fall where you sang. With no times yet, every line is placed in your singing.
   const known = times.slice(0, lines.length)
   const timed = known.some(time => typeof time === 'number')
-  let a = 0, b = lines.length - 1
-  if (timed) {
-    const inside = known.map((time, index) => (typeof time === 'number' && time >= from - 1.5 && time < to - 1 ? index : -1)).filter(index => index >= 0)
-    if (!inside.length) return undefined
-    a = inside[0]; b = inside[inside.length - 1]
+  // Parts of the song you sang straight through. Takes that touch join into one part.
+  used.sort((x, y) => x.from - y.from)
+  const regions: { from: number; to: number }[] = []
+  for (const span of used) {
+    const last = regions[regions.length - 1]
+    if (last && span.from - last.to < 1) last.to = Math.max(last.to, span.to)
+    else regions.push({ from: span.from, to: span.to })
   }
-  const found = alignLyricsToVoice(lines.slice(a, b + 1), [mono], rate)
-  if (!found) return undefined
+  // With no times yet, every line is placed in all of your singing.
+  if (!timed) regions.splice(0, regions.length, { from: regions[0].from, to: regions[regions.length - 1].to })
   const next = known.map((time, index) => time ?? (index ? undefined : 0)) as number[]
-  for (let i = 0; i < found.length; i++) next[a + i] = Math.round((found[i] + from) * 100) / 100
-  // Keep the lines in order where your singing meets the lines around it.
-  for (let i = a; i <= b; i++) {
-    const before = i ? next[i - 1] : undefined
-    if (typeof before === 'number' && next[i] < before + 0.3) next[i] = Math.round((before + 0.3) * 100) / 100
+  let moved = 0, claimed = -1
+  for (const region of regions) {
+    // The lines that fall inside this part. Lines in gaps you didn't sing keep their times.
+    let a = 0, b = lines.length - 1
+    if (timed) {
+      const inside = known.map((time, index) => (index > claimed && typeof time === 'number' && time >= region.from - 1.5 && time < region.to - 1 ? index : -1)).filter(index => index >= 0)
+      if (!inside.length) continue
+      a = inside[0]; b = inside[inside.length - 1]
+    }
+    const mono = new Float32Array(Math.ceil((region.to - region.from) * rate))
+    for (const span of used) {
+      if (span.to <= region.from || span.from >= region.to) continue
+      const first = Math.max(0, Math.floor((span.from - region.from) * rate))
+      const last = Math.min(mono.length, Math.floor((span.to - region.from) * rate))
+      for (let i = first; i < last; i++) {
+        const source = Math.floor(((region.from + i / rate) - span.take.start) * span.take.rate)
+        mono[i] = span.take.channel[source] ?? 0
+      }
+    }
+    const found = alignLyricsToVoice(lines.slice(a, b + 1), [mono], rate)
+    if (!found) continue
+    for (let i = 0; i < found.length; i++) next[a + i] = Math.round((found[i] + region.from) * 100) / 100
+    moved += b - a + 1
+    claimed = b
   }
-  for (let i = b + 1; i < next.length; i++) {
-    if (typeof next[i] === 'number' && next[i] < next[i - 1] + 0.3) next[i] = Math.round((next[i - 1] + 0.3) * 100) / 100
+  if (!moved) return undefined
+  // Keep every line in order where your singing meets the lines around it.
+  for (let i = 1; i < next.length; i++) {
+    if (typeof next[i] === 'number' && typeof next[i - 1] === 'number' && next[i] < next[i - 1] + 0.3) next[i] = Math.round((next[i - 1] + 0.3) * 100) / 100
   }
-  return { times: next, moved: b - a + 1 }
+  return { times: next, moved }
 }

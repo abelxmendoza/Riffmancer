@@ -49,6 +49,15 @@ describe('alignLinesToMyTakes', () => {
     const result = alignLinesToMyTakes(four, [], [{ start: 0, channel: long, rate }, { start: 5, channel: overlap, rate, only: 1 }])!
     expect(result.times.map(time => Math.round(time))).toEqual([2, 6, 10, 14])
   })
+  it('lines up separate takes on their own and leaves the gap between them alone', () => {
+    const early = stem([[1, 4]], 6)
+    const late = stem([[3, 5]], 6)
+    const result = alignLinesToMyTakes(four, [2, 12, 22, 32], [{ start: 0, channel: early, rate }, { start: 30, channel: late, rate }])!
+    expect(result.moved).toBe(2)
+    expect(result.times[0]).toBeCloseTo(1, 1)
+    expect(result.times.slice(1, 3)).toEqual([12, 22])
+    expect(result.times[3]).toBeCloseTo(33, 1)
+  })
   it('gives nothing without full takes', () => {
     expect(alignLinesToMyTakes(four, [], [])).toBeUndefined()
     expect(alignLinesToMyTakes(four, [], [{ start: 0, channel: stem([[1, 2]], 3), rate, only: 0 }])).toBeUndefined()

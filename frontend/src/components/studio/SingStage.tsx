@@ -289,13 +289,14 @@ export function SingStage(props: SingStageProps) {
 
   /** Lines the words up with the AI singer's voice, or with your own takes. */
   const alignNow = (mine = false) => {
+    // Your own takes are matched by loudness and pauses, not words, so the times stay marked as estimates.
     const run = mine ? props.onAlignMine : props.onAlign
     if (!run) return
     setAligning(true); setAlignNote('')
     const previous = { times: [...times], estimated: Boolean(project.sing?.timesEstimated) }
     void run().then(result => {
       if (!result || result.length !== lines.length) { setAlignNote(mine ? 'Could not line up with your singing. Try Tap along.' : 'Could not align the AI vocal. Try Tap along.'); return }
-      setBeforeAlign(previous); onTimes(result, false)
+      setBeforeAlign(previous); onTimes(result, mine)
       setAlignNote(mine
         ? 'Lined up with your singing. The lines you sang now start where you sang them. Play it back to check.'
         : 'Lined up with the AI singer. Play it with the AI singer up to check, and nudge any line that still drifts.')
