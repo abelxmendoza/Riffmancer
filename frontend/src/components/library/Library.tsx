@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { recordingsIn, SFX_PRESETS, type SampleItem, type SfxPreset } from '../../library/catalog'
 import { SongShelf } from './SongShelf'
+import { useAccount } from '../../account/useAccount'
+import { hrefFor } from '../../lib/route'
 import { newId, type StudioProject } from '../../studio/project'
-import { listSavedSongs, openSavedSong, removeSavedSong, SAVED_SONGS_EVENT, type SavedSong } from '../../song/savedSongs'
+import { listSavedSongs, mergeSavedSongs, openSavedSong, readSongFile, removeSavedSong, SAVED_SONGS_EVENT, songFile, type SavedSong } from '../../song/savedSongs'
 import { getGenre } from '../../beatmaker/genres'
 import { formatDuration } from '../../song/spec'
 import {
@@ -11,9 +13,11 @@ import {
 
 /**
  * Library: your projects, recordings, synthesized sound effects and your own
- * imported samples. Everything is local (IndexedDB); nothing uploads.
+ * imported samples. Kept in this browser (IndexedDB); songs also go to your account when signed in.
  */
 export function Library() {
+  const { on: accounts, session } = useAccount()
+  const signedIn = Boolean(session)
   const [current, setCurrent] = useState<StudioProject>()
   const [room, setRoom] = useState('')
   useEffect(() => { void navigator.storage?.estimate?.().then(({ usage = 0 }) => { if (usage > 5e6) setRoom(`Using ${usage > 1e9 ? `${(usage / 1e9).toFixed(1)} GB` : `${Math.round(usage / 1e6)} MB`} of this computer.`) }).catch(() => undefined) }, [])
@@ -27,6 +31,26 @@ export function Library() {
   const [notice, setNotice] = useState<string>()
   const [error, setError] = useState<string>()
   const fileInput = useRef<HTMLInputElement>(null)
+  const songPicker = useRef<HTMLInputElement>(null)
+  /** Create songs as files: a backup you keep, or a way to move a song to another computer. */
+  const saveCreateFile = (item: SavedSong) => {
+    const url = URL.createObjectURL(songFile(item))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${item.song.title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'song'}.riffsong`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+  const openCreateFile = async (file: File) => {
+    setError(undefined)
+    try {
+      const saved = readSongFile(await file.text())
+      mergeSavedSongs([saved])
+      setNotice(`"${saved.song.title}" is in the Library.`)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Couldn’t open that file.')
+    }
+  }
 
   const refresh = useCallback(async () => {
     const [project, samps] = await Promise.all([
@@ -103,7 +127,9 @@ export function Library() {
       <header>
         <h1 className="text-3xl font-black">Library</h1>
         <p className="mt-1 max-w-2xl text-sm text-foreground/60">
-          Everything you’ve made, saved in this browser only. Nothing is uploaded. Clearing this site’s data deletes it, so export what matters.
+          {signedIn
+            ? <>Everything you’ve made. Your songs and Studio songs are also saved to your account, so they follow you to other devices. Samples stay in this browser.</>
+            : <>Everything you’ve made, saved in this browser only. Clearing this site’s data deletes it, so export what matters{accounts ? <>, or <a href={hrefFor('account')} className="font-bold text-primary underline">sign in</a> to keep your songs in your account</> : null}.</>}
         </p>
       </header>
       {notice && <div role="status" className="rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary">{notice}</div>}
@@ -116,7 +142,11 @@ export function Library() {
       </section>
 
       <section aria-label="Made in Create" className="rounded-3xl border border-foreground/10 bg-surface p-5">
-        <h2 className="text-lg font-black">Made in Create</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-black">Made in Create</h2>
+          <button type="button" onClick={() => songPicker.current?.click()} className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-bold text-foreground/80 hover:border-primary hover:text-primary">Open a song file</button>
+          <input ref={songPicker} type="file" accept=".riffsong,application/json" hidden data-testid="create-song-file" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void openCreateFile(file) }} />
+        </div>
         {songs.length === 0 ? (
           <p className="mt-3 text-sm text-foreground/55">No saved songs yet. Make one in <a href="#/create" className="font-bold text-primary underline underline-offset-2">Create</a> and hit Save, or tell Fret "save the song".</p>
         ) : (
@@ -127,6 +157,7 @@ export function Library() {
                 <p className="mt-1 text-xs text-foreground/50">{item.song.style ?? getGenre(item.song.genreId).name} · {item.song.bpm} BPM · {formatDuration(item.song)} · {new Date(item.savedAt).toLocaleDateString()}</p>
                 <div className="mt-3 flex gap-2">
                   <a href="#/create" onClick={() => openSavedSong(item)} className="rounded-full border border-primary/50 px-3 py-1 text-xs font-bold text-primary hover:bg-primary hover:text-background">Open in Create</a>
+                  <button type="button" onClick={() => saveCreateFile(item)} className="rounded-full px-3 py-1 text-xs font-bold text-foreground/70 hover:bg-foreground/5 hover:text-primary">Save as a file<span className="sr-only">: {item.song.title}</span></button>
                   <button type="button" className="rounded-full px-3 py-1 text-xs font-bold text-foreground/45 hover:bg-red-500/15 hover:text-red-200"
                     onClick={() => { removeSavedSong(item.id); say(`"${item.song.title}" removed from the Library.`) }}>
                     Delete

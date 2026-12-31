@@ -3,8 +3,8 @@ import { audioIdsIn, migrateProject, type StudioProject } from './project'
 import type { SampleItem } from '../library/catalog'
 
 /**
- * Local-only storage for the Studio, in the browser's IndexedDB (via idb-keyval, Apache-2.0).
- * Nothing is uploaded. Imported files are stored exactly as imported; recorded takes are stored as
+ * Storage for the Studio, in the browser's IndexedDB (via idb-keyval, Apache-2.0). Nothing is
+ * uploaded from here; when you're signed in, account/cloud.ts copies kept songs to your account. Imported files are stored exactly as imported; recorded takes are stored as
  * raw samples.
  */
 export type StoredAudio =
@@ -67,6 +67,7 @@ export async function removeSong(id: string): Promise<void> {
   const current = await loadProject()
   if (current?.id === id) throw new Error('That song is open.')
   await deleteSnapshot(id)
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('riffmancer:deleted', { detail: { kind: 'studio', id } }))
   // Everything still kept is counted by pruneAudio itself; the open song has to be handed in.
   if (current) await pruneAudio(current)
   songsChanged()
