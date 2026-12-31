@@ -88,6 +88,7 @@ describe('DAW export pack', () => {
     const lof = audacityLof(['song-mix.wav', 'stems/02-bass.wav', 'stems/01-drums.wav', 'midi/all.mid', 'README.txt'])
     expect(lof).toBe('file "stems/01-drums.wav" offset 0\nfile "stems/02-bass.wav" offset 0\n')
     expect(audacityLof(['only-mix.wav'])).toBe('file "only-mix.wav" offset 0\n')
+    expect(audacityLof(['stems/00-all-vocals.wav', 'stems/01-lead-vocal.wav', 'stems/02-double.wav'])).toBe('file "stems/01-lead-vocal.wav" offset 0\nfile "stems/02-double.wav" offset 0\n')
   })
 
   it('Audacity labels put each section at its bar in seconds', () => {

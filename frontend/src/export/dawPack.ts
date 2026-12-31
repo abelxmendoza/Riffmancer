@@ -102,7 +102,8 @@ export const AUDACITY_LABELS = 'audacity-labels.txt'
  * as its own track. Paths are relative to the .lof, so it works wherever the zip is unpacked.
  */
 export function audacityLof(audioFiles: string[]): string {
-  const stems = audioFiles.filter((file) => file.startsWith('stems/') && file.endsWith('.wav')).sort()
+  // stems/00-all-vocals.wav repeats the vocal tracks already listed, so it stays out of the import.
+  const stems = audioFiles.filter((file) => file.startsWith('stems/') && file.endsWith('.wav') && !file.endsWith('/00-all-vocals.wav')).sort()
   const list = stems.length ? stems : audioFiles.filter((file) => file.endsWith('.wav')).sort()
   return list.map((file) => `file "${file.replace(/"/g, '')}" offset 0`).join('\n') + '\n'
 }
