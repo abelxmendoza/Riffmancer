@@ -548,6 +548,9 @@ export function addHarmonyTrack(project: StudioProject, harmony: import('./harmo
   return armOnly({ ...next, tracks: next.tracks.map((track) => (track.id === added.id ? { ...track, harmony } : track)) }, added.id)
 }
 
+/** Whether two versions of a session differ only in when they were saved. */
+export const sameSession = (a: StudioProject, b: StudioProject) => a === b || JSON.stringify({ ...a, updatedAt: 0 }) === JSON.stringify({ ...b, updatedAt: 0 })
+
 export function armedTrack(project: StudioProject): Track | undefined {
   return project.tracks.find((track) => track.armed && track.kind === 'vocal')
 }
