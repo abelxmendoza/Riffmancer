@@ -138,6 +138,10 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   const [undoTakes, setUndoTakes] = useState<(Pick<Track, 'clips' | 'passes' | 'picks'> & { trackId: string; /** Set when it was a choice of takes rather than a recording. */ picked?: boolean; /** Set for one of Fret's edits: the sound to put back. */ sound?: Pick<Track, 'chain' | 'tune' | 'volume' | 'presetId'> })[]>([])
   /** The line being sung again, so only it is replaced. */
   const onlyLine = useRef<number | undefined>(undefined)
+  /** A punch from a chosen spot: records from there even if a loop was left on. */
+  const punching = useRef(false)
+  /** True while that punch records, so the loop stays off when the song changes mid-take. */
+  const punchLive = useRef(false)
   const recordingMix = useRef<{ trackId: string; noLoop: boolean } | undefined>(undefined)
   /** Playing or recording just one line: stop here. Armed once the song is seen before it. */
   const stopAt = useRef<{ at: number; armed: boolean } | undefined>(undefined)
@@ -254,7 +258,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
 
   useEffect(() => {
     const mix = recordingMix.current
-    const source = mix?.noLoop ? { ...project, loop: { ...project.loop, on: false } } : project
+    const source = mix?.noLoop || punchLive.current ? { ...project, loop: { ...project.loop, on: false } } : project
     engineRef.current?.sync(mix ? updateTrack(source, mix.trackId, { mute: true }) : source)
   }, [project])
   useEffect(() => { followGenre(project.genre) }, [project.genre])
@@ -385,10 +389,13 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       const engine = await ensureEngine()
       restorePreview()
       // A line punch starts at the chosen point even if a loop was left on.
-      const loop = onlyLine.current === undefined && current.loop.on && current.loop.end > current.loop.start
+      const punch = punching.current
+      punching.current = false
+      punchLive.current = punch
+      const loop = onlyLine.current === undefined && !punch && current.loop.on && current.loop.end > current.loop.start
       recordStart.current = loop ? current.loop.start : playheadRef.current
       recordingMix.current = onlyLine.current !== undefined || freshRestart.current ? { trackId: track.id, noLoop: onlyLine.current !== undefined } : undefined
-      const source = recordingMix.current?.noLoop ? { ...current, loop: { ...current.loop, on: false } } : current
+      const source = recordingMix.current?.noLoop || punch ? { ...current, loop: { ...current.loop, on: false } } : current
       const recordingProject = recordingMix.current ? updateTrack(source, track.id, { mute: true }) : source
       await engine.record(recordingProject, playheadRef.current, deviceIdRef.current)
       setRecording(true)
@@ -398,6 +405,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       if (!devices.length) void navigator.mediaDevices?.enumerateDevices?.().then((list) => setDevices(list.filter((device) => device.kind === 'audioinput'))).catch(() => undefined)
     } catch (reason) {
       onlyLine.current = undefined
+      punchLive.current = false
       freshRestart.current = false
       recordingMix.current = undefined
       stopAt.current = undefined
@@ -448,6 +456,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       setNotice(takes.length > 1 ? `Saved ${takes.length} takes from the loop. Click the clip to pick the best one.` : `Saved ${takes[0].name}.`)
     } finally {
       onlyLine.current = undefined
+      punchLive.current = false
       freshRestart.current = false
       stopAt.current = undefined
       setBusy(undefined)
@@ -1314,6 +1323,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     if (engineRef.current?.isRecording) return
     seek(Math.max(0, from))
     onlyLine.current = undefined
+    punching.current = true
     stopAt.current = to !== undefined && to > from ? { at: to + 0.3, armed: false } : undefined
     void record()
   }, [record, seek])
