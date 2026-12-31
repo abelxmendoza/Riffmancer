@@ -22,6 +22,8 @@ interface TakeSpotProps {
   /** Punch in at `from`; punch out at `to` (stops by itself), or keep going when it's missing. */
   onRecord: (from: number, to?: number) => void
   onRedoLine: (line: number) => void
+  /** Plays the line as it is in the song now, then stops. */
+  onPlayLine?: (line: number) => void
   /** Not used here any more: tapping a take plays it and uses it. */
   onPreviewTake?: (line: number, takeId: string) => void
   onChooseTake: (line: number, takeId: string) => void
@@ -32,7 +34,7 @@ interface TakeSpotProps {
 const row = 'flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-foreground hover:bg-foreground/10 focus:bg-foreground/10 focus:outline-none disabled:opacity-40'
 
 /** Click a spot on your take in the song map: redo from there, or pick another take for that line. */
-export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecord, onRedoLine, onChooseTake, onAllTakes, onClose }: TakeSpotProps) {
+export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecord, onRedoLine, onPlayLine, onChooseTake, onAllTakes, onClose }: TakeSpotProps) {
   const box = useRef<HTMLDivElement>(null)
   const [more, setMore] = useState(false)
   const [place, setPlace] = useState({ left: spot.x, top: spot.y })
@@ -69,9 +71,16 @@ export function TakeSpot({ spot, voice, lines, windows, part, busy, onRecord, on
         <button type="button" onClick={onClose} aria-label="Close" className="grid h-7 w-7 place-items-center rounded-full text-foreground/50 hover:bg-foreground/10 hover:text-foreground">✕</button>
       </div>
       {line >= 0 && (
-        <button type="button" disabled={busy} className="mx-1 flex w-[calc(100%-8px)] items-center justify-center gap-2 rounded-full bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-500 disabled:opacity-40" onClick={() => go(() => onRedoLine(line))}>
-          🎤 Sing this line again
-        </button>
+        <div className="mx-1 flex gap-2">
+          {onPlayLine && (
+            <button type="button" disabled={busy} data-testid="spot-play" className="flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-foreground/20 px-4 py-2.5 text-sm font-bold text-foreground hover:border-foreground/50 disabled:opacity-40" onClick={() => onPlayLine(line)}>
+              ▶ Hear it
+            </button>
+          )}
+          <button type="button" disabled={busy} className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-500 disabled:opacity-40" onClick={() => go(() => onRedoLine(line))}>
+            🎤 Sing it again
+          </button>
+        </div>
       )}
       {takes.length > 0 && (
         <div className="px-3 pt-3">

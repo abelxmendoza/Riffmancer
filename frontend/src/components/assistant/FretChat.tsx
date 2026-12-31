@@ -3,11 +3,14 @@ import { createPortal } from 'react-dom'
 import { instrumentTabFor, openInstrument } from '../instruments/instrumentTab'
 import { dispatchJam } from '../../jam/bus'
 import { jamReplyText, parseJamAsk } from '../../jam/words'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { applyThemeRequest } from '../../theme/store'
-import { ASK_FRET_EVENT, startFretRecording, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, dispatchPractice, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT, subscribeStudioStatus } from '../../assistant/bus'
+import { ASK_FRET_EVENT, startFretRecording, dispatchRiffPrompt, dispatchSongPrompt, dispatchStudio, dispatchPractice, getBeatStatus, getStudioStatus, OPEN_ASSISTANT_EVENT, subscribeStudioStatus, type StudioAction } from '../../assistant/bus'
 import { chipsFor, normalize, respond, type Mood } from '../../assistant/engine'
-import { addBot, addUser, clearMessages, historyForLive, markDone, resolveMessage, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
+import { addBot, addUser, chatName, clearMessages, historyForLive, markDone, resolveMessage, setChatScope, splitByScope, useFretMessages, type FretMessage, type MessageAction } from '../../assistant/fretChat'
+import { describeScreen, NO_SONG, type Screen } from '../../assistant/screen'
+import { buttonForStudio, getHands, setHands } from '../../assistant/hands'
+import { fretGoes, getGuest } from '../../agent/guest'
 import { isLyricAsk } from '../../lyrics/fretLyrics'
 import { handleLyricChat, runLyricAction } from '../../lyrics/lyricChat'
 import { dispatchPlayer } from '../../player/bus'
@@ -151,9 +154,44 @@ export function routeElsewhere(text: string, route: Route): boolean {
   return false
 }
 
+/** Asks once whether Fret may use the app. Returns false while that's unanswered. */
+function mayUseApp(text: string): boolean {
+  if (getHands()) return true
+  addBot('Can I use the app for you? I’ll move my cursor to each button and press it, so you can see what I do, and Stop ends it. Or I can point and you press.', {
+    actions: [{ kind: 'hands', label: 'Yes, use the app', hands: 'yes', text }, { kind: 'hands', label: 'Point, I’ll press', hands: 'show', text }],
+  })
+  return false
+}
+
+/** Actions that carry files, so they can't wait on a button that survives a reload. */
+const PLAIN_ONLY = new Set<StudioAction['type']>(['myVocal', 'singFiles'])
+
+/** Fret does it where the person can see: his cursor goes to the button, then it happens. Or he points and offers the button. */
+async function doVisibly(actions: StudioAction[]): Promise<void> {
+  if (!actions.length) return
+  const button = buttonForStudio(actions[0])
+  if (getHands() === 'show') {
+    // Point-only: nothing runs until the person presses the button or Do it.
+    if (button.find) void fretGoes(`Press this: ${button.say.toLowerCase()}`, button.find)
+    const plain = actions.every((action) => !PLAIN_ONLY.has(action.type))
+    addBot(button.find ? '👉 That’s the button I’m pointing at. Press it, or let me.' : `Here’s what I’d do: ${button.say.toLowerCase()}. Press Do it when you’re ready.`, plain ? { actions: [{ kind: 'studio', label: 'Do it', actions }] } : {})
+    return
+  }
+  await fretGoes(button.say, button.find)
+  if (getGuest().stopped) { addBot('Stopped. I didn’t press anything.'); return }
+  actions.forEach(dispatchStudio)
+}
+
 /** A button under one of Fret's replies: recordings go to their job, the rest are lyric buttons. */
-function runAction(id: number, action: MessageAction, ask: (text: string) => void) {
+function runAction(id: number, action: MessageAction, ask: (text: string, again?: boolean) => void) {
   if (action.kind === 'vocal') { markDone(id, action.label); dispatchStudio({ type: 'vocal', ask: action.ask }); return }
+  if (action.kind === 'hands') {
+    setHands(action.hands)
+    markDone(id, action.hands === 'yes' ? 'Fret can use the app. Change it any time in the chat’s header.' : 'Fret points, you press.')
+    ask(action.text, true)
+    return
+  }
+  if (action.kind === 'studio') { markDone(id, action.label); action.actions.forEach(dispatchStudio); return }
   if (action.kind === 'myVocal') {
     const recording = recordingFor(id)
     if (!recording) { markDone(id, 'That file is gone after a reload. Attach it again.'); return }
@@ -172,9 +210,16 @@ function runAction(id: number, action: MessageAction, ask: (text: string) => voi
   runLyricAction(id, action, ask)
 }
 
-function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMessage[]; emptyHint: string; listRef: React.RefObject<HTMLDivElement | null>; onAction: (id: number, action: MessageAction) => void }) {
+interface Earlier { count: number; open: boolean; toggle: () => void; scope: string }
+
+function Messages({ messages, emptyHint, listRef, onAction, earlier }: { messages: FretMessage[]; emptyHint: string; listRef: React.RefObject<HTMLDivElement | null>; onAction: (id: number, action: MessageAction) => void; earlier?: Earlier }) {
   return (
     <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4 select-text" aria-live="polite">
+      {earlier && earlier.count > 0 && (
+        <button type="button" onClick={earlier.toggle} aria-expanded={earlier.open} data-testid="fret-earlier" className="mx-auto block rounded-full border border-foreground/15 px-3 py-1 text-[11px] font-bold text-foreground/55 hover:border-foreground/40 hover:text-foreground">
+          {earlier.open ? 'Hide other chats ▴' : `Other chats: other songs, or before a song (${earlier.count}) ▾`}
+        </button>
+      )}
       {messages.length > 0 && <div className="sticky top-0 z-10 flex justify-end bg-background/95 py-1">
         <ChatCopy text={conversationCopyText(messages)} label="Copy conversation" />
       </div>}
@@ -184,7 +229,12 @@ function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMe
           <p className="max-w-[85%] rounded-xl rounded-bl-sm border border-foreground/10 bg-background/60 px-3 py-2 text-sm leading-6 text-foreground/85">{emptyHint}</p>
         </div>
       )}
-      {messages.map((message) => message.from === 'user' ? (
+      {messages.map((message, index) => (
+        <Fragment key={message.id}>
+        {earlier?.open && message.scope !== messages[index - 1]?.scope && (
+          <p data-testid="fret-chat-divider" className="flex items-center gap-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-foreground/45"><span className="h-px flex-1 bg-foreground/10" />{message.scope === earlier.scope ? `Now: ${chatName(message.scope)}` : `Chat: ${chatName(message.scope)}`}<span className="h-px flex-1 bg-foreground/10" /></p>
+        )}
+        {message.from === 'user' ? (
         <div key={message.id} className="flex flex-col items-end gap-1">
           <p className="max-w-[85%] select-text whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-primary px-3 py-2 text-sm font-semibold leading-6 text-background">{message.text}</p>
           <ChatCopy text={messageCopyText(message)} label="Copy your message" />
@@ -211,6 +261,8 @@ function Messages({ messages, emptyHint, listRef, onAction }: { messages: FretMe
             {!message.pending && <div className="mt-2"><ChatCopy text={messageCopyText(message)} label="Copy response" /></div>}
           </div>
         </div>
+      )}
+        </Fragment>
       ))}
     </div>
   )
@@ -235,6 +287,23 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
   useEffect(() => subscribeStudioStatus(setStudio), [])
   const singing = route === 'studio' && Boolean(studio.singing)
   const live = useFretLive()
+  // What's on screen: the chat stays with this song, and Fret's AI is told what the person sees.
+  const [screen, setScreen] = useState<Screen>(() => describeScreen(route))
+  useEffect(() => {
+    const look = () => setScreen((current) => { const next = describeScreen(route); return next.scope === current.scope && next.label === current.label ? current : next })
+    look()
+    const timer = window.setInterval(look, 700)
+    return () => window.clearInterval(timer)
+  }, [route])
+  useLayoutEffect(() => setChatScope(screen.scope, screen.chat), [screen.scope, screen.chat])
+  const [showEarlier, setShowEarlier] = useState(false)
+  // Whether Fret may press buttons, read again whenever the messages change (the answer is a message button).
+  const [handsNow, setHandsNow] = useState(getHands)
+  useEffect(() => setHandsNow(getHands()), [messages])
+  useEffect(() => setShowEarlier(false), [screen.scope])
+  const { here, earlier } = splitByScope(messages, screen.scope)
+  const shownMessages = showEarlier ? messages : here
+  const earlierRow: Earlier = { count: earlier.length, open: showEarlier, toggle: () => setShowEarlier((value) => !value), scope: screen.scope }
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -331,26 +400,34 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     if (urls.length > 1) addBot('I took the first link. Send the others one at a time.')
   }, [])
 
-  const send = useCallback(async (raw: string) => {
+  /** `again`: the request was already said (answering "can I use the app?"), so it isn't shown twice. */
+  const send = useCallback(async (raw: string, again = false) => {
     const text = raw.trim()
     if (!text || working) return
     setOpen(true)
-    setDraft('')
-    if (inputRef.current) inputRef.current.style.height = 'auto'
-    addUser(text)
+    if (!again) {
+      setDraft('')
+      if (inputRef.current) inputRef.current.style.height = 'auto'
+      addUser(text)
+    }
     const production = parseProductionAsk(text)
     if (production) {
       addBot(route === 'studio' ? 'I’ll prepare a finished version from your takes and match the guide’s vocal effects.' : 'Opening Studio to prepare your vocal finish.')
-      dispatchStudio({ type: 'vocal', ask: production })
-      if (route !== 'studio') window.location.hash = hrefFor('studio')
+      if (route !== 'studio') { dispatchStudio({ type: 'vocal', ask: production }); window.location.hash = hrefFor('studio'); return }
+      if (!mayUseApp(text)) return
+      await doVisibly([{ type: 'vocal', ask: production }])
       return
     }
     const links = findLinks(text)
     if (links.length) { await attachLinks(links); return }
     if (live !== 'live' && asksAboutAi(text)) { addBot(ABOUT_AI); return }
+    if (wantsPilot(text) && !getPilot().running) {
+      if (!mayUseApp(text)) return
+      if (getHands() !== 'yes') { addBot('You chose “points only”, so I won’t drive the app. Tap “👉 Points only” in my header and I’ll ask you again.'); return }
+    }
     if (startPilot(text)) return
     const vocalAsk = singing ? parseVocalAsk(text) : undefined
-    if (vocalAsk) { dispatchStudio({ type: 'vocal', ask: vocalAsk }); return }
+    if (vocalAsk) { if (vocalAsk.kind !== 'listen' && !mayUseApp(text)) return; await doVisibly([{ type: 'vocal', ask: vocalAsk }]); return }
     // Lyrics are written right here in the chat, on every page, and kept on the lyric sheet.
     if (isLyricAsk(text)) {
       setBusy(true)
@@ -385,7 +462,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       setBusy(true)
       try {
         const genre = getGenre(status.genreId)
-        const answer = await askLive(historyForLive(), { page: route, genre: genre.name, bpm: status.bpm, key: `${NOTE_NAMES[status.root]} ${status.scale}`, playing: status.playing })
+        const answer = await askLive(historyForLive(), { page: route, genre: genre.name, bpm: status.bpm, key: `${NOTE_NAMES[status.root]} ${status.scale}`, playing: status.playing, on_screen: describeScreen(route).context })
         resolveMessage(pendingId, answer, { live: true })
         setFlash({ mood: 'ready', until: Date.now() + 2400 })
       } catch {
@@ -399,7 +476,9 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
     if (reply.navigate === 'instruments') { const tab = instrumentTabFor(text); if (tab) openInstrument(tab) }
     if (reply.navigate && reply.navigate !== route) window.location.hash = hrefFor(reply.navigate === 'stems' ? 'player' : reply.navigate)
     if (reply.jam) dispatchJam(reply.jam)
-    for (const action of reply.studioActions ?? []) dispatchStudio(action)
+    const studioActions = reply.studioActions ?? []
+    if (studioActions.length && route === 'studio' && !mayUseApp(text)) return
+    if (route === 'studio') void doVisibly(studioActions); else studioActions.forEach(dispatchStudio)
     for (const action of reply.playerActions ?? []) dispatchPlayer(action)
     for (const action of reply.liveActions ?? []) dispatchLive(action)
     for (const action of reply.workstationActions ?? []) dispatchWorkstation(action)
@@ -476,13 +555,16 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
       <FretBot mood={mood} size={docked ? 36 : 38} />
       <div className="min-w-0 flex-1">
         <p className="font-display text-sm font-black uppercase tracking-wider text-foreground">{ASSISTANT_NAME}</p>
-        <p className="truncate text-[11px] text-foreground/50">{page?.subtitle ?? (live === 'live' ? 'Live AI on · understands anything you ask' : 'Built-in brain · same chat on every page')}</p>
+        <p className="truncate text-[11px] text-foreground/50">{page?.subtitle ?? (live === 'live' ? 'Live AI on · understands anything you ask' : 'Built-in brain · follows set rules')}</p>
+        <p data-testid="fret-sees" title="What Fret can see right now. “This line” and “here” mean this." className="truncate text-[11px] font-semibold text-foreground/70"><span aria-hidden>👁 </span>Sees: {screen.label}</p>
+        <p data-testid="fret-chat-name" className="truncate text-[11px] text-foreground/50">Chat: {screen.chat}</p>
       </div>
-      {messages.length > 0 && <button type="button" onClick={clearMessages} className="rounded-full px-3 py-1.5 text-[11px] font-bold text-foreground/55 hover:bg-foreground/5 hover:text-foreground">New chat</button>}
+      {handsNow && <button type="button" data-testid="fret-hands" onClick={() => { const next = handsNow === 'yes' ? 'show' : undefined; setHands(next); setHandsNow(next) }} title="Whether Fret presses buttons for you. Click to change." className="rounded-full px-3 py-1.5 text-[11px] font-bold text-foreground/55 hover:bg-foreground/5 hover:text-foreground">{handsNow === 'yes' ? '🖐 Uses the app' : '👉 Points only'}</button>}
+      {here.length > 0 && <button type="button" onClick={clearMessages} className="rounded-full px-3 py-1.5 text-[11px] font-bold text-foreground/55 hover:bg-foreground/5 hover:text-foreground">New chat</button>}
       {<button type="button" aria-label="Collapse chat" onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-foreground/60 hover:bg-foreground/5 hover:text-foreground">▾</button>}
     </header>
   )
-  const emptyHint = page?.emptyHint ?? (singing ? 'I’m listening. Record a line and I’ll tell you about the level, noise, timing and pitch, then clean up what you want.' : GREETING)
+  const emptyHint = (earlier.length && !here.length ? (screen.scope === NO_SONG ? 'This chat is for before a song is open. Each song gets its own chat once you open it. ' : `This chat is just for ${screen.chat}. I can see your screen, so “this line” and “here” mean what you’re looking at. `) : '') + (page?.emptyHint ?? (singing ? 'I’m listening. Record a line and I’ll tell you about the level, noise, timing and pitch, then clean up what you want.' : GREETING))
   // What Fret just said about your voice, shown over the bar without covering the words.
   const latest = messages.at(-1)
   const peek = singing && !open && !studio.recording && !studio.playing && latest?.peek && latest.id > since.current && latest.id !== hidden ? latest : undefined
@@ -496,7 +578,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
           {peek.list && peek.list.length > 0 && <ul className="mt-2 grid gap-x-6 gap-y-1 text-sm leading-6 text-foreground/75 sm:grid-cols-2">{peek.list.map((item) => <li key={item}>{item}</li>)}</ul>}
           {!peek.done && peek.actions && peek.actions.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {peek.actions.map((action, index) => <button key={action.label} type="button" onClick={() => runAction(peek.id, action, (text) => void sendRef.current(text))} className={index === 0 ? 'rounded-full bg-primary px-4 py-2 text-sm font-bold text-background hover:bg-secondary' : 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-primary hover:text-foreground'}>{action.label}</button>)}
+              {peek.actions.map((action, index) => <button key={action.label} type="button" onClick={() => runAction(peek.id, action, (text, again) => void sendRef.current(text, again))} className={index === 0 ? 'rounded-full bg-primary px-4 py-2 text-sm font-bold text-background hover:bg-secondary' : 'rounded-full border border-foreground/20 px-4 py-2 text-sm font-bold text-foreground/80 hover:border-primary hover:text-foreground'}>{action.label}</button>)}
             </div>
           )}
         </section>
@@ -515,7 +597,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
             <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="pointer-events-auto flex max-h-[min(60dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
               {header}
               <AiNotice live={live} className="border-b border-amber-400/25 bg-amber-400/10 px-4 py-2" />
-              <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runAction(id, action, (text) => void sendRef.current(text))} />
+              <Messages messages={shownMessages} earlier={earlierRow} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runAction(id, action, (text, again) => void sendRef.current(text, again))} />
               {page?.children}
               {chips.length > 0 && chipRow}
               {composer(false)}
@@ -550,7 +632,7 @@ export function FretChat({ route, page }: { route: Route; page?: FretPage }) {
         <section aria-label={`Chat with ${ASSISTANT_NAME}`} className="mb-3 flex max-h-[min(56dvh,560px)] flex-col overflow-hidden rounded-[20px] border border-foreground/15 bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
           {header}
           <AiNotice live={live} className="border-b border-amber-400/25 bg-amber-400/10 px-4 py-2" />
-          <Messages messages={messages} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runAction(id, action, (text) => void sendRef.current(text))} />
+          <Messages messages={shownMessages} earlier={earlierRow} emptyHint={emptyHint} listRef={listRef} onAction={(id, action) => runAction(id, action, (text, again) => void sendRef.current(text, again))} />
           {page?.children}
           {chips.length > 0 && chipRow}
         </section>

@@ -1,11 +1,12 @@
 import { askFret, dispatchStudio, getStudioStatus, holdMic, readStudioView, type StudioView } from '../assistant/bus'
 import { getMessages } from '../assistant/fretChat'
+import { describeScreen } from '../assistant/screen'
 import { wantsPilot } from '../assistant/pilot/intent'
 import { GENRES } from '../beatmaker/genres'
 import { hrefFor, routeFromHash, type Route } from '../lib/route'
 import { assistantPrompt, loadDraft, receiveDraft, SUNO_LIMITS } from '../studio/songDraft'
 import { AGENT_GUIDE } from './guide'
-import { getGuest, guestWorks, STOPPED } from './guest'
+import { getGuest, guestStopped, guestWorks, STOPPED } from './guest'
 import { aiArrived, REACH, rememberReach, type Reach } from './session'
 import { cleanSong } from './songLink'
 
@@ -109,6 +110,7 @@ export const PAGE_TOOLS: PageTool[] = [
         working_on: view?.busy,
         problem: view?.error,
         draft_song: draft.lyrics.trim() ? { title: draft.title, style: draft.style } : undefined,
+        on_screen: describeScreen(route).context,
         next: nextStep(view),
       }
     },
@@ -226,12 +228,19 @@ export const PAGE_TOOLS: PageTool[] = [
   },
   {
     name: 'playback',
-    description: 'Play or stop the song. If no sound comes out, ask the person to click the page once, because browsers block sound until then.',
-    inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['play', 'stop'] } }, required: ['action'], additionalProperties: false },
+    description: 'Play or stop the song, or play one lyric line (numbered from 1, as get_lyrics lists them) with a short run-up; it stops by itself after the line. If no sound comes out, ask the person to click the page once, because browsers block sound until then.',
+    inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['play', 'stop', 'play_line'] }, line: { type: 'integer', minimum: 1, description: 'For play_line: the line number.' } }, required: ['action'], additionalProperties: false },
     annotations: { readOnlyHint: false },
-    execute: async ({ action }) => {
+    execute: async ({ action, line }) => {
       const view = await song()
       if (view.recording) throw new Error(RECORDING)
+      if (action === 'play_line') {
+        const index = typeof line === 'number' ? Math.round(line) - 1 : -1
+        if (index < 0 || index >= view.lines.length) throw new Error(`Say which line, from 1 to ${view.lines.length}.`)
+        dispatchStudio({ type: 'playLine', line: index })
+        await until(() => Boolean(readStudioView()?.playing), 4000)
+        return `Playing line ${index + 1}: “${view.lines[index].words}”. It stops by itself.`
+      }
       dispatchStudio({ type: action === 'stop' ? 'stop' : 'play' })
       await until(() => Boolean(readStudioView()?.playing) === (action !== 'stop'), 4000)
       return readStudioView()?.playing ? 'Playing.' : 'Stopped.'
@@ -312,7 +321,7 @@ export async function callPageTool(name: string, input: unknown = {}): Promise<u
   if (!tool) return { error: `No tool called "${name}". Tools: ${PAGE_TOOLS.map((item) => item.name).join(', ')}.` }
   aiArrived()
   // Stop on the screen means stop: nothing runs until the person lets it.
-  if (getGuest().stopped) return { error: STOPPED }
+  if (guestStopped()) return { error: STOPPED }
   const done = guestWorks(name)
   try { return await runTool(tool, input) } finally { done() }
 }
