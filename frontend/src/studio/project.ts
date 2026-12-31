@@ -38,6 +38,8 @@ export interface Clip {
   /** Fade in and out, in seconds. */
   fadeIn?: number
   fadeOut?: number
+  /** Muted: stays on the track but makes no sound, in playback or exports. */
+  muted?: boolean
 }
 
 /** How one take did on one line. Pitch and timing are compared with the original singer's melody, which is an estimate. */
@@ -441,6 +443,10 @@ export function removeTake(project: StudioProject, trackId: string, clipId: stri
   return updateTrack(project, trackId, { clips })
 }
 
+export function setClipMuted(project: StudioProject, trackId: string, clipId: string, muted: boolean): StudioProject {
+  return mapClip(project, trackId, clipId, (clip) => ({ ...clip, muted: muted || undefined }))
+}
+
 export function moveClip(project: StudioProject, trackId: string, clipId: string, start: number): StudioProject {
   return mapClip(project, trackId, clipId, (clip) => ({ ...clip, start: Math.max(0, start) }))
 }
@@ -486,14 +492,14 @@ export function playableAudioId(track: Pick<Track, 'tune'>, take: Take): string 
 }
 
 /** What a finished vocal was made from. Change any of it and the finish is out of date. */
-export const clipsKey = (clips: readonly Clip[]) => clips.map((clip) => [activeTake(clip).audioId, clip.start.toFixed(3), clip.offset.toFixed(3), clipLength(clip).toFixed(3), (clip.fadeIn ?? 0).toFixed(3), (clip.fadeOut ?? 0).toFixed(3)].join(':')).join('|')
+export const clipsKey = (clips: readonly Clip[]) => clips.map((clip) => [activeTake(clip).audioId, clip.start.toFixed(3), clip.offset.toFixed(3), clipLength(clip).toFixed(3), (clip.fadeIn ?? 0).toFixed(3), (clip.fadeOut ?? 0).toFixed(3), ...(clip.muted ? ['m'] : [])].join(':')).join('|')
 
 export const finishFits = (track: Track) => Boolean(track.finish && track.clips.length && track.finish.key === clipsKey(track.clips))
 
 /** The clips you hear: your takes, or the finished recording made from them. */
 export function soundingClips(track: Track): Clip[] {
   const { finish } = track
-  if (!finish?.on || !finishFits(track)) return track.clips
+  if (!finish?.on || !finishFits(track)) return track.clips.some((clip) => clip.muted) ? track.clips.filter((clip) => !clip.muted) : track.clips
   return [{ id: `finished-${finish.audioId}`, start: 0, offset: 0, activeTakeId: 'finished', takes: [{ id: 'finished', audioId: finish.audioId, duration: finish.duration, name: 'Finished vocal', createdAt: 0 }] }]
 }
 

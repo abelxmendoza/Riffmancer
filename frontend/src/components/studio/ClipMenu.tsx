@@ -12,6 +12,7 @@ export type ClipAction =
   | { type: 'deleteTake'; takeId: string }
   | { type: 'deleteClip' }
   | { type: 'copy' }
+  | { type: 'mute' | 'unmute' }
   /** Paste the copied clip on this track at `at`. */
   | { type: 'paste'; at: number }
   /** Record a new take from `from`, stopping by itself at `to` when given. Earlier takes stay in the clip. */
@@ -106,6 +107,7 @@ export function ClipMenu({ track, clip, at, x, y, onAction, onClose, copied }: C
         </>
       )}
       <div className="my-1 h-px bg-foreground/10" />
+      <button type="button" role="menuitem" className={`${item} font-semibold`} onClick={() => run({ type: clip.muted ? 'unmute' : 'mute' })}><span aria-hidden>{clip.muted ? '🔊' : '🔇'}</span><span>{clip.muted ? 'Unmute clip' : 'Mute clip'}<span className="block text-xs font-normal text-foreground/55">{clip.muted ? 'It plays again' : `Silences ${active.name} here. It stays on the track`}</span></span><span className="ml-auto text-xs text-foreground/40">M</span></button>
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'copy' })}>⧉ Copy clip<span className="ml-auto text-xs text-foreground/40">⌘C</span></button>
       {copied && <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'paste', at })}><span aria-hidden>📋</span><span>Paste here<span className="block text-xs text-foreground/55">{copied} at {clock(at)}, replacing what’s under it</span></span></button>}
       <button type="button" role="menuitem" className={item} onClick={() => run({ type: 'play', at: inside ? at : clip.start })}>▶ Play from {inside ? 'here' : 'the start of the clip'}</button>

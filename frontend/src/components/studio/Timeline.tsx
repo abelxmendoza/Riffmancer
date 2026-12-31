@@ -133,6 +133,10 @@ export function Timeline(props: TimelineProps) {
       setMode('clips')
       setClips(event.shiftKey || event.metaKey || event.ctrlKey ? (selectedKeys.has(key) ? clips.filter((item) => clipKey(item) !== key) : [...clips, ref]) : [ref])
       props.onSelectClip(ref.trackId, ref.clipId)
+    } else if ((event.key === 'm' || event.key === 'M') && props.onClipAction && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault()
+      const muted = props.project.tracks.find((track) => track.id === ref.trackId)?.clips.find((clip) => clip.id === ref.clipId)?.muted
+      for (const item of refs) props.onClipAction(item.trackId, item.clipId, { type: muted ? 'unmute' : 'mute' })
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault()
       if (props.onArrangementEdit({ type: 'deleteClips', clips: refs })) clear()
@@ -295,9 +299,9 @@ function ClipView({ clip, track, interaction, ...props }: TimelineProps & { clip
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${track.name} clip at ${clip.start.toFixed(1)} seconds, ${clip.takes.length} take${clip.takes.length > 1 ? 's' : ''}`}
+      aria-label={`${track.name} clip at ${clip.start.toFixed(1)} seconds, ${clip.takes.length} take${clip.takes.length > 1 ? 's' : ''}${clip.muted ? ', muted' : ''}`}
       aria-pressed={selected}
-      className={`absolute bottom-1.5 top-1.5 cursor-grab touch-none overflow-hidden rounded-lg border active:cursor-grabbing ${vocal ? 'border-primary/50 bg-primary/15' : 'border-secondary/45 bg-secondary/10'} ${selected ? 'ring-2 ring-primary' : ''}`}
+      className={`absolute bottom-1.5 top-1.5 cursor-grab touch-none overflow-hidden rounded-lg border active:cursor-grabbing ${vocal ? 'border-primary/50 bg-primary/15' : 'border-secondary/45 bg-secondary/10'} ${selected ? 'ring-2 ring-primary' : ''} ${clip.muted ? 'opacity-40 grayscale' : ''}`}
       style={{ left: (clip.start + (selected ? interaction.dragDelta : 0)) * pps, width: length * pps }}
       onPointerDown={(event) => {
         event.stopPropagation()
@@ -326,7 +330,7 @@ function ClipView({ clip, track, interaction, ...props }: TimelineProps & { clip
         interaction.keyClip(event, ref)
       }}
     >
-      <span className="absolute left-1.5 top-0.5 z-10 truncate text-[10px] font-bold text-foreground/80">{take.name}{clip.takes.length > 1 ? ` · ${clip.takes.length} takes` : ''}</span>
+      <span className="absolute left-1.5 top-0.5 z-10 truncate text-[10px] font-bold text-foreground/80">{clip.muted ? '🔇 ' : ''}{take.name}{clip.takes.length > 1 ? ` · ${clip.takes.length} takes` : ''}{clip.muted ? ' · muted' : ''}</span>
       <Waveform buffer={props.buffers.get(take.audioId)} from={clip.offset} to={clip.offset + length} width={length * pps} height={LANE - 14} color={vocal ? accent : '#7DD3FC'} />
       {Boolean(clip.fadeIn) && <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-background/80 to-transparent" style={{ width: (clip.fadeIn ?? 0) * pps }} />}
       {Boolean(clip.fadeOut) && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 bg-gradient-to-l from-background/80 to-transparent" style={{ width: (clip.fadeOut ?? 0) * pps }} />}

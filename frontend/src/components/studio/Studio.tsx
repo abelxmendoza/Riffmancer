@@ -10,7 +10,7 @@ import { publishStudioStatus, registerStudioHandler, registerStudioView, type St
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, pasteClip, sameSession, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
+  activeTake, pasteClip, setClipMuted, sameSession, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
   audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Clip, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
@@ -1020,9 +1020,26 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     })().catch((reason) => { setBusy(undefined); setError(reason instanceof Error ? reason.message : 'Could not copy the song.') })
   }, [onReopen])
 
+  // Redo brings back what Undo last took back. Anything new (a take, a pick, a fix) clears it.
+  const [redoTakes, setRedoTakes] = useState<typeof undoTakes>([])
+  const takeStep = useRef(false)
+  useEffect(() => { if (takeStep.current) takeStep.current = false; else setRedoTakes([]) }, [undoTakes])
+  const redoTake = useCallback(() => {
+    const next = redoTakes.at(-1)
+    const track = next && projectRef.current.tracks.find((candidate) => candidate.id === next.trackId)
+    if (!next || !track || engineRef.current?.isRecording) return
+    takeStep.current = true
+    setUndoTakes((list) => [...list, { ...takesNow(track), picked: next.picked, ...('automation' in next ? { automation: track.automation } : {}), ...(next.sound ? { sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } } : {}) }].slice(-20))
+    setRedoTakes((list) => list.slice(0, -1))
+    update((current) => updateTrack(current, next.trackId, { clips: next.clips, passes: next.passes, picks: next.picks, ...('lineShortlist' in next ? { lineShortlist: next.lineShortlist } : {}), ...('automation' in next ? { automation: next.automation } : {}), ...next.sound }))
+    setNotice(next.sound || next.picked ? 'Put it back the way you had it.' : 'Brought your take back.')
+  }, [redoTakes, update])
   const undoTake = useCallback(() => {
     const last = undoTakes.at(-1)
     if (!last) return
+    const track = projectRef.current.tracks.find((candidate) => candidate.id === last.trackId)
+    if (track) setRedoTakes((list) => [...list, { ...takesNow(track), picked: last.picked, ...('automation' in last ? { automation: track.automation } : {}), ...(last.sound ? { sound: { chain: track.chain, tune: track.tune, volume: track.volume, presetId: track.presetId, sectionFx: track.sectionFx } } : {}) }].slice(-20))
+    takeStep.current = true
     update((current) => updateTrack(current, last.trackId, { clips: last.clips, passes: last.passes, picks: last.picks, ...('lineShortlist' in last ? { lineShortlist: last.lineShortlist } : {}), ...('automation' in last ? { automation: last.automation } : {}), ...last.sound }))
     setUndoTakes((list) => list.slice(0, -1))
     setNotice(last.sound || last.picked ? 'Put your voice back how it was.' : 'Took back your last recording.')
@@ -1164,6 +1181,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       case 'noFades': update((current) => setClipFades(current, trackId, clipId, { fadeIn: 0, fadeOut: 0 })); break
       case 'deleteTake': update((current) => removeTake(current, trackId, clipId, action.takeId)); break
       case 'copy': copyClip(trackId, clipId); break
+      case 'mute': case 'unmute': update((current) => setClipMuted(current, trackId, clipId, action.type === 'mute')); break
       case 'paste': pasteAt(trackId, action.at); break
       case 'deleteClip': update((current) => removeClip(current, trackId, clipId)); setSelectedClip(undefined); break
       case 'redo': {
@@ -1635,7 +1653,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       const song = songLines()
       const loaded = new Map<string, Float32Array>()
       let sampleRate = 0
-      const pieces = track.clips.flatMap((clip) => {
+      const heard = track.clips.filter((clip) => !clip.muted)
+      if (!heard.length) return 'Every clip on your vocal is muted. Unmute one, then I can finish it.'
+      const pieces = heard.flatMap((clip) => {
         const take = activeTake(clip)
         const buffer = buffers.current.get(take.audioId)
         if (!buffer) return []
@@ -1644,7 +1664,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         loaded.set(take.id, samples)
         return [{ takeId: take.id, samples, start: clip.start, offset: clip.offset, length: lengthOf(clip), fadeIn: clip.fadeIn, fadeOut: clip.fadeOut }]
       })
-      if (!pieces.length || pieces.length < track.clips.length) return 'Some of your takes haven’t loaded yet, and I need all of them. Give it a moment, or reload the page, then try again.'
+      if (!pieces.length || pieces.length < heard.length) return 'Some of your takes haven’t loaded yet, and I need all of them. Give it a moment, or reload the page, then try again.'
       const key = clipsKey(track.clips)
       const duration = projectDuration(current)
       const { samples, report } = await runFinish({
@@ -2334,8 +2354,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       {(busy || notice) && <div role="status" className={view === 'sing' && project.sing && !settingUp ? 'pointer-events-none fixed inset-x-4 top-3 z-[60] mx-auto w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-bold text-background shadow-2xl' : 'rounded-2xl border border-primary/20 bg-primary/10 px-5 py-3 text-sm text-primary'}>{busy ?? notice}</div>}
     </>
   )
+  // Stays at the top of the screen while you scroll, so Sing and Full Studio are always one click apart.
   const viewSwitch = (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="sticky z-50 -mx-2 flex flex-wrap items-center gap-3 rounded-2xl bg-background/85 px-2 py-1.5 backdrop-blur" style={{ top: 'calc(var(--nav-h, 64px) + 6px)' }} data-testid="view-switch">
     <div role="group" aria-label="Studio view" className="flex w-fit gap-1.5 rounded-2xl border border-foreground/15 bg-foreground/[0.06] p-1.5">
       {([['sing', '🎤', 'Sing', 'Words, record, takes by line'], ['full', '🎚️', 'Full Studio', 'Every track, clip and take']] as const).map(([id, icon, label, hint]) => (
         <button key={id} type="button" aria-pressed={view === id} aria-label={label} disabled={recording} onClick={() => setView(id)} title={hint}
@@ -2373,6 +2394,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             micOpen={micOpen}
             canUndo={undoTakes.length > 0}
             undoIsFix={Boolean(undoTakes.at(-1)?.sound)}
+            canRedo={redoTakes.length > 0}
+            redoIsFix={Boolean(redoTakes.at(-1)?.sound || redoTakes.at(-1)?.picked)}
+            onRedo={redoTake}
             exported={sameParts(exportedMix, mixParts(project))}
             onBackToSuno={() => setBackToSuno({})}
             getPosition={getPosition}
