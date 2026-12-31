@@ -4,7 +4,7 @@ import { moveAutoPoint, removeAutoPoint, setAutoPoint, type AutoPoint } from '..
 import { activeTake, clipEnd, clipLength, isMainVocal, type Clip, type StudioProject, type Track } from '../../studio/project'
 import { secondsPerBar, snapToBeat } from '../../studio/timing'
 import { Waveform } from './Waveform'
-import { ClipMenu, type ClipAction } from './ClipMenu'
+import { ClipMenu, LaneMenu, type ClipAction } from './ClipMenu'
 import { useAppTheme } from '../../theme/store'
 
 const WIDE_HEADER = 232
@@ -32,6 +32,10 @@ interface TimelineProps {
   onRemoveTrack: (id: string) => void
   /** Right-click (or the menu key) on a clip. */
   onClipAction?: (trackId: string, clipId: string, action: ClipAction) => void
+  /** What Copy clip last copied, shown as Paste in the menus. */
+  copiedClip?: string
+  /** Right-click Paste on an empty spot of a track. */
+  onPasteClip?: (trackId: string, at: number) => void
   /** Scrolls the lanes to this song time, once per new `key`. */
   focus?: { time: number; key: number }
 }
@@ -148,6 +152,10 @@ export function Timeline(props: TimelineProps) {
   const menuTrack = menu && props.project.tracks.find((track) => track.id === menu.ref.trackId)
   const menuClip = menuTrack?.clips.find((clip) => clip.id === menu?.ref.clipId)
   const closeMenu = useCallback(() => setMenu(undefined), [])
+  const [laneMenu, setLaneMenu] = useState<{ trackId: string; at: number; x: number; y: number }>()
+  const openLaneMenu = (trackId: string, at: number, x: number, y: number) => { if (!props.onPasteClip) return; endDrag(true); setMenu(undefined); setLaneMenu({ trackId, at, x, y }) }
+  const closeLaneMenu = useCallback(() => setLaneMenu(undefined), [])
+  const laneTrack = laneMenu && props.project.tracks.find((track) => track.id === laneMenu.trackId)
   const [openLanes, setOpenLanes] = useState<Set<string>>(() => new Set())
   const toggleLane = (id: string) => setOpenLanes((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const barStep = bar * pps < 28 ? 4 : bar * pps < 56 ? 2 : 1
@@ -219,7 +227,7 @@ export function Timeline(props: TimelineProps) {
         </div>
         {props.project.tracks.map((track) => (
           <div key={track.id}>
-            <TrackRow {...props} interaction={{ selectedKeys, dragDelta, beginClip, moveDrag, endDrag, keyClip, openMenu }} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} />
+            <TrackRow {...props} interaction={{ selectedKeys, dragDelta, beginClip, moveDrag, endDrag, keyClip, openMenu, openLaneMenu }} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} />
             {openLanes.has(track.id) && <AutoLane {...props} track={track} width={width} bar={bar} header={HEADER} />}
           </div>
         ))}
@@ -229,13 +237,15 @@ export function Timeline(props: TimelineProps) {
         <div ref={props.playheadRef} className="pointer-events-none absolute bottom-0 top-0 z-10 w-px bg-primary shadow-[0_0_8px_var(--color-primary)]" style={{ left: HEADER }} />
       </div>
     </div>
-    {menu && menuTrack && menuClip && props.onClipAction && <ClipMenu track={menuTrack} clip={menuClip} at={menu.at} x={menu.x} y={menu.y} onClose={closeMenu} onAction={(action) => props.onClipAction!(menu.ref.trackId, menu.ref.clipId, action)} />}
+    {menu && menuTrack && menuClip && props.onClipAction && <ClipMenu track={menuTrack} clip={menuClip} at={menu.at} x={menu.x} y={menu.y} onClose={closeMenu} copied={props.copiedClip} onAction={(action) => props.onClipAction!(menu.ref.trackId, menu.ref.clipId, action)} />}
+    {laneMenu && laneTrack && props.onPasteClip && <LaneMenu track={laneTrack} at={laneMenu.at} x={laneMenu.x} y={laneMenu.y} copied={props.copiedClip} onClose={closeLaneMenu} onPaste={() => props.onPasteClip!(laneMenu.trackId, laneMenu.at)} />}
     </section>
   )
 }
 
 interface ClipInteraction {
   openMenu: (ref: ClipRef, at: number, x: number, y: number) => void
+  openLaneMenu: (trackId: string, at: number, x: number, y: number) => void
   selectedKeys: Set<string>
   dragDelta: number
   beginClip: (event: React.PointerEvent<HTMLDivElement>, ref: ClipRef, clip: Clip) => boolean
@@ -265,7 +275,8 @@ function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, interacti
           <input type="range" min={-1} max={1} step={0.05} value={track.pan} onChange={(event) => props.onTrack(track.id, { pan: Number(event.target.value) })} onDoubleClick={() => props.onTrack(track.id, { pan: 0 })} aria-label={`${track.name} pan`} title={`Pan ${track.pan === 0 ? 'center' : track.pan < 0 ? `${Math.round(-track.pan * 100)} L` : `${Math.round(track.pan * 100)} R`}`} className="hidden w-12 accent-secondary sm:block" />
         </div>
       </div>
-      <div className="relative" style={{ width, backgroundImage: `repeating-linear-gradient(to right, rgba(229,247,231,0.06) 0 1px, transparent 1px ${bar * props.pixelsPerSecond}px)` }} onPointerDown={(event) => { if (event.target === event.currentTarget) { props.onSelectTrack(track.id); const rect = event.currentTarget.getBoundingClientRect(); props.onSeek(Math.max(0, (event.clientX - rect.left) / props.pixelsPerSecond)) } }}>
+      <div className="relative" style={{ width, backgroundImage: `repeating-linear-gradient(to right, rgba(229,247,231,0.06) 0 1px, transparent 1px ${bar * props.pixelsPerSecond}px)` }} onPointerDown={(event) => { if (event.target === event.currentTarget) { props.onSelectTrack(track.id); const rect = event.currentTarget.getBoundingClientRect(); props.onSeek(Math.max(0, (event.clientX - rect.left) / props.pixelsPerSecond)) } }}
+        onContextMenu={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); interaction.openLaneMenu(track.id, Math.max(0, (event.clientX - rect.left) / props.pixelsPerSecond), event.clientX, event.clientY) }}>
         {track.clips.map((clip) => <ClipView key={clip.id} clip={clip} track={track} interaction={interaction} {...props} />)}
       </div>
     </div>
@@ -303,6 +314,8 @@ function ClipView({ clip, track, interaction, ...props }: TimelineProps & { clip
         interaction.openMenu(ref, clip.start + (event.clientX - rect.left) / pps, event.clientX, event.clientY)
       }}
       onKeyDown={(event) => {
+        // Copy, paste and undo go on to the Studio's shortcuts.
+        if ((event.metaKey || event.ctrlKey) && /^[cvzy]$/i.test(event.key)) return
         event.stopPropagation()
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
           event.preventDefault()

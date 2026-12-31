@@ -10,8 +10,8 @@ import { publishStudioStatus, registerStudioHandler, registerStudioView, type St
 import { GENRES } from '../../beatmaker/genres'
 import type { StudioEngine } from '../../studio/engine/StudioEngine'
 import {
-  activeTake, sameSession, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
-  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
+  activeTake, pasteClip, sameSession, addHarmonyTrack, addInstrumentalTrack, addLeadTrack, armOnly, emptyLyrics, addTakes, addVocalTrack, mainVocals, applyMasterPreset, applyPreset, armedTrack, createProject, MAX_TRACKS, moveClip, newId, playableAudioId,
+  audioIdsIn, clipAt, clipEnd, clipLength, projectDuration, setClipFades, splitClip, trimClip, removeClip, removeTake, removeTrack, ROLE_NAMES, setActiveTake, setGenre, setTakeTuned, setTrackTune, takesToTune, clipsKey, clipLength as lengthOf, updateChain, updateTrack, changeTake, type Clip, type Pass, type StudioProject, type Take, type Track, type VocalRole, finishFits,
 } from '../../studio/project'
 import { loadUserPresets, saveUserPreset } from '../../studio/userPresets'
 import { registerUpdateGuard } from '../../lib/appUpdates'
@@ -198,6 +198,10 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   playheadRef.current = playhead
   const [selectedTrackId, setSelectedTrackId] = useState<string>()
   const [selectedClip, setSelectedClip] = useState<{ trackId: string; clipId: string }>()
+  const selectedClipRef = useRef(selectedClip)
+  selectedClipRef.current = selectedClip
+  const selectedTrackRef = useRef(selectedTrackId)
+  selectedTrackRef.current = selectedTrackId
   const [arrangementUndo, setArrangementUndo] = useState<{ projectId: string; after: string; before: { id: string; clips: Track['clips']; automation: Track['automation'] }[] }[]>([])
   const [coach, setCoach] = useState<{ takeId: string; report?: VocalTakeReport; applied?: string }>()
   const [zoom, setZoom] = useState(28)
@@ -1124,6 +1128,27 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
     return vocal ? { track: vocal, clip: vocal.clips[vocal.clips.length - 1] } : undefined
   }, [selectedClip, selectedTrackId])
 
+  // ---- Copy and paste clips (right-click menu, Cmd/Ctrl+C and V) ----
+  const [copied, setCopied] = useState<{ clip: Clip; label: string }>()
+  const copyClip = useCallback((trackId: string, clipId: string) => {
+    const track = projectRef.current.tracks.find((candidate) => candidate.id === trackId)
+    const clip = track?.clips.find((candidate) => candidate.id === clipId)
+    if (!track || !clip) return
+    const label = `${activeTake(clip).name} (${clock(clipLength(clip))})`
+    setCopied({ clip: structuredClone(clip), label })
+    setNotice(`Copied ${label} from ${track.name}. Right-click any track and pick Paste here.`)
+  }, [])
+  const pasteAt = useCallback((trackId: string, at: number) => {
+    if (!copied || engineRef.current?.isRecording) return
+    const result = pasteClip(projectRef.current, trackId, copied.clip, at)
+    if (!result.clipId) return
+    projectRef.current = result.project
+    setProject(result.project)
+    setSelectedTrackId(trackId)
+    setSelectedClip({ trackId, clipId: result.clipId })
+    setNotice(`Pasted ${copied.label} on ${result.project.tracks.find((track) => track.id === trackId)?.name ?? 'the track'} at ${clock(at)}.`)
+  }, [copied])
+
   /** The right-click menu on a clip in the Full Studio. */
   const onClipAction = (trackId: string, clipId: string, action: ClipAction) => {
     const clip = projectRef.current.tracks.find((track) => track.id === trackId)?.clips.find((candidate) => candidate.id === clipId)
@@ -1137,6 +1162,8 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
       case 'fadeOut': update((current) => setClipFades(current, trackId, clipId, { fadeOut: Math.min(1, clipLength(clip) / 2) })); break
       case 'noFades': update((current) => setClipFades(current, trackId, clipId, { fadeIn: 0, fadeOut: 0 })); break
       case 'deleteTake': update((current) => removeTake(current, trackId, clipId, action.takeId)); break
+      case 'copy': copyClip(trackId, clipId); break
+      case 'paste': pasteAt(trackId, action.at); break
       case 'deleteClip': update((current) => removeClip(current, trackId, clipId)); setSelectedClip(undefined); break
       case 'redo': {
         // Arm this clip's track (only it), then punch in.
@@ -2224,13 +2251,23 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
       if ((event.metaKey || event.ctrlKey) && (event.key === 'z' || event.key === 'Z')) { event.preventDefault(); stepHistory(!event.shiftKey); return }
       if ((event.metaKey || event.ctrlKey) && (event.key === 'y' || event.key === 'Y')) { event.preventDefault(); stepHistory(false); return }
+      if ((event.metaKey || event.ctrlKey) && (event.key === 'c' || event.key === 'C') && !window.getSelection()?.toString()) {
+        const pick = selectedClipRef.current
+        if (pick) { event.preventDefault(); copyClip(pick.trackId, pick.clipId) }
+        return
+      }
+      if ((event.metaKey || event.ctrlKey) && (event.key === 'v' || event.key === 'V')) {
+        const trackId = selectedTrackRef.current ?? selectedClipRef.current?.trackId
+        if (trackId) { event.preventDefault(); pasteAt(trackId, playheadNow()) }
+        return
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.code === 'Space') { event.preventDefault(); togglePlay() }
       else if (event.key === 'r' || event.key === 'R') { event.preventDefault(); toggleRecord() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [stepHistory, togglePlay, toggleRecord])
+  }, [copyClip, pasteAt, stepHistory, togglePlay, toggleRecord])
 
   useEffect(() => {
     if (!notice) return
@@ -2508,6 +2545,8 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
         onTrack={onTrack}
         onRemoveTrack={onRemoveTrack}
         onClipAction={recording ? undefined : onClipAction}
+        copiedClip={copied?.label}
+        onPasteClip={recording ? undefined : pasteAt}
         focus={timelineFocus}
       />
       <div className="flex flex-wrap items-center gap-2">

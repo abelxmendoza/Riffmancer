@@ -411,6 +411,19 @@ function carveOut(clips: Clip[], from: number, to: number): Clip[] {
   })
 }
 
+/**
+ * Puts a copy of a clip on a track at `at`, with its own ids. Like a recording, it replaces what
+ * was under it on that track. The copy shares the audio, so nothing is duplicated in storage.
+ */
+export function pasteClip(project: StudioProject, trackId: string, clip: Clip, at: number): { project: StudioProject; clipId?: string } {
+  const track = project.tracks.find((candidate) => candidate.id === trackId)
+  if (!track) return { project }
+  const ids = new Map(clip.takes.map((take) => [take.id, newId('take')]))
+  const pasted: Clip = { ...clip, id: newId('clip'), start: Math.max(0, at), takes: clip.takes.map((take) => ({ ...take, id: ids.get(take.id)! })), activeTakeId: ids.get(clip.activeTakeId) ?? ids.values().next().value! }
+  const clips = [...carveOut(track.clips, pasted.start, clipEnd(pasted)), pasted].sort((x, y) => x.start - y.start)
+  return { project: updateTrack(project, trackId, { clips }), clipId: pasted.id }
+}
+
 export function setActiveTake(project: StudioProject, trackId: string, clipId: string, takeId: string): StudioProject {
   return mapClip(project, trackId, clipId, (clip) => ({ ...clip, activeTakeId: takeId }))
 }
