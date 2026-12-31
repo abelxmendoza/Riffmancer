@@ -215,12 +215,12 @@ export const PAGE_TOOLS: PageTool[] = [
   {
     name: 'finish_vocal',
     description: 'Make one finished vocal from the person’s takes: noise out, timing and notes moved toward the AI singer, loudness evened out. The takes are never changed. Can take a minute.',
-    inputSchema: { type: 'object', properties: { amount: { type: 'string', enum: ['light', 'medium', 'tight'], description: 'Start with medium.' } }, additionalProperties: false },
+    inputSchema: { type: 'object', properties: { amount: { type: 'string', enum: ['light', 'medium', 'tight', 'singer'], description: 'Start with medium. singer: as close to the AI singer as it gets (pitch and timing follow them, breaths quieted, softer S sounds, a double).' } }, additionalProperties: false },
     annotations: { readOnlyHint: false },
     execute: async ({ amount }) => {
       const view = await song()
       if (!view.takes) throw new Error('Nothing is recorded yet. Only the person can record.')
-      const how = amount === 'light' || amount === 'tight' ? amount : 'medium'
+      const how = amount === 'light' || amount === 'tight' || amount === 'singer' ? amount : 'medium'
       return fretSays(() => dispatchStudio({ type: 'vocal', ask: { kind: 'finish', amount: how } }))
     },
   },

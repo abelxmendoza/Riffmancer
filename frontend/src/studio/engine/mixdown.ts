@@ -1,7 +1,7 @@
 import * as Tone from 'tone'
 import audioBufferToWav from 'audiobuffer-to-wav'
 import { zipSync } from 'fflate'
-import { activeTake, playableAudioId, audibleTrackIds, clipTiming, projectDuration, soundingClips, type StudioProject } from '../project'
+import { activeTake, playableAudioId, audibleTrackIds, clipTiming, isMainVocal, projectDuration, soundingClips, type StudioProject } from '../project'
 import type { VocalChain } from '../presets'
 import { MasterBus, VocalChainNode } from './chain'
 import { signedName, signWav, type Made } from '../signature'
@@ -87,7 +87,9 @@ export async function exportMix(project: StudioProject, buffers: Map<string, Ton
 export async function exportStems(project: StudioProject, buffers: Map<string, Tone.ToneAudioBuffer>, onProgress?: (done: number, total: number) => void): Promise<{ blob: Blob; name: string }> {
   const tracks = project.tracks.filter((track) => track.clips.length)
   const vocals = tracks.filter((track) => track.kind === 'vocal')
-  const total = tracks.length + (vocals.length > 1 ? 1 : 0)
+  const main = vocals.filter(isMainVocal)
+  const ownMain = main.length > 1 && main.length < vocals.length
+  const total = tracks.length + (vocals.length > 1 ? 1 : 0) + (ownMain ? 1 : 0)
   const files: Record<string, Uint8Array> = {}
   let done = 0
   for (const [index, track] of tracks.entries()) {
@@ -98,6 +100,12 @@ export async function exportStems(project: StudioProject, buffers: Map<string, T
   if (vocals.length > 1) {
     const buffer = await renderProject(project, buffers, { trackIds: vocals.map((track) => track.id), master: false })
     files['00-all-vocals.wav'] = new Uint8Array(audioBufferToWav(buffer, { float32: true }))
+    onProgress?.(++done, total)
+  }
+  if (ownMain) {
+    // Every lead track together, each through its own effects, as one main vocal.
+    const buffer = await renderProject(project, buffers, { trackIds: main.map((track) => track.id), master: false })
+    files['00-main-vocals.wav'] = signWav(audioBufferToWav(buffer, { float32: true }), { title: `${project.name}, main vocals`, made: 'part' })
     onProgress?.(++done, total)
   }
   const zipped = zipSync(files, { level: 0 })

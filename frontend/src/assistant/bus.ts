@@ -136,7 +136,7 @@ export interface StudioView {
   settingUp: boolean
   lines: { words: string; at?: number }[]
   takes: number
-  finish?: 'light' | 'medium' | 'tight' | 'out of date'
+  finish?: 'light' | 'medium' | 'tight' | 'singer' | 'out of date'
   playing: boolean
   recording: boolean
   busy?: string
