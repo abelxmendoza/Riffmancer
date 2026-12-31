@@ -60,3 +60,25 @@ describe('Timeline redo', () => {
     expect(action.at).toBeLessThan(10)
   })
 })
+
+describe('Timeline groups', () => {
+  afterEach(cleanup)
+
+  it('folds grouped stems into one row and opens it to show each one', async () => {
+    const { addInstrumentalTrack } = await import('../../studio/project')
+    let project = createProject()
+    for (const name of ['Drums', 'Bass', 'Guitar']) project = addInstrumentalTrack(project, name, `a-${name}`, 20)
+    project = { ...project, tracks: project.tracks.map((track) => (track.kind === 'instrumental' ? { ...track, group: 'Band' } : track)) }
+    const onTrack = vi.fn()
+    render(<Timeline project={project} buffers={new Map()} pixelsPerSecond={40} length={30} playheadRef={createRef()} songDuration={30}
+      onSeek={() => undefined} onSelectTrack={() => undefined} onSelectClip={() => undefined} onArrangementEdit={() => true} onUndoArrangement={() => undefined}
+      canUndoArrangement={false} onTrack={onTrack} onRemoveTrack={() => undefined} />)
+    expect(screen.queryByRole('button', { name: 'Remove Drums' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Mute Band' }))
+    expect(onTrack).toHaveBeenCalledTimes(3)
+    const toggle = screen.getByRole('button', { name: /Band/, expanded: false })
+    fireEvent.click(toggle)
+    expect(screen.getByRole('button', { name: 'Remove Drums' })).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+})

@@ -63,6 +63,9 @@ export function Timeline(props: TimelineProps) {
     // Only a new focus scrolls; zooming or playing afterwards leaves your scroll alone.
   }, [focusKey])
   const [addClips, setAddClips] = useState(false)
+  // Grouped tracks (a song's band stems) start folded into one row; open a group to see and edit each one.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set())
+  const toggleGroup = (name: string) => setOpenGroups((current) => { const next = new Set(current); if (next.has(name)) next.delete(name); else next.add(name); return next })
   const rangeArmed = useRef(false)
   const [clips, setClips] = useState<ClipRef[]>([])
   const [range, setRange] = useState({ from: 0, to: 1 })
@@ -229,12 +232,21 @@ export function Timeline(props: TimelineProps) {
             ))}
           </div>
         </div>
-        {props.project.tracks.map((track) => (
-          <div key={track.id}>
-            <TrackRow {...props} interaction={{ selectedKeys, dragDelta, beginClip, moveDrag, endDrag, keyClip, openMenu, openLaneMenu }} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} />
-            {openLanes.has(track.id) && <AutoLane {...props} track={track} width={width} bar={bar} header={HEADER} />}
-          </div>
-        ))}
+        {props.project.tracks.map((track, index, all) => {
+          const group = track.group
+          const members = group ? all.filter((other) => other.group === group) : []
+          const first = group && members.length > 1 && all.findIndex((other) => other.group === group) === index
+          const hidden = group && members.length > 1 && !openGroups.has(group)
+          return (
+            <div key={track.id}>
+              {first && <GroupRow {...props} name={group} members={members} open={openGroups.has(group)} onToggle={() => toggleGroup(group)} width={width} bar={bar} header={HEADER} />}
+              {!hidden && <>
+                <TrackRow {...props} interaction={{ selectedKeys, dragDelta, beginClip, moveDrag, endDrag, keyClip, openMenu, openLaneMenu }} track={track} width={width} bar={bar} header={HEADER} laneOpen={openLanes.has(track.id)} onToggleLane={() => toggleLane(track.id)} inGroup={Boolean(group && members.length > 1)} />
+                {openLanes.has(track.id) && <AutoLane {...props} track={track} width={width} bar={bar} header={HEADER} />}
+              </>}
+            </div>
+          )
+        })}
         {props.project.tracks.length === 0 && <p className="p-6 text-sm text-foreground/50">No tracks yet. Import an instrumental or add a vocal track.</p>}
         {mode === 'bars' && <div aria-hidden className="pointer-events-none absolute inset-y-0 z-[5] border-x-2 border-primary bg-primary/10" style={{ left: HEADER + (barPreview ?? range).from * bar * pps, width: ((barPreview ?? range).to - (barPreview ?? range).from) * bar * pps }} />}
         {/* Playhead, moved by the Studio every frame without re-rendering. */}
@@ -258,12 +270,12 @@ interface ClipInteraction {
   keyClip: (event: React.KeyboardEvent<HTMLDivElement>, ref: ClipRef) => void
 }
 
-function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, interaction, ...props }: TimelineProps & { interaction: ClipInteraction; track: Track; width: number; bar: number; header: number; laneOpen: boolean; onToggleLane: () => void }) {
+function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, interaction, inGroup, ...props }: TimelineProps & { interaction: ClipInteraction; track: Track; width: number; bar: number; header: number; laneOpen: boolean; onToggleLane: () => void; inGroup?: boolean }) {
   const selected = props.selectedTrackId === track.id
   const vocal = track.kind === 'vocal'
   return (
     <div className={`flex border-b border-foreground/10 ${selected ? 'bg-primary/[0.04]' : ''}`} style={{ height: LANE }}>
-      <div className={`sticky left-0 z-20 flex shrink-0 flex-col justify-between gap-1 border-r border-foreground/10 bg-surface px-3 py-2 ${selected ? 'shadow-[inset_3px_0_0_#A3E635]' : ''}`} style={{ width: header }} onClick={() => props.onSelectTrack(track.id)}>
+      <div className={`sticky left-0 z-20 flex shrink-0 flex-col justify-between gap-1 border-r border-foreground/10 bg-surface py-2 pr-3 ${inGroup ? 'pl-6' : 'pl-3'} ${selected ? 'shadow-[inset_3px_0_0_#A3E635]' : inGroup ? 'shadow-[inset_3px_0_0_rgba(125,211,252,0.35)]' : ''}`} style={{ width: header }} onClick={() => props.onSelectTrack(track.id)}>
         <div className="flex items-center gap-1.5">
           <input value={track.name} onChange={(event) => props.onTrack(track.id, { name: event.target.value })} onKeyDown={(event) => event.stopPropagation()} aria-label="Track name" className="min-w-0 flex-1 truncate bg-transparent text-sm font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
           {vocal && <button type="button" aria-pressed={isMainVocal(track)} title="Main vocals: the app treats every track marked Main as your lead, each with its own sound. Use another one when two lead lines overlap." onClick={(event) => { event.stopPropagation(); props.onTrack(track.id, { main: !isMainVocal(track) }) }} className={`rounded-full border px-1.5 text-[10px] font-black uppercase tracking-wide ${isMainVocal(track) ? 'border-primary bg-primary/15 text-primary' : 'border-foreground/15 text-foreground/35 hover:text-foreground/70'}`}>Main</button>}
@@ -282,6 +294,46 @@ function TrackRow({ track, width, bar, header, laneOpen, onToggleLane, interacti
       <div className="relative" style={{ width, backgroundImage: `repeating-linear-gradient(to right, rgba(229,247,231,0.06) 0 1px, transparent 1px ${bar * props.pixelsPerSecond}px)` }} onPointerDown={(event) => { if (event.target === event.currentTarget) { props.onSelectTrack(track.id); const rect = event.currentTarget.getBoundingClientRect(); props.onSeek(Math.max(0, (event.clientX - rect.left) / props.pixelsPerSecond)) } }}
         onContextMenu={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); interaction.openLaneMenu(track.id, Math.max(0, (event.clientX - rect.left) / props.pixelsPerSecond), event.clientX, event.clientY) }}>
         {track.clips.map((clip) => <ClipView key={clip.id} clip={clip} track={track} interaction={interaction} {...props} />)}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * One row for a group of tracks, such as a song's band stems. Folded, it shows every member's audio stacked in
+ * one lane and moves them together (mute, solo, volume); opened, each member gets its own row under it.
+ */
+function GroupRow({ name, members, open, onToggle, width, bar, header, ...props }: TimelineProps & { name: string; members: Track[]; open: boolean; onToggle: () => void; width: number; bar: number; header: number }) {
+  const pps = props.pixelsPerSecond
+  const allMuted = members.every((track) => track.mute)
+  const allSolo = members.every((track) => track.solo)
+  const level = members[0].volume
+  const strip = Math.max(8, Math.floor((LANE - 10) / members.length))
+  const every = (changes: (track: Track) => Partial<Track>) => { for (const track of members) props.onTrack(track.id, changes(track)) }
+  return (
+    <div className="flex border-b border-foreground/10 bg-secondary/[0.04]" style={{ height: LANE }} data-testid={`group-${name}`}>
+      <div className="sticky left-0 z-20 flex shrink-0 flex-col justify-between gap-1 border-r border-foreground/10 bg-surface px-3 py-2 shadow-[inset_3px_0_0_rgba(125,211,252,0.6)]" style={{ width: header }}>
+        <button type="button" onClick={onToggle} aria-expanded={open} title={open ? `Fold the ${members.length} tracks into one row` : `Show each of the ${members.length} tracks`} className="flex min-w-0 items-center gap-1.5 text-left text-sm font-bold text-foreground hover:text-primary">
+          <span aria-hidden className={`inline-block text-xs transition-transform ${open ? 'rotate-90' : ''}`}>▶</span>
+          <span className="truncate">{name}</span>
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-foreground/45">{members.length} stems</span>
+        </button>
+        <div className="flex items-center gap-1">
+          <SmallToggle on={allMuted} label="M" title={`Mute all of ${name}`} activeClass="border-yellow-400 bg-yellow-400 text-background" onClick={() => every(() => ({ mute: !allMuted }))} name={`Mute ${name}`} />
+          <SmallToggle on={allSolo} label="S" title={`Solo all of ${name}`} activeClass="border-primary bg-primary text-background" onClick={() => every(() => ({ solo: !allSolo }))} name={`Solo ${name}`} />
+          <input type="range" min={-40} max={6} step={0.5} value={level} onChange={(event) => { const by = Number(event.target.value) - level; every((track) => ({ volume: Math.max(-40, Math.min(6, Math.round((track.volume + by) * 2) / 2)) })) }} aria-label={`${name} volume`} title={`Moves all ${members.length} tracks together (${level.toFixed(1)} dB)`} className="ml-1 w-16 accent-primary sm:w-24" />
+        </div>
+      </div>
+      <div className="relative cursor-pointer overflow-hidden" style={{ width, backgroundImage: `repeating-linear-gradient(to right, rgba(229,247,231,0.06) 0 1px, transparent 1px ${bar * pps}px)` }} onPointerDown={(event) => { const rect = event.currentTarget.getBoundingClientRect(); props.onSeek(Math.max(0, (event.clientX - rect.left) / pps)) }}>
+        {members.map((track, row) => (
+          <div key={track.id} className={`absolute inset-x-0 ${track.mute ? 'opacity-30' : ''}`} style={{ top: 5 + row * strip, height: strip }} title={track.name}>
+            {track.clips.map((clip) => {
+              const take = activeTake(clip), length = Math.max(0.05, clipLength(clip))
+              return <div key={clip.id} className={`absolute inset-y-0 overflow-hidden ${clip.muted ? 'opacity-40' : ''}`} style={{ left: clip.start * pps, width: length * pps }}><Waveform buffer={props.buffers.get(take.audioId)} from={clip.offset} to={clip.offset + length} width={length * pps} height={strip - 1} color="#7DD3FC" /></div>
+            })}
+            <span className="pointer-events-none absolute left-1 top-0 text-[9px] font-bold leading-none text-foreground/60">{track.name}</span>
+          </div>
+        ))}
       </div>
     </div>
   )

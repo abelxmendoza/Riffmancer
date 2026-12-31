@@ -51,7 +51,7 @@ export function swapInStems(project: StudioProject, bandId: string, stemIds: rea
   const band = project.tracks.find((track) => track.id === bandId)
   if (!band) return project
   const stems = stemIds.map((id) => project.tracks.find((track) => track.id === id)).filter((track): track is Track => Boolean(track))
-    .map((track) => ({ ...track, volume: band.volume + trimDb, mute: band.mute, pan: band.pan }))
+    .map((track) => ({ ...track, volume: band.volume + trimDb, mute: band.mute, pan: band.pan, group: band.name || 'Band' }))
   const rest = project.tracks.filter((track) => !stemIds.includes(track.id))
   return { ...project, tracks: rest.flatMap((track) => (track.id === bandId ? stems : [track])), updatedAt: Date.now() }
 }

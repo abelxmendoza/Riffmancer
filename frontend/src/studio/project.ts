@@ -98,6 +98,8 @@ export interface Track {
   tune?: TuneSettings
   /** Volume automation (dB on top of the fader), sorted by time. */
   automation?: AutoPoint[]
+  /** Shown together under one folding row in Full Studio, such as a song's band stems. */
+  group?: string
   /** On a harmony track: which harmony the pitch lane shows. */
   harmony?: import('./harmony').HarmonyKind
   /** Every take sung over the song. `clips` holds the lines picked from them. */
