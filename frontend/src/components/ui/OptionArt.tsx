@@ -21,7 +21,15 @@ export function OptionArt({ kind = 'general', name, small = false }: { kind?: Ar
     <rect width="64" height="44" rx="7" fill={dim} />
     <path d="M0 33H64 M0 11H64 M16 0V44 M48 0V44" stroke={ink} opacity=".13" />
     {kind === 'vocal' ? <>
-      <path d="M4 23h7m42 0h7M6 18h4m44 10h5" stroke={ink} opacity=".55" strokeWidth="1.5" />
+      {/scream|fry|shout|bark|roar|shriek|snarl|rasp|yell|grit|guttural|lows|machine/i.test(name) ? <>
+        <path d="M3 23l5-9 4 15 5-19 5 12m20 0 4-12 5 19 4-15 6 9" stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+      </> : /ghost|whisper|haze|buried|dream|dread|batcave|harmony|choir|double|plate/i.test(name) ? <>
+        <path d="M21 10a17 17 0 0 0 0 24m22-24a17 17 0 0 1 0 24M15 6a23 23 0 0 0 0 32m34-32a23 23 0 0 1 0 32" stroke={ink} opacity=".7" strokeWidth="1.7" strokeLinecap="round" />
+      </> : /telephone|megaphone|chop|mc|rap|throw|hype/i.test(name) ? <>
+        {[6, 12, 18, 43, 49, 55].map((x, i) => <rect key={x} x={x} y={15 + (i % 3) * 3} width="3" height={14 - (i % 3) * 4} rx="1" fill={ink} />)}
+      </> : <>
+        <path d="M4 23h4l3-5 4 10 4-7 3 2m20 0 3-2 4 7 4-10 3 5h4" stroke={ink} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </>}
       <g transform={`rotate(${(seed % 21) - 10} 32 22)`} stroke={ink} strokeWidth="1.8" strokeLinecap="round">
         <rect x="27" y="5" width="10" height="21" rx="5" fill={dim} />
         <path d="M28 11h8m-8 4h8m-8 4h8M23 20v2a9 9 0 0 0 18 0v-2M32 31v7m-6 0h12" />
