@@ -2097,29 +2097,26 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     setProject(next)
     void saveProject(next).catch(() => setError('Could not save the restored guide.'))
   }, [])
-  const alignCurrentVoice = useCallback(async (): Promise<number[] | undefined> => {
-    if (engineRef.current?.isRecording) { setError('Stop recording before aligning lyrics.'); return undefined }
+  const alignCurrentVoice = useCallback(async (status: (message: string) => void, signal: AbortSignal) => {
+    if (engineRef.current?.isRecording) throw new Error('Stop recording before aligning lyrics.')
     const current = projectRef.current
     const guideTrack = current.tracks.find(track => track.id === current.sing?.guideId)
     const clip = guideTrack?.clips[0]
     const buffer = clip && buffers.current.get(activeTake(clip).audioId)
     if (!clip || !buffer || guideTrack?.clips.length !== 1) {
-      setError('A loaded, continuous AI singer stem is needed to align the lyrics.')
-      return undefined
+      throw new Error('A loaded, continuous AI singer stem is needed to align the lyrics.')
     }
-    const rate = buffer.sampleRate
-    const from = Math.round(clip.offset * rate)
-    const to = Math.min(buffer.length, from + Math.round(clipLength(clip) * rate))
-    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i).subarray(from, to))
-    const result = alignLyricsToVoice(linesToTime(current.lyrics?.text ?? '', lyricsDict), channels, rate)?.map(time => Math.round((time + clip.start) * 100) / 100)
-    // Words timed by an earlier version are dropped, so the karaoke spreads them over the singing again.
-    update((now) => (now.sing?.words && !now.sing.sample ? { ...now, sing: { ...now.sing, words: undefined } } : now))
-    const sung = lineUpWithSinger(current.lyrics?.text ?? '', current.sing?.notes, result, lyricsDict)
-    if (sung && sung.length === lyricsViewRef.current.lines.length) { setError(undefined); return sung }
-    if (!result) { setError('The AI vocal did not have enough clear singing to align these lines. Use Tap along to set them.'); return undefined }
-    setError(undefined)
-    return result
-  }, [lyricsDict])
+    const { transcribeVoiceWords } = await import('../../studio/transcribeVoice')
+    const { inspectAlignment } = await import('../../studio/alignWords')
+    const length = Math.min(clipLength(clip), buffer.duration - clip.offset)
+    const { chunks, onsets, acousticWarning } = await transcribeVoiceWords(buffer, clip.offset, length, status, signal)
+    if (signal.aborted || projectRef.current.id !== current.id ||
+      projectRef.current.lyrics?.text !== current.lyrics?.text || engineRef.current?.isRecording)
+      throw new Error('The song changed during alignment. Try again when ready.')
+    const report = inspectAlignment(current.lyrics?.text ?? '', chunks, clip.start, length, onsets)
+    if (!report.ok) throw new Error(report.reason)
+    return { ...report.alignment, warning: acousticWarning }
+  }, [])
   /** Line starts from your own recorded takes, for the lines you've sung. */
   const alignMyVoice = useCallback(async (): Promise<number[] | undefined> => {
     if (engineRef.current?.isRecording) { setError('Stop recording before lining up the words.'); return undefined }
@@ -2386,7 +2383,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onSeek={seek}
             onPlayFrom={playFrom}
             onWords={addWords}
-            onTimes={(times, estimated) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times }, sing: current.sing && { ...current.sing, ...(estimated === undefined ? {} : { timesEstimated: estimated }) } }))}
+            onTimes={(times, estimated, words) => update((current) => ({ ...current, lyrics: { ...(current.lyrics ?? emptyLyrics()), times }, sing: current.sing && { ...current.sing, ...(estimated === undefined ? {} : { timesEstimated: estimated }), ...(words === undefined ? {} : { words: words ?? undefined }) } }))}
             onAlign={alignCurrentVoice}
             onAlignMine={alignMyVoice}
             onFullStudio={openFullHere}
