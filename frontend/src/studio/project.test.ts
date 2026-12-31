@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAIN_DELAY, clipTiming, type Track, activeTake, addInstrumentalTrack, addTakes, addVocalTrack, applyPreset, armedTrack, audibleTrackIds, createProject, migrateProject, moveClip, projectDuration, removeTake, setGenre, updateChain, updateTrack, type Take } from './project'
+import { CHAIN_DELAY, clipTiming, type Track, activeTake, addInstrumentalTrack, clipEnd, addTakes, addVocalTrack, applyPreset, armedTrack, audibleTrackIds, createProject, migrateProject, moveClip, projectDuration, removeTake, setGenre, updateChain, updateTrack, type Take } from './project'
 
 const take = (id: string, duration = 4): Take => ({ id, audioId: `audio-${id}`, duration, name: id, createdAt: 0 })
 
@@ -45,6 +45,20 @@ describe('studio project', () => {
     expect(activeTake(project.tracks[0].clips[0]).id).toBe('t2')
     project = moveClip(project, trackId, clips[0].id, -5)
     expect(project.tracks[0].clips[0].start).toBe(0)
+  })
+
+  it('a new take recorded over part of an old one replaces that part', () => {
+    let project = createProject()
+    const trackId = project.tracks[0].id
+    project = addTakes(project, trackId, 0, [take('old', 20)])
+    project = addTakes(project, trackId, 5, [take('new', 4)])
+    const clips = project.tracks[0].clips
+    expect(clips.map((clip) => [activeTake(clip).id, clip.start, clipEnd(clip)])).toEqual([['old', 0, 5], ['new', 5, 9], ['old', 9, 20]])
+    expect(clips[2].offset).toBe(9)
+
+    // A take that covers the old one completely takes it off the track.
+    project = addTakes(project, trackId, 0, [take('whole', 30)])
+    expect(project.tracks[0].clips.map((clip) => activeTake(clip).id)).toEqual(['whole'])
   })
 
   it('handles solo and mute', () => {

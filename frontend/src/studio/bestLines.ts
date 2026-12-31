@@ -256,7 +256,7 @@ export function pickLines(track: Track, song: Song, which: readonly number[] = s
 }
 
 /**
- * Adds a new recording. Lines it covers get the best take there is; anything sung where nothing was
+ * Adds a new recording. Lines it covers play the new take; anything sung where nothing was
  * playing yet is heard too. A recording that holds no whole line replaces what it was sung over.
  */
 export function addPass(track: Track, pass: Pass, song: Song): Track {
@@ -272,7 +272,9 @@ export function addPass(track: Track, pass: Pass, song: Song): Track {
     const added = piece(pass, pass.start, end)
     return { ...track, passes, clips: added ? joinClips([...cutClips(track.clips, pass.start, end, CRUMB), added]) : track.clips }
   }
-  const picked = pickLines({ ...track, passes }, song, covered)
+  // Singing a line again means you want to hear the new one: it plays there, and the earlier takes are kept to go back to.
+  const picks = { ...track.picks, ...Object.fromEntries(covered.map((line) => [line, pass.take.id])) }
+  const picked = pickLines({ ...track, passes, picks }, song, covered)
   if (pass.only !== undefined) return picked
   // What's left over: ad-libs before the first line, or half a line nobody has sung yet.
   let at = Math.max(0, pass.start)

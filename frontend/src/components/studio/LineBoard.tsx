@@ -52,7 +52,6 @@ export function LineBoard(props: LineBoardProps) {
     if (row && list.current) list.current.scrollTop = row.offsetTop - 60
   }, [props.ask, editing])
   const sung = windows.filter((window, line) => takesOfLine(passes, line, window).length).length
-  const chosen = Object.keys(voice?.picks ?? {}).length
 
   return (
     <section ref={box} aria-label="My lines" className="mt-4 scroll-mb-40 scroll-mt-24 rounded-3xl bg-foreground/[0.04] p-4 sm:p-6">
@@ -66,7 +65,7 @@ export function LineBoard(props: LineBoardProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {passes.length > 1 && <button type="button" onClick={props.onBest} disabled={busy} className={small}>{chosen ? 'Pick the best for me again' : 'Pick the best for me'}</button>}
+          {passes.length > 1 && <button type="button" onClick={props.onBest} disabled={busy} className={small}>Pick the best take of each line</button>}
           {unused > 0 && <button type="button" onClick={props.onDropTakes} disabled={busy} className={quiet}>Delete {unused} unused {unused === 1 ? 'take' : 'takes'}</button>}
         </div>
       </div>

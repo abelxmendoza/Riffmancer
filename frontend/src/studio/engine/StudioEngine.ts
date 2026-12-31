@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { clipTiming, activeTake, clipLength, soundingClips, playableAudioId, armedTrack, audibleTrackIds, type Clip, type StudioProject, type Track } from '../project'
+import { clipTiming, activeTake, clipEnd, clipLength, soundingClips, playableAudioId, armedTrack, audibleTrackIds, type Clip, type StudioProject, type Track } from '../project'
 import type { StoredAudio } from '../storage'
 import { secondsPerBar, splitPasses, takeStartSample } from '../timing'
 import { CaptureNode, loadCaptureWorklet } from './capture'
@@ -126,6 +126,8 @@ export class StudioEngine {
   private capture?: CaptureNode
   private monitorTarget?: string
   private recording?: ActiveRecording
+  /** While a new take records, the old takes on that track from the record point on stay silent. */
+  private silenced?: { trackId: string; from: number }
 
   private ear?: Tone.Analyser
 
@@ -222,6 +224,7 @@ export class StudioEngine {
       }
       graph.update(track, project.bpm, audible.has(track.id))
       for (const clip of soundingClips(track)) {
+        if (this.silenced?.trackId === track.id && clipEnd(clip) > this.silenced.from + 0.01) continue
         const take = activeTake(clip)
         const audioId = playableAudioId(track, take)
         const buffer = this.buffers.get(audioId) ?? this.buffers.get(take.audioId)
@@ -315,11 +318,12 @@ export class StudioEngine {
     const track = armedTrack(project)
     if (!track) throw new Error('Arm a vocal track first (the ● button on a track).')
     await this.openMic(deviceId)
+    const loop = project.loop.on && project.loop.end > project.loop.start
+    const start = loop ? project.loop.start : from
+    this.silenced = { trackId: track.id, from: start }
     this.sync(project)
     const transport = Tone.getTransport()
     if (transport.state === 'started') transport.stop()
-    const loop = project.loop.on && project.loop.end > project.loop.start
-    const start = loop ? project.loop.start : from
     const preRoll = project.countInBars * secondsPerBar(project.bpm, project.beatsPerBar)
     const now = Tone.now() + 0.1
     const songStartTime = now + preRoll
@@ -336,6 +340,10 @@ export class StudioEngine {
     const active = this.recording
     this.recording = undefined
     Tone.getTransport().stop()
+    if (this.silenced) {
+      this.silenced = undefined
+      if (this.project) this.sync(this.project)
+    }
     if (!active || !this.capture) return undefined
     const { firstFrame, samples } = await this.capture.stop()
     const sampleRate = this.context.sampleRate

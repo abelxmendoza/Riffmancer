@@ -373,13 +373,30 @@ export function addTakes(project: StudioProject, trackId: string, start: number,
   if (!track) return project
   const newest = takes[takes.length - 1]
   const match = track.clips.find((clip) => Math.abs(clip.start - start) < 0.05 && clip.offset < 0.001 && clip.length === undefined)
+  const end = start + newest.duration
   let clips: Clip[]
   if (match) {
-    clips = track.clips.map((clip) => (clip.id === match.id ? { ...clip, takes: [...clip.takes, ...takes], activeTakeId: newest.id } : clip))
+    const joined: Clip = { ...match, takes: [...match.takes, ...takes], activeTakeId: newest.id }
+    clips = [...carveOut(track.clips.filter((clip) => clip.id !== match.id), start, Math.max(end, clipEnd(joined))), joined]
   } else {
-    clips = [...track.clips, { id: newId('clip'), start, offset: 0, takes, activeTakeId: newest.id }].sort((a, b) => a.start - b.start)
+    clips = [...carveOut(track.clips, start, end), { id: newId('clip'), start, offset: 0, takes, activeTakeId: newest.id }]
   }
-  return updateTrack(project, trackId, { clips })
+  return updateTrack(project, trackId, { clips: clips.sort((a, b) => a.start - b.start) })
+}
+
+/**
+ * A new take replaces what was under it, the way a punch-in does: older clips are cut back to
+ * the parts before and after it, and a clip it covers completely comes off the track.
+ */
+function carveOut(clips: Clip[], from: number, to: number): Clip[] {
+  return clips.flatMap((clip) => {
+    const end = clipEnd(clip)
+    if (end <= from + 0.001 || clip.start >= to - 0.001) return [clip]
+    const parts: Clip[] = []
+    if (clip.start < from - MIN_CLIP) parts.push(withFades({ ...clip, length: from - clip.start, fadeOut: undefined }))
+    if (end > to + MIN_CLIP) parts.push(withFades({ ...clip, id: parts.length ? newId('clip') : clip.id, start: to, offset: clip.offset + (to - clip.start), length: end - to, fadeIn: undefined }))
+    return parts
+  })
 }
 
 export function setActiveTake(project: StudioProject, trackId: string, clipId: string, takeId: string): StudioProject {
