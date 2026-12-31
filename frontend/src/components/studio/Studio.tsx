@@ -52,11 +52,12 @@ import { linesToTime } from '../../practice/voiceTiming'
 import { alignLinesToMyTakes, alignLyricsToVoice } from '../../practice/alignLyrics'
 import { applyVocalTranscript, restoreVocalTranscript, type TranscriptLine } from '../../studio/vocalTranscript'
 import { denoise } from '../../studio/denoise'
+import { applyChorus, type ChorusPreview, type ChorusRegion, type ChorusSource } from '../../studio/chorusClone'
 import type { FxSuggestion } from '../../studio/analysis/autoFx'
 import type { QualityReport } from '../../studio/analysis/sectionQuality'
 import { matchSinger, voicePrint } from '../../studio/analysis/singerMatch'
 import { likeSingerChain, singerWidth } from '../../studio/finish/singerSound'
-import { addPass, dropTake, dropTakeFromLine, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
+import { cutClips, addPass, dropTake, dropTakeFromLine, placeLine, toggleLineShortlist, useLineShortlist, dropUnused, knownScore, lineWindows, moveTake, passesOf, pickLines, playingTake, scoreLine, takesOfLine } from '../../studio/bestLines'
 import { describeFinish, type FinishAmount } from '../../studio/finish/finish'
 import { runFinish } from '../../studio/finish/run'
 import { findLine, lineIdeas, sameLines, setLineWords } from '../../studio/lineWords'
@@ -167,7 +168,7 @@ function StudioSession({ onReopen }: { onReopen: () => void }) {
   /** Opens the list of lines, or the words of one line, on the sing screen. */
   const [requestedSuggestion, setRequestedSuggestion] = useState<FxSuggestion>()
   const clearRequestedSuggestion = useCallback(() => setRequestedSuggestion(undefined), [])
-  const [lineAsk, setLineAsk] = useState<{ id: number; line?: number; edit?: boolean; finish?: boolean }>()
+  const [lineAsk, setLineAsk] = useState<{ id: number; line?: number; edit?: boolean; finish?: boolean; chorus?: boolean }>()
   /** The AI singer's fader before a comparison turned it up. */
   const guideWas = useRef<{ mute: boolean; volume: number } | undefined>(undefined)
   const [micOpen, setMicOpen] = useState(false)
@@ -1386,6 +1387,62 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
       setError(reason instanceof Error ? reason.message : 'Could not preview this take.')
     }
   }, [ensureEngine, restorePreview, seek, songLines])
+  const canTrimChorus = useCallback((clip: import('../../studio/project').Clip, from: number, to: number) => {
+    const track = voiceTrack(projectRef.current)
+    if (!track || to <= from) return false
+    const take = activeTake(clip)
+    const buffer = buffers.current.get(playableAudioId(track, take)) ?? buffers.current.get(take.audioId)
+    if (!buffer) return false
+    const first = Math.max(0, Math.floor((clip.offset + from - clip.start) * buffer.sampleRate))
+    const last = Math.min(buffer.length, Math.ceil((clip.offset + to - clip.start) * buffer.sampleRate))
+    if (last <= first) return false
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      const data = buffer.getChannelData(channel)
+      let power = 0, peak = 0
+      for (let i = first; i < last; i++) { power += data[i] * data[i]; peak = Math.max(peak, Math.abs(data[i])) }
+      if (peak > 0.02 || Math.sqrt(power / (last - first)) > 0.0032) return false
+    }
+    return true
+  }, [])
+
+  const auditionChorus = useCallback(async (region: ChorusRegion, source: ChorusSource) => {
+    if (engineRef.current?.isRecording) return
+    await stopRef.current()
+    const current = projectRef.current, track = voiceTrack(current)
+    if (!track) return
+    try {
+      const engine = await ensureEngine()
+      if (engine.isRecording || projectRef.current.id !== current.id) return
+      const at = Math.max(0, region.start - 0.5)
+      seek(at)
+      const clips = [...cutClips(track.clips, region.start, region.end), ...source.clips.map(clip => {
+        const start = Math.max(region.start, clip.start), end = Math.min(region.end, clipEnd(clip))
+        return { ...clip, id: newId('clip'), start, offset: clip.offset + start - clip.start, length: end - start }
+      }).filter(clip => clip.length > 0.01)]
+      engine.sync(updateTrack({ ...current, loop: { ...current.loop, on: false } }, track.id, {
+        clips, finish: track.finish ? { ...track.finish, on: false } : undefined,
+      }))
+      previewing.current = true
+      stopAt.current = { at: region.end + 0.3, armed: false }
+      engine.play(at); setPlaying(true)
+    } catch (error) {
+      restorePreview()
+      setError(error instanceof Error ? error.message : 'Could not preview the chorus.')
+    }
+  }, [ensureEngine, restorePreview, seek])
+
+  const cloneChorus = useCallback((preview: ChorusPreview, regions: ChorusRegion[], ids: number[], replace: boolean) => {
+    if (engineRef.current?.isRecording) return
+    const current = projectRef.current, track = voiceTrack(current)
+    if (!track) return
+    void stopRef.current()
+    const next = applyChorus(track, preview, regions, ids, replace)
+    if (next.clips.length === track.clips.length && next.clips.every((clip, i) => clip === track.clips[i])) return
+    setUndoTakes(list => [...list, { ...takesNow(track), picked: true }].slice(-20))
+    projectRef.current = updateTrack(current, track.id, { clips: next.clips, passes: next.passes, picks: next.picks })
+    setProject(projectRef.current)
+  }, [])
+
   const shortlistTake = useCallback((line: number, takeId: string) => {
     const current = projectRef.current
     const track = voiceTrack(current)
@@ -1684,6 +1741,7 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
     }
     const track = voiceTrack(projectRef.current)
     if (!track?.chain) { say('I need a vocal track first.'); return }
+    if (ask.kind === 'clone-chorus') { setLineAsk({ id: Date.now(), chorus: true }); say('Choose a source version and destination choruses in Clone chorus.'); return }
     if (ask.kind === 'suggest-fx') {
       try {
         const result = await suggestSound()
@@ -2206,6 +2264,9 @@ projectRef.current = changeTake(projectRef.current, take.id, (other) => ({ ...ot
             onRecordRange={recordRange}
             onPlayLine={playLine}
             onLineWords={changeWords}
+            canTrimChorus={canTrimChorus}
+            onCloneChorus={cloneChorus}
+            onAuditionChorus={(region, source) => void auditionChorus(region, source)}
             onFinish={(amount) => void handleVocal({ kind: 'finish', amount })}
             onAnalyzeSections={() => void analyzeSectionSound()}
             onCheckSound={checkSectionSound}

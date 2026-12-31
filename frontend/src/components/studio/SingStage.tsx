@@ -28,6 +28,8 @@ import { SingHighway } from './SingHighway'
 import { SingSteps, type SingStep } from './SingSteps'
 import { VocalTranscriptPanel } from './VocalTranscriptPanel'
 import { FullLyrics } from './FullLyrics'
+import { ChorusClonePanel } from './ChorusClonePanel'
+import type { ChorusPreview, ChorusRegion, ChorusSource } from '../../studio/chorusClone'
 import type { TranscriptLine } from '../../studio/vocalTranscript'
 
 export interface SingLine { text: string; section: string }
@@ -49,10 +51,13 @@ interface SingStageProps extends Pick<LineBoardProps, 'onSingOn' | 'onAddLead' |
   /** The last change was a choice of takes. */
   undoIsPick?: boolean
   /** Fret asking to show the lines, or the words of one. */
-  lineAsk?: { id: number; line?: number; edit?: boolean; finish?: boolean }
+  lineAsk?: { id: number; line?: number; edit?: boolean; finish?: boolean; chorus?: boolean }
   /** The lines are on screen: score any takes that haven't been. */
   onLines: () => void
   exported: boolean
+  canTrimChorus: (clip: import('../../studio/project').Clip, from: number, to: number) => boolean
+  onCloneChorus: (preview: ChorusPreview, regions: ChorusRegion[], ids: number[], replace: boolean) => void
+  onAuditionChorus: (region: ChorusRegion, source: ChorusSource) => void
   onFinish: (amount: FinishAmount) => void
   onAnalyzeSections: () => void
   onCheckSound: () => Promise<import('../../studio/analysis/sectionQuality').QualityReport>
@@ -145,7 +150,7 @@ function LevelFader({ label, hint, tracks, top, onTrack }: { label: string; hint
 export function SingStage(props: SingStageProps) {
   const { project, lines, times, playing, recording, busy, micLevel, micOpen, canUndo, getPosition, onTimes, onSeek, onPlayFrom } = props
   const seconds = useSeconds(getPosition)
-  const [panel, setPanel] = useState<'timing' | 'key' | 'sound' | 'mic' | 'lines' | 'finish' | 'transcript' | 'lyrics'>()
+  const [panel, setPanel] = useState<'timing' | 'key' | 'sound' | 'mic' | 'lines' | 'finish' | 'transcript' | 'lyrics' | 'chorus'>()
   /** The line whose words are being changed. */
   const [editing, setEditing] = useState<number>()
   /** The part of the song whose takes are open, after clicking it. */
@@ -159,7 +164,7 @@ export function SingStage(props: SingStageProps) {
   const lineAsk = props.lineAsk
   useEffect(() => {
     if (!lineAsk) return
-    setPanel(lineAsk.finish ? 'finish' : 'lines')
+    setPanel(lineAsk.chorus ? 'chorus' : lineAsk.finish ? 'finish' : 'lines')
     setFocus(undefined)
     if (lineAsk.edit) setEditing(lineAsk.line)
   }, [lineAsk])
@@ -375,6 +380,7 @@ export function SingStage(props: SingStageProps) {
             <GuideFader label="AI backing vocals" hint="Keep the harmonies under your voice, or turn them off" track={backing} onTrack={props.onTrack} />
           </div>
         )}
+          {panel === 'chorus' && <ChorusClonePanel project={project} voice={voice} times={times} duration={duration} locked={recording || Boolean(busy)} onSeek={onSeek} canTrim={props.canTrimChorus} onAudition={props.onAuditionChorus} onApply={props.onCloneChorus} />}
           {panel === 'lyrics' && <FullLyrics text={project.lyrics?.text?.trim() ? project.lyrics.text : lines.map(line => line.text).join('\n')} />}
           {panel === 'finish' && voice && <FinishPanel voice={voice} busy={busy} recording={recording} hasGuide={Boolean(guide)} onFinish={props.onFinish} onPolish={props.onPolish} onAnalyzeSections={props.onAnalyzeSections} onCheckSound={props.onCheckSound} onSuggestSound={props.onSuggestSound} requestedSuggestion={props.requestedSuggestion} onSuggestionSeen={props.onSuggestionSeen} onSeek={onSeek} onSections={props.onSections} onSound={props.onSound} onCompare={props.onCompare} />}
           {panel === 'lines' && lines.length > 0 && (
@@ -495,6 +501,7 @@ export function SingStage(props: SingStageProps) {
           <div className="-mx-1 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap px-1 sm:w-auto sm:flex-wrap sm:overflow-visible">
             {takes.length > 0 && <button type="button" aria-expanded={panel === 'finish'} onClick={() => toggle('finish')} className={tabClass(panel === 'finish')}>✨ Finish</button>}
             {lines.length > 0 && <button type="button" aria-expanded={panel === 'lines'} onClick={() => toggle('lines')} className={tabClass(panel === 'lines')}>🎙️ My takes</button>}
+            <button type="button" aria-expanded={panel === 'chorus'} onClick={() => toggle('chorus')} className={tabClass(panel === 'chorus')}>Clone chorus</button>
             <button type="button" aria-expanded={panel === 'lyrics'} onClick={() => toggle('lyrics')} className={tabClass(panel === 'lyrics')}>Full Lyrics</button>
             <button type="button" aria-expanded={inSettings} onClick={() => { if (inSettings) { setPanel(undefined); return } openSetting(lastSetting.current) }} className={tabClass(inSettings)}>⚙️ Settings</button>
             {props.onFullStudio && <button type="button" disabled={recording} onClick={props.onFullStudio} title="Every track and clip, opened where the song is now: split, trim or redo part of a take" className={`${tabClass(false)} disabled:opacity-40`}>🎚️ Full Studio</button>}
