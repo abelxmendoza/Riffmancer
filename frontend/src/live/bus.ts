@@ -13,6 +13,8 @@ export type LiveAction =
   | { type: 'countIn'; beats: number }
   /** Show or hide the vocal viewer (you sing). */
   | { type: 'vocals'; on?: boolean }
+  /** Switch the vocal pedalboard stomp (Phantom/Demon/Cyberpunk/Darkwave/Industrial/Clean). */
+  | { type: 'pedalboard'; presetId: string }
 
 export interface LiveStatus {
   ready: boolean

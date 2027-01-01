@@ -1,4 +1,5 @@
 import { VOCAL_PRESETS } from '../studio/presets'
+import { clampPedalParams, getPedalPreset, type MidiMap, type PedalParams } from './pedalboard'
 
 /**
  * Live input monitoring rules. Pure data and decisions — no audio code — so
@@ -75,6 +76,11 @@ export interface InputSettings {
   fxBypass: boolean
   /** Gated reverb send amount 0-1 for mic monitoring. */
   gatedReverb: number
+  /** Vocal pedalboard stomp preset + tweaks (Ángel Negr0 live garage). */
+  pedalPresetId: string
+  pedalParams: PedalParams
+  pedalBypass: boolean
+  midiMap: MidiMap
 }
 
 export const DEFAULT_INPUT_SETTINGS: InputSettings = {
@@ -86,6 +92,10 @@ export const DEFAULT_INPUT_SETTINGS: InputSettings = {
   headphones: false,
   fxBypass: false,
   gatedReverb: 0,
+  pedalPresetId: 'darkwave',
+  pedalParams: getPedalPreset('darkwave').params,
+  pedalBypass: false,
+  midiMap: {},
 }
 
 export function clampGain(gain: number): number {
@@ -154,6 +164,10 @@ export function loadInputSettings(storage: Pick<Storage, 'getItem'> | undefined 
       fxBypass: Boolean(parsed.fxBypass),
       gatedReverb: typeof parsed.gatedReverb === 'number' && Number.isFinite(parsed.gatedReverb)
         ? Math.min(1, Math.max(0, parsed.gatedReverb)) : 0,
+      pedalPresetId: getPedalPreset(typeof parsed.pedalPresetId === 'string' ? parsed.pedalPresetId : '').id,
+      pedalParams: clampPedalParams({ ...getPedalPreset(typeof parsed.pedalPresetId === 'string' ? parsed.pedalPresetId : '').params, ...((parsed.pedalParams ?? {}) as Partial<PedalParams>) }),
+      pedalBypass: Boolean(parsed.pedalBypass),
+      midiMap: (parsed.midiMap && typeof parsed.midiMap === 'object') ? parsed.midiMap as MidiMap : {},
     }
   } catch {
     return DEFAULT_INPUT_SETTINGS

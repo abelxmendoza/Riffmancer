@@ -5,6 +5,7 @@ import {
   saveInputSettings, VOCAL_INPUT_PRESETS, type InputSettings,
 } from '../../live/input'
 import type { InputDevice, InputMonitor } from '../../live/engine/InputMonitor'
+import { getPedalPreset, LOW_LATENCY_GUIDANCE, midiAction, midiKey, pedalKey, PEDAL_PRESETS, stepPreset, type MidiAction } from '../../live/pedalboard'
 
 /**
  * "Your instrument" panel: monitor a real bass or mic through Riffmancer while
@@ -19,6 +20,8 @@ export function InputPanel({ bpm }: { bpm: number }) {
   const [error, setError] = useState<string>()
   const [latencyMs, setLatencyMs] = useState<number | undefined>()
   const [level, setLevel] = useState(0)
+  const [midiLearn, setMidiLearn] = useState<MidiAction | undefined>()
+  const [midiStatus, setMidiStatus] = useState('')
   const monitorRef = useRef<InputMonitor | null>(null)
   const settingsRef = useRef(settings)
   settingsRef.current = settings
@@ -37,6 +40,51 @@ export function InputPanel({ bpm }: { bpm: number }) {
   }, [monitoring])
 
   const patch = (next: Partial<InputSettings>) => setSettings((current) => ({ ...current, ...next }))
+  const stomp = (presetId: string) => patch({ kind: 'vocal', pedalPresetId: presetId, pedalParams: getPedalPreset(presetId).params, pedalBypass: false })
+
+  useEffect(() => {
+    const onPedal = (event: Event) => stomp((event as CustomEvent<string>).detail)
+    window.addEventListener('riffmancer:pedalboard', onPedal)
+    return () => window.removeEventListener('riffmancer:pedalboard', onPedal)
+  }, [])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      if (settingsRef.current.kind !== 'vocal') return
+      const action = pedalKey(event.key)
+      if (!action) return
+      if ('bypass' in action && event.key === ' ') return // space stays play/pause in Live Mode
+      if ('presetId' in action) stomp(action.presetId)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  useEffect(() => {
+    let access: MIDIAccess | undefined
+    const onMessage = (event: MIDIMessageEvent) => {
+      if (!event.data) return
+      const key = midiKey(event.data)
+      if (!key) return
+      if (midiLearn) {
+        patch({ midiMap: { ...settingsRef.current.midiMap, [key]: midiLearn } })
+        setMidiStatus(`Foot controller mapped: ${key} → ${midiLearn}`)
+        setMidiLearn(undefined)
+        return
+      }
+      const action = midiAction(settingsRef.current.midiMap, event.data)
+      if (action === 'next') stomp(stepPreset(settingsRef.current.pedalPresetId, 1).id)
+      else if (action === 'previous') stomp(stepPreset(settingsRef.current.pedalPresetId, -1).id)
+      else if (action === 'bypass') patch({ pedalBypass: !settingsRef.current.pedalBypass })
+      else if (action?.startsWith('preset:')) stomp(action.slice(7))
+    }
+    navigator.requestMIDIAccess?.().then((midi) => {
+      access = midi
+      midi.inputs.forEach((input) => { input.onmidimessage = onMessage })
+      setMidiStatus(midi.inputs.size ? 'MIDI foot controller connected.' : 'No MIDI device yet — plug in a USB foot controller, then reload.')
+    }).catch(() => setMidiStatus('Web MIDI unavailable in this browser.'))
+    return () => access?.inputs.forEach((input) => { input.onmidimessage = null })
+  }, [midiLearn])
 
   const enable = async () => {
     setStarting(true)
@@ -158,6 +206,46 @@ export function InputPanel({ bpm }: { bpm: number }) {
             Mute input
           </label>
         </div>
+
+        {settings.kind === 'vocal' && (
+          <div className="rounded-2xl border border-foreground/10 bg-background/60 p-4">
+            <h3 className="text-xs font-black uppercase tracking-wider text-foreground">🎛️ Vocal pedalboard — Ángel Negr0</h3>
+            <p className="mt-1 text-xs leading-5 text-foreground/50">{getPedalPreset(settings.pedalPresetId).description} Keys 1–6 stomp presets. Pitch/formant/robot are browser approximations, not a true vocoder.</p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {PEDAL_PRESETS.map((preset, index) => (
+                <button key={preset.id} type="button" aria-pressed={settings.pedalPresetId === preset.id && !settings.pedalBypass}
+                  onClick={() => stomp(preset.id)}
+                  className={`rounded-xl px-2 py-3 text-xs font-black uppercase ${settings.pedalPresetId === preset.id && !settings.pedalBypass ? 'bg-primary text-background shadow-[0_0_18px_var(--color-primary)]' : 'border border-foreground/20 text-foreground/60'}`}>
+                  {index + 1}. {preset.name}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => patch({ pedalBypass: !settings.pedalBypass })} className="rounded-full border border-foreground/25 px-3 py-1.5 text-xs font-black uppercase text-foreground/70">
+                {settings.pedalBypass ? 'Pedal bypassed (dry) — tap to engage' : 'A/B bypass pedal'}
+              </button>
+              <button type="button" onClick={() => stomp(stepPreset(settings.pedalPresetId, 1).id)} className="rounded-full border border-foreground/25 px-3 py-1.5 text-xs font-black uppercase text-foreground/70">Next preset</button>
+            </div>
+            {([['pitch', 'Pitch (semitones)', -12, 12, 1], ['formant', 'Formant', -1, 1, 0.05], ['robot', 'Robot', 0, 1, 0.05], ['drive', 'Drive', 0, 1, 0.05], ['chorus', 'Chorus', 0, 1, 0.05], ['doubler', 'Doubler', 0, 1, 0.05], ['delayMix', 'Delay', 0, 0.8, 0.05], ['reverbMix', 'Reverb', 0, 0.85, 0.05]] as const).map(([key, label, min, max, step]) => (
+              <label key={key} className="mt-2 grid gap-1 text-xs font-bold text-foreground/60">
+                {label}: {settings.pedalParams[key]}
+                <input type="range" min={min} max={max} step={step} value={settings.pedalParams[key]} aria-label={label}
+                  onChange={(event) => patch({ pedalParams: { ...settings.pedalParams, [key]: Number(event.target.value) }, pedalBypass: false })}
+                  className="w-full accent-[var(--color-primary)]" />
+              </label>
+            ))}
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-foreground/60">MIDI learn:</span>
+              {(['next', 'previous', 'bypass'] as MidiAction[]).map((action) => (
+                <button key={action} type="button" onClick={() => setMidiLearn(action)} className={`rounded-full px-3 py-1.5 font-black uppercase ${midiLearn === action ? 'bg-primary text-background' : 'border border-foreground/25 text-foreground/70'}`}>
+                  {midiLearn === action ? `Stomp footswitch for ${action}…` : action}
+                </button>
+              ))}
+              {midiStatus && <span className="text-foreground/45">{midiStatus}</span>}
+            </div>
+            <p className="mt-3 text-xs leading-5 text-foreground/50">{LOW_LATENCY_GUIDANCE}</p>
+          </div>
+        )}
 
         {settings.kind === 'vocal' && (
           <label className="grid gap-1 text-sm font-bold text-foreground/70">

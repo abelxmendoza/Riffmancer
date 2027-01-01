@@ -1,8 +1,9 @@
 import * as Tone from 'tone'
-import { VocalChainNode } from '../../studio/engine/chain'
 import { AcidLadder, DriveStage, GatedReverb } from '../../fx/engine/nodes'
 import { ACID_LIVE_BASS, DRIVE_INDUSTRIAL_BASS, GATED_REVERB_BATCAVE } from '../../fx/params'
-import { getBassPreset, getVocalInputPreset, inputErrorMessage, latencyEstimateMs, type InputSettings } from '../input'
+import { getBassPreset, inputErrorMessage, latencyEstimateMs, type InputSettings } from '../input'
+import { getPedalPreset } from '../pedalboard'
+import { PedalboardNode } from './PedalboardNode'
 
 export interface InputDevice {
   deviceId: string
@@ -26,7 +27,7 @@ export class InputMonitor {
   private muteGain = new Tone.Gain(1)
   private bassNodes: Tone.ToneAudioNode[] = []
   private fxNodes: { dispose(): void }[] = []
-  private vocalChain: VocalChainNode | undefined
+  private pedalboard: PedalboardNode | undefined
   private analyser = new Tone.Analyser('waveform', 256)
   private settings: InputSettings | undefined
   private bpm = 120
@@ -89,13 +90,17 @@ export class InputMonitor {
     if (!this.stream) return
     this.teardownChain()
     if (settings.kind === 'vocal') {
-      const preset = getVocalInputPreset(settings.vocalPresetId)
-      this.vocalChain = new VocalChainNode(preset.chain, bpm)
       const gated = new GatedReverb({ ...GATED_REVERB_BATCAVE, amount: settings.gatedReverb })
-      gated.setBypass(settings.fxBypass)
+      gated.setBypass(settings.fxBypass || settings.pedalBypass)
       this.fxNodes = [gated]
-      this.inputGain.connect(this.vocalChain.input)
-      this.vocalChain.output.connect(gated.input)
+      if (settings.pedalBypass || settings.fxBypass) {
+        // A/B bypass: dry voice straight through, limiter-free but muted-safe.
+        this.inputGain.connect(gated.input)
+      } else {
+        this.pedalboard = new PedalboardNode(getPedalPreset(settings.pedalPresetId), settings.pedalParams, bpm)
+        this.inputGain.connect(this.pedalboard.input)
+        this.pedalboard.output.connect(gated.input)
+      }
       gated.output.connect(this.muteGain)
     } else {
       const preset = getBassPreset(settings.bassPresetId)
@@ -143,8 +148,8 @@ export class InputMonitor {
 
   private teardownChain() {
     this.inputGain.disconnect()
-    this.vocalChain?.dispose()
-    this.vocalChain = undefined
+    this.pedalboard?.dispose()
+    this.pedalboard = undefined
     for (const node of this.bassNodes) node.dispose()
     this.bassNodes = []
     for (const node of this.fxNodes) node.dispose()

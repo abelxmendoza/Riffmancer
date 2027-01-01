@@ -232,6 +232,11 @@ const LIVE_STEM_WORDS: [RegExp, StemName][] = [
 
 /** Requests Fret understands while Live Mode is open (garage rehearsal). */
 export function liveCommand(text: string): { actions: LiveAction[]; said: string } | undefined {
+  const pedal = text.match(/\b(phantom|demon|cyberpunk|darkwave|industrial|clean)\b.*\b(preset|pedal|voice|vocal)\b|\b(preset|pedal|voice|vocal)\b.*\b(phantom|demon|cyberpunk|darkwave|industrial|clean)\b/)
+  if (pedal) {
+    const id = pedal[1] ?? pedal[4]
+    return { actions: [{ type: 'pedalboard', presetId: id }], said: `${id[0].toUpperCase()}${id.slice(1)} pedal on. Stomp it loud.` }
+  }
   if (/\b(next|skip)\b.*\b(song|track|tune)\b|^skip$|^next$/.test(text)) return { actions: [{ type: 'next' }], said: 'Next song in the set.' }
   if (/\b(previous|last|back)\b.*\b(song|track|tune)\b/.test(text)) return { actions: [{ type: 'previous' }], said: 'Back a song.' }
   if (/\b(loop|drill|repeat (this|that|the) (section|part))\b/.test(text)) {
