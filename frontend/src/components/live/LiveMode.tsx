@@ -201,6 +201,7 @@ function SetlistLive() {
       case 'loop': if (current) patchEntry({ loop: normalizeLoop({ ...current.loop, on: action.on ?? !current.loop.on }, duration) }); break
       case 'click': if (current) patchEntry({ click: action.on ?? !current.click }); break
       case 'countIn': patchEntry({ countInBeats: action.beats }); break
+      case 'pedalboard': window.dispatchEvent(new CustomEvent('riffmancer:pedalboard', { detail: action.presetId })); break
       case 'muteStem':
         if (current) patchEntry({ controls: { ...current.controls, [action.stem]: { ...current.controls[action.stem], muted: action.muted } } })
         break
